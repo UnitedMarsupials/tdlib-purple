@@ -22,8 +22,8 @@
 // it is handed to a viewer.
 std::string makeFileUri(const std::string &filePath)
 {
-    gchar *uri = g_filename_to_uri(filePath.c_str(), NULL, NULL);
-    if (uri == NULL)
+    gchar *uri = g_filename_to_uri(filePath.c_str(), nullptr, nullptr);
+    if (uri == nullptr)
         // Only for a relative path, which local_->path_ never is.
         return "file://" + filePath;
     std::string result(uri);
@@ -77,15 +77,14 @@ std::string escapeForDisplay(const std::string &text)
 // the time, and the date as well unless that is today
 std::string formatMessageTime(time_t timestamp)
 {
-    time_t    now = time(NULL);
+    time_t    now = time(nullptr);
     struct tm today, sent;
     localtime_r(&now, &today);
     localtime_r(&timestamp, &sent);
 
     if ((sent.tm_year == today.tm_year) && (sent.tm_yday == today.tm_yday))
         return purple_time_format(&sent);
-    else
-        return purple_date_format_long(&sent);
+    return purple_date_format_long(&sent);
 }
 
 // Of a file not uploaded yet, as one we send is until it is
@@ -180,7 +179,7 @@ static std::string makeLocationText(const ShownLocation &shown)
     else
         // TRANSLATOR: In-chat message. Arguments are the time (or date and time) the live location will cease to be shared at, and a hyperlink, showing map coordinates.
         text += formatMessage(_("Live location until {0}: {1}"),
-                              {formatMessageTime(time(NULL) + shown.expiresIn), link});
+                              {formatMessageTime(time(nullptr) + shown.expiresIn), link});
     return text;
 }
 
@@ -206,6 +205,12 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
     result.quotable = false;
     // TRANSLATOR: What a message is, as in "reacted with 👍 to message from 12:00", where it has no text to quote. Also for "photo", "sticker" and the like.
     result.kind = _("message");
+    // A file, and its caption, of the kinds with one; the first of a photo's sizes is its
+    ContentParts parts;
+    if (getContentParts(content, parts)) {
+        result.file = getFileKey(parts.file);
+        caption     = parts.caption;
+    }
     switch (content.get_id()) {
         case td::td_api::messageText::ID: {
             const auto &text = static_cast<const td::td_api::messageText &>(content);
@@ -219,75 +224,42 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
         case td::td_api::messagePhoto::ID: {
             const auto &photo = static_cast<const td::td_api::messagePhoto &>(content);
             result.kind = _("photo");
+            result.file.clear();
             if (photo.photo_)
                 for (const auto &size: photo.photo_->sizes_)
                     if (size && size->photo_) {
                         result.file = getFileKey(size->photo_.get());
                         break;
                     }
-            caption = photo.caption_.get();
             break;
         }
-        case td::td_api::messageDocument::ID: {
-            const auto &document = static_cast<const td::td_api::messageDocument &>(content);
+        case td::td_api::messageDocument::ID:
             // TRANSLATOR: What a message is, as in "reacted with 👍 to document from 12:00".
             result.kind = _("document");
-            if (document.document_)
-                result.file = getFileKey(document.document_->document_.get());
-            caption = document.caption_.get();
             break;
-        }
-        case td::td_api::messageVideo::ID: {
-            const auto &video = static_cast<const td::td_api::messageVideo &>(content);
+        case td::td_api::messageVideo::ID:
             // TRANSLATOR: What a message is, as in "reacted with 👍 to video from 12:00".
             result.kind = _("video");
-            if (video.video_)
-                result.file = getFileKey(video.video_->video_.get());
-            caption = video.caption_.get();
             break;
-        }
-        case td::td_api::messageAnimation::ID: {
-            const auto &animation = static_cast<const td::td_api::messageAnimation &>(content);
+        case td::td_api::messageAnimation::ID:
             // TRANSLATOR: What a message is, as in "reacted with 👍 to animation from 12:00".
             result.kind = _("animation");
-            if (animation.animation_)
-                result.file = getFileKey(animation.animation_->animation_.get());
-            caption = animation.caption_.get();
             break;
-        }
-        case td::td_api::messageAudio::ID: {
-            const auto &audio = static_cast<const td::td_api::messageAudio &>(content);
+        case td::td_api::messageAudio::ID:
             // TRANSLATOR: What a message is, as in "reacted with 👍 to audio from 12:00".
             result.kind = _("audio");
-            if (audio.audio_)
-                result.file = getFileKey(audio.audio_->audio_.get());
-            caption = audio.caption_.get();
             break;
-        }
-        case td::td_api::messageVoiceNote::ID: {
-            const auto &voiceNote = static_cast<const td::td_api::messageVoiceNote &>(content);
+        case td::td_api::messageVoiceNote::ID:
             // TRANSLATOR: What a message is, as in "reacted with 👍 to voice message from 12:00".
             result.kind = _("voice message");
-            if (voiceNote.voice_note_)
-                result.file = getFileKey(voiceNote.voice_note_->voice_.get());
-            caption = voiceNote.caption_.get();
             break;
-        }
-        case td::td_api::messageVideoNote::ID: {
-            const auto &videoNote = static_cast<const td::td_api::messageVideoNote &>(content);
+        case td::td_api::messageVideoNote::ID:
             // TRANSLATOR: What a message is, as in "reacted with 👍 to video message from 12:00".
             result.kind = _("video message");
-            if (videoNote.video_note_)
-                result.file = getFileKey(videoNote.video_note_->video_.get());
             break;
-        }
-        case td::td_api::messageSticker::ID: {
-            const auto &sticker = static_cast<const td::td_api::messageSticker &>(content);
+        case td::td_api::messageSticker::ID:
             result.kind = _("sticker");
-            if (sticker.sticker_)
-                result.file = getFileKey(sticker.sticker_->sticker_.get());
             break;
-        }
         case td::td_api::messageAnimatedEmoji::ID:
             result.content = static_cast<const td::td_api::messageAnimatedEmoji &>(content).emoji_;
             result.quotable = true;
@@ -361,25 +333,39 @@ static const char QUOTE_BAR[] = "<font color=\"#808080\">\xe2\x96\x8e</font> ";
 
 // Telegram's formatting as the markup Pidgin's conversation window draws; what it has no markup
 // for is left plain: mentions, hashtags, addresses (which Pidgin links itself) and the like
+// The plain tags of an entity, and whether one can be sent from Pidgin that way, as the rest cannot
+namespace {
+struct EntityTags {
+    int32_t     id;
+    const char *open;
+    const char *close;
+    bool        sendable;
+};
+}
+static const EntityTags EntityTagList[] = {
+    {td::td_api::textEntityTypeBold::ID,          "<b>",                    "</b>",    true},
+    {td::td_api::textEntityTypeItalic::ID,        "<i>",                    "</i>",    true},
+    {td::td_api::textEntityTypeUnderline::ID,     "<u>",                    "</u>",    true},
+    {td::td_api::textEntityTypeStrikethrough::ID, "<s>",                    "</s>",    true},
+    {td::td_api::textEntityTypeCode::ID,          "<font face=\"monospace\">", "</font>", false},
+    {td::td_api::textEntityTypePre::ID,           "<pre>",                  "</pre>",  false},
+    {td::td_api::textEntityTypePreCode::ID,       "<pre>",                  "</pre>",  false},
+    // Hidden until selected, which shows it in the selection's colors
+    {td::td_api::textEntityTypeSpoiler::ID, "<font color=\"#808080\" back=\"#808080\">", "</font>", false},
+};
+
 static bool getEntityMarkup(const td::td_api::TextEntityType &type, TextMarkup &markup, bool sendable)
 {
+    for (const EntityTags &tags: EntityTagList)
+        if (tags.id == type.get_id()) {
+            if (sendable && !tags.sendable)
+                return false;
+            markup.open  = tags.open;
+            markup.close = tags.close;
+            return true;
+        }
+
     switch (type.get_id()) {
-    case td::td_api::textEntityTypeBold::ID:
-        markup.open = "<b>";
-        markup.close = "</b>";
-        return true;
-    case td::td_api::textEntityTypeItalic::ID:
-        markup.open = "<i>";
-        markup.close = "</i>";
-        return true;
-    case td::td_api::textEntityTypeUnderline::ID:
-        markup.open = "<u>";
-        markup.close = "</u>";
-        return true;
-    case td::td_api::textEntityTypeStrikethrough::ID:
-        markup.open = "<s>";
-        markup.close = "</s>";
-        return true;
     case td::td_api::textEntityTypeTextUrl::ID: {
         // A link to where it may not go is shown as its text alone
         const std::string &url = static_cast<const td::td_api::textEntityTypeTextUrl &>(type).url_;
@@ -389,28 +375,12 @@ static bool getEntityMarkup(const td::td_api::TextEntityType &type, TextMarkup &
         }
         return true;
     }
-    }
-    // The rest, there being no sending them from Pidgin
-    if (sendable)
-        return false;
-    switch (type.get_id()) {
-    case td::td_api::textEntityTypeCode::ID:
-        markup.open = "<font face=\"monospace\">";
-        markup.close = "</font>";
-        return true;
-    case td::td_api::textEntityTypePre::ID:
-    case td::td_api::textEntityTypePreCode::ID:
-        markup.open = "<pre>";
-        markup.close = "</pre>";
-        return true;
-    case td::td_api::textEntityTypeSpoiler::ID:
-        // Hidden until selected, which shows it in the selection's colors
-        markup.open = "<font color=\"#808080\" back=\"#808080\">";
-        markup.close = "</font>";
-        return true;
     case td::td_api::textEntityTypeBlockQuote::ID:
     case td::td_api::textEntityTypeExpandableBlockQuote::ID:
-        markup.open = QUOTE_BAR;
+        // Not sent from Pidgin
+        if (sendable)
+            return false;
+        markup.open  = QUOTE_BAR;
         markup.quote = true;
         return true;
     default:
@@ -542,7 +512,7 @@ const td::td_api::chat *findConversationChat(TdAccountData &account, PurpleConve
 
         if (privateChatUserId.valid())
             return account.getPrivateChatByUserId(privateChatUserId);
-        else if (secretChatId.valid())
+        if (secretChatId.valid())
             return account.getChatBySecretChat(secretChatId);
     } else if (convType == PURPLE_CONV_TYPE_CHAT)
         return account.getChat(getTdlibChatId(convName));
@@ -593,7 +563,7 @@ void sendConversationReadReceipts(TdAccountData &account, PurpleConversation *co
 void showMessageTextIm(TdAccountData &account, const char *purpleUserName, const char *text,
                        const char *notification, time_t timestamp, PurpleMessageFlags flags)
 {
-    PurpleConversation *conv = NULL;
+    PurpleConversation *conv = nullptr;
 
     if (text) {
         if (flags & PURPLE_MESSAGE_SEND) {
@@ -611,7 +581,7 @@ void showMessageTextIm(TdAccountData &account, const char *purpleUserName, const
     }
 
     if (notification) {
-        if (conv == NULL)
+        if (conv == nullptr)
             conv = getImConversation(account.purpleAccount, purpleUserName);
         purple_conv_im_write(purple_conversation_get_im_data(conv), purpleUserName, notification,
                              getNotificationFlags(flags), timestamp);
@@ -620,7 +590,7 @@ void showMessageTextIm(TdAccountData &account, const char *purpleUserName, const
     // TODO: sending all pending read receipts for the chat is technically not quite right,
     // because maybe a message is being shown while others are waiting for some asynchronous
     // response before they can be displayed. But who cares.
-    if (conv != NULL)
+    if (conv != nullptr)
         sendConversationReadReceipts(account, conv);
 }
 
@@ -640,8 +610,7 @@ static void showMessageTextChat(TdAccountData &account, const td::td_api::chat &
         } else {
             if (purpleId != 0)
                 serv_got_chat_in(purple_account_get_connection(account.purpleAccount), purpleId,
-                                 !message.incomingGroupchatSenderName.empty() ? message.incomingGroupchatSenderName.c_str() :
-                                 !message.incomingGroupchatSender.empty() ? message.incomingGroupchatSender.c_str() : "someone",
+                                 message.getGroupchatSender().c_str(),
                                  flags, text, message.timestamp);
         }
     }
@@ -657,8 +626,8 @@ static void showMessageTextChat(TdAccountData &account, const td::td_api::chat &
     // TODO: sending all pending read receipts for the chat is technically not quite right,
     // because maybe a message is being shown while others are waiting for some asynchronous
     // response before they can be displayed. But who cares.
-    PurpleConversation *baseConv = conv ? purple_conv_chat_get_conversation(conv) : NULL;
-    if (baseConv != NULL)
+    PurpleConversation *baseConv = conv ? purple_conv_chat_get_conversation(conv) : nullptr;
+    if (baseConv != nullptr)
         sendConversationReadReceipts(account, baseConv);
 }
 
@@ -805,7 +774,13 @@ PurpleConversation *findMessageConversation(TdAccountData &account, const td::td
         return purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, getSecretChatBuddyName(secretChatId).c_str(),
                                                      account.purpleAccount);
     PurpleConvChat *conv = findChatConversation(account.purpleAccount, chat);
-    return conv ? purple_conv_chat_get_conversation(conv) : NULL;
+    return conv ? purple_conv_chat_get_conversation(conv) : nullptr;
+}
+
+PurpleConversation *findMessageConversation(TdAccountData &account, ChatId chatId)
+{
+    const td::td_api::chat *chat = account.getChat(chatId);
+    return chat ? findMessageConversation(account, *chat) : nullptr;
 }
 
 PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_api::chat &chat)
@@ -818,12 +793,16 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
     if (secretChatId.valid())
         return getImConversation(account.purpleAccount, getSecretChatBuddyName(secretChatId).c_str());
 
-    if (getBasicGroupId(chat).valid() || getSupergroupId(chat).valid()) {
+    if (isGroupChat(chat)) {
         PurpleConvChat *conv = getChatConversation(account, chat, account.getPurpleChatId(getId(chat)));
-        return conv ? purple_conv_chat_get_conversation(conv) : NULL;
+        return conv ? purple_conv_chat_get_conversation(conv) : nullptr;
     }
-    return NULL;
+    return nullptr;
 }
+
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId);
+static void holdImages(UnloggedSent &waiting);
+static void releaseImages(UnloggedSent &waiting);
 
 void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &message,
                      const char *text, const char *notification, uint32_t extraFlags)
@@ -842,6 +821,16 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     // as ever where there is no tab to write it into unlogged. One sent already, while waiting to be
     // shown, has that id now.
     bool                unlogged     = message.unlogged || (message.redrawn && !message.logRedrawn);
+    // One shown with pictures still coming is logged once they are here, as it is shown then, shown
+    // again with them, however that is: written into its tab unlogged meanwhile, the tab made first,
+    // so that it shows when and from whom it is
+    bool                deferred     = text && logMarkersEnabled() && !message.sentLocally && message.id.valid() &&
+                                       ((message.picturesComing && !unlogged) ||
+                                        account.hasUnloggedSent(getId(chat), message.id));
+    if (deferred) {
+        unlogged = true;
+        getMessageConversation(account, chat);
+    }
     MessageId           loggedId     = message.sentLocally ? account.getSentMessageId(getId(chat), message.id)
                                                            : message.id;
     bool                sent         = !message.sentLocally || (loggedId != message.id);
@@ -880,6 +869,8 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     if (!newText.empty())
         text = newText.c_str();
 
+    std::string forLog = text ? text : "";
+
     // Which message it is, for the log, once it has its id for good: whatever the front-end now, a
     // tab of Pidgin's may be filled from the log later
     std::string marked;
@@ -902,28 +893,97 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
         showMessageTextIm(account, userName.c_str(), text, notification, message.timestamp, flags);
     }
 
-    if (getBasicGroupId(chat).valid() || getSupergroupId(chat).valid())
+    if (isGroupChat(chat))
         showMessageTextChat(account, chat, message, text, notification, flags);
 
     if (logging && g_list_find(purple_get_conversations(), unloggedConv))
         purple_conversation_set_logging(unloggedConv, TRUE);
+    // What is to be logged later, of the text given
+    auto makeUnlogged = [&](const char *logged) {
+        return UnloggedSent{logged, notification ? notification : "", (uint32_t)(flags & ~PURPLE_MESSAGE_DELAYED),
+                            message.timestamp, purple_conversation_get_type(unloggedConv),
+                            purple_conversation_get_name(unloggedConv)};
+    };
     if (unsent)
-        account.addUnloggedSent(getId(chat), message.id,
-                                UnloggedSent{text, notification ? notification : "",
-                                             (uint32_t)(flags & ~PURPLE_MESSAGE_DELAYED), message.timestamp,
-                                             purple_conversation_get_type(unloggedConv),
-                                             purple_conversation_get_name(unloggedConv)});
+        account.addUnloggedSent(getId(chat), message.id, makeUnlogged(text));
+    if (deferred && unloggedConv) {
+        UnloggedSent shown = makeUnlogged(forLog.c_str());
+        shown.awaitingPictures = true;
+        if (!message.outgoing)
+            shown.who = privateUser ? getPrivateChatPurpleName(account, *privateUser) :
+                        secretChatId.valid() ? getSecretChatBuddyName(secretChatId) :
+                        message.getGroupchatSender();
+        UnloggedSent earlier;
+        if (account.extractUnloggedSent(getId(chat), message.id, earlier))
+            releaseImages(earlier);
+        if (message.picturesComing) {
+            holdImages(shown);
+            account.addUnloggedSent(getId(chat), message.id, std::move(shown));
+        } else
+            writeLog(account, shown, message.id);
+    }
+}
+
+// Shown, with its pictures, if they are coming, as stand-ins: logged once they are here
+static void showMessageWithPictures(TdAccountData &account, const td::td_api::chat &chat, TgMessageInfo &message,
+                                    const char *text, bool images, bool coming)
+{
+    message.picturesComing = coming;
+    showMessageText(account, chat, message, text, nullptr, images ? PURPLE_MESSAGE_IMAGES : 0);
+    message.picturesComing = false;
+}
+
+// The pictures of a message waiting to be logged stay in the image store until it is
+static void holdImages(UnloggedSent &waiting)
+{
+    static const std::string IMG_ID = "<img id=\"";
+    for (size_t pos = waiting.text.find(IMG_ID); pos != std::string::npos;
+         pos = waiting.text.find(IMG_ID, pos + 1)) {
+        int id = atoi(waiting.text.substr(pos + IMG_ID.size()).c_str());
+        if (id && purple_imgstore_find_by_id(id)) {
+            purple_imgstore_ref_by_id(id);
+            waiting.imageIds.push_back(id);
+        }
+    }
+}
+
+static void releaseImages(UnloggedSent &waiting)
+{
+    for (int id: waiting.imageIds)
+        purple_imgstore_unref_by_id(id);
+    waiting.imageIds.clear();
+}
+
+void logMessagesAwaitingPictures(TdAccountData &account)
+{
+    std::vector<std::tuple<ChatId, MessageId, UnloggedSent>> messages;
+    account.extractAwaitingPictures(messages);
+    for (auto &message: messages) {
+        if (!account.isChatDeleted(std::get<0>(message)))
+            writeLog(account, std::get<2>(message), std::get<1>(message));
+        releaseImages(std::get<2>(message));
+    }
 }
 
 void logSentMessage(TdAccountData &account, ChatId chatId, MessageId oldId, MessageId newId)
 {
     UnloggedSent sent;
     // Nor of a chat deleted since it was sent
-    if (!account.extractUnloggedSent(chatId, oldId, sent) || account.isChatDeleted(chatId))
+    if (!account.extractUnloggedSent(chatId, oldId, sent))
         return;
+    if (!account.isChatDeleted(chatId))
+        writeLog(account, sent, newId);
+    releaseImages(sent);
+}
+
+// Into the log alone, under the message's id: of the conversation it was written into, if still open,
+// or else a log of its own
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId)
+{
     std::string             marked = sent.text + makeLogMarker(newId, sent.timestamp);
     PurpleMessageFlags      flags  = (PurpleMessageFlags)sent.flags;
-    const char             *self   = purple_account_get_name_for_display(account.purpleAccount);
+    const char             *self   = !sent.who.empty() ? sent.who.c_str()
+                                                           : purple_account_get_name_for_display(account.purpleAccount);
     PurpleConversationType  type   = (PurpleConversationType)sent.conversationType;
     PurpleConversation     *conv   = purple_find_conversation_with_account(type, sent.conversationName.c_str(),
                                                                            account.purpleAccount);
@@ -934,8 +994,8 @@ void logSentMessage(TdAccountData &account, ChatId chatId, MessageId oldId, Mess
                                                                    : "/purple/logging/log_ims"))
             return;
         PurpleLog *log = purple_log_new((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM,
-                                        sent.conversationName.c_str(), account.purpleAccount, NULL,
-                                        time(NULL), NULL);
+                                        sent.conversationName.c_str(), account.purpleAccount, nullptr,
+                                        time(nullptr), nullptr);
         purple_log_write(log, flags, self, sent.timestamp, marked.c_str());
         if (!sent.notification.empty())
             purple_log_write(log, getNotificationFlags(flags), "", sent.timestamp, sent.notification.c_str());
@@ -966,26 +1026,26 @@ void showChatNotification(TdAccountData &account, const td::td_api::chat &chat,
     messageInfo.type = TgMessageInfo::Type::Other;
     messageInfo.timestamp = timestamp;
     messageInfo.outgoing = true;
-    showMessageText(account, chat, messageInfo, NULL, notification, extraFlags);
+    showMessageText(account, chat, messageInfo, nullptr, notification, extraFlags);
 }
 
 void showChatNotification(TdAccountData &account, const td::td_api::chat &chat,
                           const char *notification, PurpleMessageFlags extraFlags)
 {
     showChatNotification(account, chat, notification,
-                         (extraFlags & PURPLE_MESSAGE_NO_LOG) ? 0 : time(NULL), extraFlags);
+                         (extraFlags & PURPLE_MESSAGE_NO_LOG) ? 0 : time(nullptr), extraFlags);
 }
 
 static void showDownloadedImage(const td::td_api::chat &chat, TgMessageInfo &message,
                                 const std::string &filePath, const char *caption,
                                 TdAccountData &account)
 {
-    gchar  *data = NULL;
+    gchar  *data = nullptr;
     size_t  len  = 0;
 
     // A front-end that shows no pictures gets the link to the file, and so does one whose picture
     // cannot be read: Pidgin shows pictures from its image store only, never from <img src=...>
-    if (!canShowImages() || !g_file_get_contents(filePath.c_str(), &data, &len, NULL)) {
+    if (!canShowImages() || !g_file_get_contents(filePath.c_str(), &data, &len, nullptr)) {
         // TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
         showGenericFileInline(chat, message, filePath, caption, _("photo"), std::string(), account);
         return;
@@ -997,7 +1057,7 @@ static void showDownloadedImage(const td::td_api::chat &chat, TgMessageInfo &mes
     if (caption && *caption)
         text += "\n" + std::string(caption);
 
-    showMessageText(account, chat, message, text.c_str(), NULL, PURPLE_MESSAGE_IMAGES);
+    showMessageText(account, chat, message, text.c_str(), nullptr, PURPLE_MESSAGE_IMAGES);
 }
 
 bool isStickerAnimated(const std::string &filePath)
@@ -1021,29 +1081,23 @@ static void showDownloadedSticker(const td::td_api::chat &chat, TgMessageInfo &m
                                   const std::string &filePath,
                                   const std::string &fileDescription,
                                   td::td_api::object_ptr<td::td_api::file> thumbnail,
-                                  TdTransceiver &transceiver, TdAccountData &account)
+                                  TdAccountData &account)
 {
+    // Where pictures can be shown, a sticker goes by showSticker(); here an animation is not shown
     if (isStickerAnimated(filePath)) {
-        if (shouldConvertAnimatedSticker(message, account.purpleAccount)) {
-            // TRANSLATOR: In-chat status update
-            std::string notice = makeNoticeWithSender(chat, message, _("Converting sticker"),
-                                                      account.purpleAccount);
-            showMessageText(account, chat, message, NULL, notice.c_str());
-            StickerConversionThread *thread;
-            thread = new StickerConversionThread(account.purpleAccount, filePath, getId(chat),
-                                                 std::move(message));
-            thread->startThread();
-        } else if (thumbnail) {
+        if (thumbnail) {
             // Avoid message like "Downloading sticker thumbnail...
             // Also ignore size limits, but only determined testers and crazy people would notice.
             if (thumbnail->local_ && thumbnail->local_->is_downloading_completed_)
                 showDownloadedSticker(chat, message, thumbnail->local_->path_,
-                                      fileDescription, nullptr, transceiver, account);
-            else
+                                      fileDescription, nullptr, account);
+            else if (downloadsChatMedia(account, chat))
                 downloadFileInline(thumbnail->id_, getId(chat), message, fileDescription, nullptr,
-                                   transceiver, account);
+                                   account);
+            else
+                showGenericFileInline(chat, message, filePath, nullptr, fileDescription, std::string(), account);
         } else {
-            showGenericFileInline(chat, message, filePath, NULL, fileDescription, std::string(), account);
+            showGenericFileInline(chat, message, filePath, nullptr, fileDescription, std::string(), account);
         }
     } else {
         showStickerFile(chat, message, filePath, fileDescription, account);
@@ -1085,7 +1139,7 @@ static void showFileLink(const td::td_api::chat &chat, const TgMessageInfo &mess
         text += "\n";
         text += caption;
     }
-    showMessageText(account, chat, message, text.c_str(), NULL,
+    showMessageText(account, chat, message, text.c_str(), nullptr,
                     preview.empty() ? 0 : PURPLE_MESSAGE_IMAGES);
 }
 
@@ -1094,7 +1148,7 @@ void showDownloadedFileInline(ChatId chatId, TgMessageInfo &message,
                               const std::string &fileDescription,
                               td::td_api::object_ptr<td::td_api::file> thumbnail,
                               const std::string &preview,
-                              TdTransceiver &transceiver, TdAccountData &account)
+                              TdAccountData &account)
 {
     const td::td_api::chat *chat = account.getChat(chatId);
     if (!chat) return;
@@ -1105,7 +1159,7 @@ void showDownloadedFileInline(ChatId chatId, TgMessageInfo &message,
         break;
     case TgMessageInfo::Type::Sticker:
         showDownloadedSticker(*chat, message, filePath, fileDescription, std::move(thumbnail),
-                              transceiver, account);
+                              account);
         break;
     case TgMessageInfo::Type::Other:
         showGenericFileInline(*chat, message, filePath, caption, fileDescription, preview, account);
@@ -1124,7 +1178,7 @@ static void showTextMessage(const td::td_api::chat &chat, const TgMessageInfo &m
         if (!emoji.empty())
             smileys = addCustomEmojiSmileys(account, getMessageConversation(account, chat), emoji);
         std::string displayText = getMessageText(*text.text_, &smileys);
-        showMessageText(account, chat, message, displayText.c_str(), NULL);
+        showMessageText(account, chat, message, displayText.c_str(), nullptr);
     }
 }
 
@@ -1133,7 +1187,6 @@ struct InlineDownloadInfo {
     ChatId          chatId;
     TgMessageInfo   message;
     std::string     fileDescription;
-    TdTransceiver  *transceiver;
     TdAccountData  *account;
 };
 
@@ -1141,7 +1194,7 @@ static void startInlineDownload(void *user_data)
 {
     std::unique_ptr<InlineDownloadInfo> info(static_cast<InlineDownloadInfo *>(user_data));
     downloadFileInline(info->fileId, info->chatId, info->message, info->fileDescription,
-                       nullptr, *info->transceiver, *info->account);
+                       nullptr, *info->account);
 }
 
 static void ignoreInlineDownload(InlineDownloadInfo *info)
@@ -1149,9 +1202,9 @@ static void ignoreInlineDownload(InlineDownloadInfo *info)
     delete info;
 }
 
-static void requestInlineDownload(const char *sender, const td::td_api::file &file,
+static void requestInlineDownload(const td::td_api::file &file,
                                   const std::string &fileDesc, const td::td_api::chat &chat,
-                                  TgMessageInfo &message, TdTransceiver &transceiver, TdAccountData &account)
+                                  TgMessageInfo &message, TdAccountData &account)
 {
     // TRANSLATOR: Download dialog, primary content, argument will be a username.
     std::string question = formatMessage(_("Download file from {}?"),
@@ -1171,12 +1224,11 @@ static void requestInlineDownload(const char *sender, const td::td_api::file &fi
     info->chatId = getId(chat);
     info->message = std::move(message);
     info->fileDescription = fileDesc;
-    info->transceiver = &transceiver;
     info->account = &account;
 
     // TRANSLATOR: Download dialog, title
     purple_request_action(purple_account_get_connection(account.purpleAccount), _("Download"), question.c_str(),
-                          fileInfo.c_str(), 0, account.purpleAccount, NULL, NULL,
+                          fileInfo.c_str(), 0, account.purpleAccount, nullptr, nullptr,
                           // TRANSLATOR: Download dialog, alternative is "_No"
                           info, 2, _("_Yes"), startInlineDownload,
                           // TRANSLATOR: Download dialog, alternative is "_Yes"
@@ -1190,36 +1242,329 @@ static bool linksToMessage(const IncomingMessage &fullMessage)
     return messageLinksEnabled() && (fullMessage.messageInfo.type == TgMessageInfo::Type::Other);
 }
 
-// The thumbnail fetched for a video, as markup for the conversation window; empty if there is none
+static std::string makeStandInText(const std::string &lowGrade, int32_t width, int32_t height, bool clear,
+                                   const std::string &words, bool &image);
+
+// A video's thumbnail, as markup for the conversation window: as fetched, or its stand-in while it
+// comes, where it is to be written over; empty if there is none
 static std::string makePreviewImageText(const IncomingMessage &fullMessage)
 {
-    gchar *data = NULL;
+    gchar *data = nullptr;
     gsize  len  = 0;
 
+    if (fullMessage.previewPath.empty() && fullMessage.previewFileId && canShowImages()) {
+        bool image;
+        std::string text = makeStandInText(fullMessage.previewLowGrade, fullMessage.previewWidth,
+                                           fullMessage.previewHeight, false, std::string(), image);
+        return image ? text.substr(1) : std::string();
+    }
     if (fullMessage.previewPath.empty() ||
-        !g_file_get_contents(fullMessage.previewPath.c_str(), &data, &len, NULL))
+        !g_file_get_contents(fullMessage.previewPath.c_str(), &data, &len, nullptr))
         return "";
 
     int id = addImageFile(data, len, fullMessage.previewPath);
     return "<img id=\"" + std::to_string(id) + "\">";
 }
 
+// A picture not here yet is shown at once, as a stand-in of its size, rather than the message
+// waiting for it: where the front-end can show pictures, and so write one over its stand-in
+static bool showsPictureComing([[maybe_unused]] const IncomingMessage &fullMessage)
+{
+#ifndef NoPidgin
+    return canShowImages() && ((fullMessage.messageInfo.type == TgMessageInfo::Type::Photo) ||
+                               (fullMessage.messageInfo.type == TgMessageInfo::Type::Sticker));
+#else
+    // Built without Pidgin, nothing can be written over
+    return false;
+#endif
+}
+
+static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId messageId);
+static void fetchPicture(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t fileId);
+
+// A picture within the limit on what is fetched unasked, shown as its stand-in, until it is here:
+// whether it is fetched now, as it is where the chat's media are. Either way, it is fetched again
+// as the message comes into view, while it is still a stand-in.
+static bool fetchesPicture(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId,
+                           int32_t fileId)
+{
+    account.addStandIn(getId(chat), messageId, fileId);
+    return downloadsChatMedia(account, chat);
+}
+
+void fetchViewedPictures(TdAccountData &account, PurpleConversation *conv, const std::vector<MessageId> &messageIds)
+{
+    const td::td_api::chat *chat = findConversationChat(account, conv);
+    if (!chat || !downloadsChatMedia(account, *chat))
+        return;
+    for (MessageId messageId: messageIds)
+        for (int32_t fileId: account.getStandIns(getId(*chat), messageId))
+            fetchPicture(account, getId(*chat), messageId, fileId);
+}
+
+// For a picture shown as its stand-in, not to be fetched unasked: a link that fetches it, where
+// there is no other, as to its sizes
+static std::string makeFetchLink(TdAccountData &account, ChatId chatId, MessageId messageId,
+                                 const td::td_api::file &file, const std::string &fileDesc)
+{
+    if (!messageLinksEnabled())
+        return std::string();
+    char       *size = purple_str_size_to_units(getFileSize(file));
+    std::string link = "<a href=\"" + makeMessageLink(account.purpleAccount, chatId, messageId) + "\">" +
+                       escapeForDisplay(fileDesc) + ", " + size + "</a>";
+    g_free(size);
+    return link;
+}
+
+// The size the picture is shown in, and the low-grade one the message carries, if any
+static void getPictureLook(const td::td_api::MessageContent &content, int32_t fileId, int32_t &width,
+                           int32_t &height, std::string &lowGrade)
+{
+    width  = 0;
+    height = 0;
+    lowGrade.clear();
+    if (content.get_id() == td::td_api::messagePhoto::ID) {
+        const auto &photo = static_cast<const td::td_api::messagePhoto &>(content);
+        if (!photo.photo_)
+            return;
+        for (const auto &size: photo.photo_->sizes_)
+            if (size && size->photo_ && (size->photo_->id_ == fileId)) {
+                width  = size->width_;
+                height = size->height_;
+            }
+        if (photo.photo_->minithumbnail_)
+            lowGrade = photo.photo_->minithumbnail_->data_;
+    }
+}
+
+// Pictures come one after another, a rich message's often a dozen together: in Pidgin's tab, the
+// message is shown again once for those come within a moment, not once for each
+enum { REFRESH_DELAY_MS = 700 };
+static void refreshShownMessageSoon(TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    if (!pidginUiFound()) {
+        refreshShownMessage(account, chatId, messageId);
+        return;
+    }
+    if (account.isRefreshDue(chatId, messageId))
+        return;
+    auto *refresh = new std::function<void()>([&account, chatId, messageId]() {
+        account.setRefreshDue(chatId, messageId, 0);
+        refreshShownMessage(account, chatId, messageId);
+    });
+    // Removed with the account, if it goes first
+    guint sourceId = g_timeout_add_full(G_PRIORITY_DEFAULT, REFRESH_DELAY_MS, [](gpointer data) -> gboolean {
+        (*static_cast<std::function<void()> *>(data))();
+        return FALSE;
+    }, refresh, [](gpointer data) {
+        delete static_cast<std::function<void()> *>(data);
+    });
+    account.setRefreshDue(chatId, messageId, sourceId);
+}
+
+// Fetched for the message, which is shown again once it is here. One not got is left as its
+// stand-in, to be tried again as the message comes into view: the message, unchanged, is not shown
+// again, but logged, if it waited for that, once none of its pictures is still coming.
+static void fetchPicture(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t fileId)
+{
+    if (!account.startPictureFetch(chatId, messageId, fileId))
+        return;
+    purple_debug_misc(config::pluginId, "Fetching picture (file id %d) of message %" G_GINT64_FORMAT "\n",
+                      (int)fileId, messageId.value());
+    auto request = makeDownloadFile(fileId, FILE_DOWNLOAD_PRIORITY, true);
+    account.transceiver.sendQuery(std::move(request),
+        [&account, chatId, messageId, fileId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+            account.endPictureFetch(chatId, messageId, fileId);
+            if (!getDownloadPath(object).empty())
+                refreshShownMessageSoon(account, chatId, messageId);
+            else {
+                purple_debug_misc(config::pluginId, "Picture (file id %d) of message %" G_GINT64_FORMAT
+                                  " not fetched\n", (int)fileId, messageId.value());
+                if (!account.isFetchingPictures(chatId, messageId) && !account.isRefreshDue(chatId, messageId))
+                    logSentMessage(account, chatId, messageId, messageId);
+            }
+        });
+}
+
+// Stand-ins made for the message being shown, whose own references to them in the image store go
+// once it is: the tab holds its own, and the log, if it waits, its own
+static std::vector<int> g_shownStandIns;
+
+static int makeShownStandIn(const std::string &lowGrade, int32_t width, int32_t height, bool clear)
+{
+    int imageId = makeStandInPicture(lowGrade, width, height, clear);
+    if (imageId)
+        g_shownStandIns.push_back(imageId);
+    return imageId;
+}
+
+// The stand-in of the size given, as markup, or the words for it where there can be none
+static std::string makeStandInText(const std::string &lowGrade, int32_t width, int32_t height, bool clear,
+                                   const std::string &words, bool &image)
+{
+    int imageId = makeShownStandIn(lowGrade, width, height, clear);
+    image = (imageId != 0);
+    return image ? makeInlineImageText(imageId) : ("[" + escapeForDisplay(words) + "]");
+}
+
+// Converted for the message, which is shown again with its animation once it is, as is any other
+// message showing the same sticker meanwhile; one that cannot be is shown as if not to be converted
+static void convertSticker(TdAccountData &account, const TgMessageInfo &message, ChatId chatId,
+                           int32_t fileId, const std::string &path)
+{
+    if (!account.startStickerConversion(fileId, chatId, message.id))
+        return;
+    StickerConversionThread *thread = new StickerConversionThread(account.purpleAccount, path, chatId, &message);
+    thread->fileId = fileId;
+    thread->owner  = account.lifetime;
+    thread->startThread();
+}
+
+void stickerConverted(TdAccountData &account, int32_t fileId, int imageId)
+{
+    if (!imageId)
+        account.setConversionFailed(fileId);
+    std::vector<std::pair<ChatId, MessageId>> waiting;
+    account.endStickerConversion(fileId, imageId, waiting);
+    for (const auto &message: waiting)
+        refreshShownMessageSoon(account, message.first, message.second);
+}
+
+// A sticker, here or not: as its picture, or its animation converted, or its thumbnail where
+// animations are not converted, or a stand-in for whichever of them is still to come
+static void showSticker(const td::td_api::chat &chat, IncomingMessage &fullMessage,
+                        const td::td_api::sticker &sticker, const std::string &fileDesc, TdAccountData &account)
+{
+    const td::td_api::file &file    = *sticker.sticker_;
+    TgMessageInfo          &message = fullMessage.messageInfo;
+    const std::string      &words   = message.altText.empty() ? fileDesc : message.altText;
+    bool                    here    = file.local_ && file.local_->is_downloading_completed_;
+    int32_t                 fetched = 0;
+    bool                    image;
+    std::string             text;
+
+    if (here && !isStickerAnimated(file.local_->path_)) {
+        showStickerFile(chat, message, file.local_->path_, fileDesc, account);
+        return;
+    }
+    bool convert = shouldConvertAnimatedSticker(message, account.purpleAccount) &&
+                   !(here && account.hasConversionFailed(file.id_));
+    if (here && convert) {
+        int converted = account.getConvertedSticker(file.id_);
+        if (converted) {
+            text = makeInlineImageText(converted);
+            showMessageText(account, chat, message, text.c_str(), nullptr, PURPLE_MESSAGE_IMAGES);
+            return;
+        }
+        // As big as the animation will be
+        text = makeStandInText("", StickerConversionThread::DEFAULT_SIZE, StickerConversionThread::DEFAULT_SIZE,
+                               true, words, image);
+        showMessageWithPictures(account, chat, message, text.c_str(), image, true);
+        convertSticker(account, message, getId(chat), file.id_, file.local_->path_);
+        return;
+    }
+    if (here) {
+        // Its thumbnail in place of the animation, taken from it as the message was made
+        const td::td_api::file *thumbnail = fullMessage.thumbnail.get();
+        if (thumbnail && thumbnail->local_ && thumbnail->local_->is_downloading_completed_) {
+            showStickerFile(chat, message, thumbnail->local_->path_, fileDesc, account);
+            return;
+        }
+        if (!thumbnail) {
+            showGenericFileInline(chat, message, file.local_->path_, nullptr, words, std::string(), account);
+            return;
+        }
+        if (fetchesPicture(account, chat, message.id, thumbnail->id_))
+            fetched = thumbnail->id_;
+        else if (!messageLinksEnabled()) {
+            // With no link to fetch the thumbnail, the sticker's own file
+            showGenericFileInline(chat, message, file.local_->path_, nullptr, words, std::string(), account);
+            return;
+        }
+        text    = makeStandInText("", sticker.thumbnail_ ? sticker.thumbnail_->width_ : 0,
+                                  sticker.thumbnail_ ? sticker.thumbnail_->height_ : 0, true, words, image);
+    } else {
+        if (isSizeWithinLimit(getFileSizeKb(file), fullMessage.inlineFileSizeLimit) &&
+            fetchesPicture(account, chat, message.id, file.id_))
+            fetched = file.id_;
+        bool tgs = sticker.format_ && (sticker.format_->get_id() == td::td_api::stickerFormatTgs::ID);
+        // As big as what will be shown: the animation, or else its thumbnail in its place
+        if (tgs && convert)
+            text = makeStandInText("", StickerConversionThread::DEFAULT_SIZE,
+                                   StickerConversionThread::DEFAULT_SIZE, true, words, image);
+        else if (tgs && sticker.thumbnail_)
+            text = makeStandInText("", sticker.thumbnail_->width_, sticker.thumbnail_->height_, true, words, image);
+        else
+            text = makeStandInText("", sticker.width_, sticker.height_, true, words, image);
+    }
+    if (!fetched) {
+        std::string link = makeFetchLink(account, getId(chat), message.id, file, fileDesc);
+        if (!link.empty())
+            text += "\n" + link;
+    }
+    showMessageWithPictures(account, chat, message, text.c_str(), image, fetched != 0);
+    if (fetched)
+        fetchPicture(account, getId(chat), message.id, fetched);
+}
+
+// Its stand-in, the message logged once the picture is here, if it is fetched unasked
+static void showPictureComing(const td::td_api::chat &chat, IncomingMessage &fullMessage,
+                              const td::td_api::file &file, const char *caption, const std::string &fileDesc,
+                              TdAccountData &account)
+{
+    int32_t     width, height;
+    std::string lowGrade;
+    getPictureLook(*fullMessage.message->content_, file.id_, width, height, lowGrade);
+    bool        image;
+    std::string text = makeStandInText(lowGrade, width, height, false, fileDesc, image);
+    TgMessageInfo &message = fullMessage.messageInfo;
+    bool wanted = isSizeWithinLimit(getFileSizeKb(file), fullMessage.inlineFileSizeLimit) &&
+                  fetchesPicture(account, chat, message.id, file.id_);
+    std::string links = message.mediaVariantLinks;
+    if (links.empty() && !wanted)
+        links = makeFetchLink(account, getId(chat), message.id, file, fileDesc);
+    if (!links.empty())
+        text += "\n" + links;
+    if (caption)
+        text += "\n" + std::string(caption);
+
+    showMessageWithPictures(account, chat, message, text.c_str(), image, wanted);
+    if (wanted)
+        fetchPicture(account, getId(chat), message.id, file.id_);
+}
+
 static void showFileInline(const td::td_api::chat &chat, IncomingMessage &fullMessage,
                            const td::td_api::file &file, const char *caption,
                            const std::string &fileDesc,
-                           TdTransceiver &transceiver, TdAccountData &account)
+                           TdAccountData &account)
 {
+    // Whether it is fetched now, asked about, or let be
+    enum class Fetch { Now, Ask, Skip };
     std::string notice;
-    bool        askDownload  = false;
-    bool        autoDownload = false;
-    unsigned    fileSize     = getFileSizeKb(file);
+    Fetch       fetch    = Fetch::Skip;
+    unsigned    fileSize = getFileSizeKb(file);
+    const td::td_api::MessageContent *content = fullMessage.message ? fullMessage.message->content_.get() : nullptr;
 
     if (caption && (*caption == '\0'))
-        caption = NULL;
+        caption = nullptr;
 
     // A video's thumbnail goes inside the hyperlink where there is one (see showGenericFileInline);
     // where there is only a notice, it goes above the caption. Either way it precedes the caption.
     std::string preview = makePreviewImageText(fullMessage);
+
+    if (content && showsPictureComing(fullMessage)) {
+        if (content->get_id() == td::td_api::messageSticker::ID) {
+            const auto &sticker = static_cast<const td::td_api::messageSticker &>(*content).sticker_;
+            if (sticker && sticker->sticker_) {
+                showSticker(chat, fullMessage, *sticker, fileDesc, account);
+                return;
+            }
+        }
+        if (!(file.local_ && file.local_->is_downloading_completed_)) {
+            showPictureComing(chat, fullMessage, file, caption, fileDesc, account);
+            return;
+        }
+    }
 
     // Fetched and opened only when clicked, if it is not here by then, so it is no reason to wait
     if (linksToMessage(fullMessage)) {
@@ -1229,52 +1574,47 @@ static void showFileInline(const td::td_api::chat &chat, IncomingMessage &fullMe
         // Fetched beforehand, within the limit, so that a click opens it at once; of a video in
         // several sizes, the one the account asks for
         const td::td_api::file *prefetch = &file;
-        if (fullMessage.message && fullMessage.message->content_ &&
-            (fullMessage.message->content_->get_id() == td::td_api::messageVideo::ID))
-        {
+        if (content && (content->get_id() == td::td_api::messageVideo::ID)) {
             std::vector<MediaVariant> variants;
-            getMediaVariants(*fullMessage.message->content_, variants);
+            getMediaVariants(*content, variants);
             prefetch = choosePrefetchVariant(account.purpleAccount, variants, fullMessage.inlineFileSizeLimit);
         } else if (!isSizeWithinLimit(fileSize, fullMessage.inlineFileSizeLimit))
             prefetch = nullptr;
-        if (prefetch && !(prefetch->local_ && prefetch->local_->is_downloading_completed_)) {
+        // Not where the chat's media are not fetched unasked: then only once clicked
+        if (prefetch && !(prefetch->local_ && prefetch->local_->is_downloading_completed_) &&
+            downloadsChatMedia(account, chat))
+        {
             purple_debug_misc(config::pluginId, "Fetching %s (file id %d) in the background\n",
                               fileDesc.c_str(), (int)prefetch->id_);
-            auto request = td::td_api::make_object<td::td_api::downloadFile>();
-            request->file_id_     = prefetch->id_;
-            request->priority_    = BACKGROUND_DOWNLOAD_PRIORITY;
-            request->offset_      = 0;
-            request->limit_       = 0;
-            request->synchronous_ = false;
-            transceiver.sendQuery(std::move(request), nullptr);
+            auto request = makeDownloadFile(prefetch->id_, BACKGROUND_DOWNLOAD_PRIORITY, false);
+            account.transceiver.sendQuery(std::move(request), nullptr);
         }
         return;
     }
 
-    if (file.local_ && file.local_->is_downloading_completed_) {
-        autoDownload = true;
-        notice.clear();
-    } else if (isSizeWithinLimit(fileSize, fullMessage.inlineFileSizeLimit)) {
+    // Where the chat's media are not fetched unasked, a file not here is let be, as one too big is
+    bool downloads = fullMessage.downloadsMedia;
+    if (file.local_ && file.local_->is_downloading_completed_)
+        fetch = Fetch::Now;
+    else if (downloads && isSizeWithinLimit(fileSize, fullMessage.inlineFileSizeLimit)) {
         // Sticker with a caption is not a thing but just in case it was: don't skip "Downloading..."
         // notification for such hypothetical object because it will also include caption
-        if ( !((fullMessage.messageInfo.type == TgMessageInfo::Type::Sticker) && !caption) &&
-             !fullMessage.inlineDownloadComplete )
-        {
+        bool bareSticker = (fullMessage.messageInfo.type == TgMessageInfo::Type::Sticker) && !caption;
+        if (!bareSticker && !fullMessage.inlineDownloadComplete) {
             // TRANSLATOR: In-chat notification, appears after a colon (':'). Argument is a file *type*, not a filename.
             notice = formatMessage(_("Downloading {}"), escapeForDisplay(fileDesc));
         }
-        autoDownload = true;
-    } else if (!ignoreBigDownloads(account.purpleAccount) && !fullMessage.messageInfo.redrawn) {
+        fetch = Fetch::Now;
+    } else if (downloads && !ignoreBigDownloads(account.purpleAccount) && !fullMessage.messageInfo.redrawn) {
         // TRANSLATOR: In-chat notification, appears after a colon (':'). Argument is a file *type*, not a filename.
         notice = formatMessage(_("Requesting {} download"), escapeForDisplay(fileDesc));
-        askDownload = true;
+        fetch  = Fetch::Ask;
     } else {
         char *fileSizeStr = purple_str_size_to_units(fileSize); // File size above limit, so it's non-zero
         // TRANSLATOR: In-chat notification, appears after a colon (':'). Arguments are a file *type*, not a filename; second argument is a file size with unit.
         notice = formatMessage(_("Ignoring {0} download ({1})"), {escapeForDisplay(fileDesc), std::string(fileSizeStr)});
         g_free(fileSizeStr);
     }
-
 
     if (!notice.empty())
         notice = makeNoticeWithSender(chat, fullMessage.messageInfo, notice.c_str(),
@@ -1300,49 +1640,37 @@ static void showFileInline(const td::td_api::chat &chat, IncomingMessage &fullMe
         }
     }
 
-    if (autoDownload || askDownload) {
-        if (fullMessage.animatedStickerConverted) {
-            if (fullMessage.animatedStickerConvertSuccess) {
-                std::string text = makeInlineImageText(fullMessage.animatedStickerImageId);
-                showMessageText(account, chat, fullMessage.messageInfo, text.c_str(), NULL, PURPLE_MESSAGE_IMAGES);
-            }
-        } else if (file.local_ && file.local_->is_downloading_completed_)
-            showDownloadedFileInline(getId(chat), fullMessage.messageInfo, file.local_->path_,
-                                     caption, fileDesc, std::move(fullMessage.thumbnail), preview,
-                                     transceiver, account);
-        else if (autoDownload && fullMessage.inlineDownloadComplete)
-            showDownloadedFileInline(getId(chat), fullMessage.messageInfo, fullMessage.inlineDownloadedFilePath,
-                                     caption, fileDesc, std::move(fullMessage.thumbnail), preview,
-                                     transceiver, account);
-        else if (autoDownload) {
-            // When download takes too long, message will leave PendingMessageQueue and be "shown".
-            // However, nothing more should be done at that point except keep waiting for the download.
-            if (!fullMessage.inlineDownloadTimeout) {
-                purple_debug_misc(config::pluginId, "Downloading %s (file id %d)\n", fileDesc.c_str(),
-                                (int)file.id_);
-                downloadFileInline(file.id_, getId(chat), fullMessage.messageInfo, fileDesc,
-                                std::move(fullMessage.thumbnail), transceiver, account);
-            }
-        } else if (askDownload) {
-            std::string sender = getSenderDisplayName(chat, fullMessage.messageInfo,
-                                                      account.purpleAccount);
-            requestInlineDownload(sender.c_str(), file, fileDesc, chat, fullMessage.messageInfo,
-                                  transceiver, account);
-        }
+    if (fetch == Fetch::Skip)
+        return;
+    if (file.local_ && file.local_->is_downloading_completed_)
+        showDownloadedFileInline(getId(chat), fullMessage.messageInfo, file.local_->path_,
+                                 caption, fileDesc, std::move(fullMessage.thumbnail), preview,
+                                 account);
+    else if (fetch == Fetch::Ask)
+        requestInlineDownload(file, fileDesc, chat, fullMessage.messageInfo, account);
+    else if (fullMessage.inlineDownloadComplete)
+        showDownloadedFileInline(getId(chat), fullMessage.messageInfo, fullMessage.inlineDownloadedFilePath,
+                                 caption, fileDesc, std::move(fullMessage.thumbnail), preview,
+                                 account);
+    // When download takes too long, message will leave PendingMessageQueue and be "shown".
+    // However, nothing more should be done at that point except keep waiting for the download.
+    else if (!fullMessage.inlineDownloadTimeout) {
+        purple_debug_misc(config::pluginId, "Downloading %s (file id %d)\n", fileDesc.c_str(), (int)file.id_);
+        downloadFileInline(file.id_, getId(chat), fullMessage.messageInfo, fileDesc,
+                           std::move(fullMessage.thumbnail), account);
     }
-
 }
 
 static void showPhotoMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
                              const td::td_api::file *photoSize, const std::string &caption,
-                             TdTransceiver &transceiver, TdAccountData &account)
+                             TdAccountData &account)
 {
     const char *captionCstr = !caption.empty() ? caption.c_str() : nullptr;
 
     if (photoSize) {
         // TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
         showFileInline(chat, fullMessage, *photoSize, captionCstr, _("photo"),
-                       transceiver, account);
+                       account);
     } else {
         // Unlikely message not worth translating
         std::string notice = makeNoticeWithSender(chat, fullMessage.messageInfo, "Faulty image",
@@ -1356,9 +1684,9 @@ static void showFileMessage(const td::td_api::chat &chat, IncomingMessage &fullM
                             const std::string &caption,
                             const std::string &fileDescription,
                             const std::string &fileName,
-                            TdTransceiver &transceiver, TdAccountData &account)
+                            TdAccountData &account)
 {
-    const char *captionStr = !caption.empty() ? caption.c_str() : NULL;
+    const char *captionStr = !caption.empty() ? caption.c_str() : nullptr;
     if (!file) {
         // Unlikely message not worth translating
         std::string notice = formatMessage("Faulty file: {}", escapeForDisplay(fileDescription));
@@ -1371,7 +1699,7 @@ static void showFileMessage(const td::td_api::chat &chat, IncomingMessage &fullM
               (chat.type_->get_id() != td::td_api::chatTypeSecret::ID)) )
         {
             showFileInline(chat, fullMessage, *file, captionStr, fileDescription,
-                           transceiver, account);
+                           account);
         } else {
             // The transfer itself puts nothing in the conversation, so the caption goes there
             // alone, below the video's thumbnail, if any, which gets a line of its own
@@ -1382,27 +1710,29 @@ static void showFileMessage(const td::td_api::chat &chat, IncomingMessage &fullM
                     text += "\n";
                     text += captionStr;
                 }
-                showMessageText(account, chat, fullMessage.messageInfo, text.c_str(), NULL,
+                showMessageText(account, chat, fullMessage.messageInfo, text.c_str(), nullptr,
                                 PURPLE_MESSAGE_IMAGES);
             } else if (captionStr)
-                showMessageText(account, chat, fullMessage.messageInfo, captionStr, NULL);
-            requestStandardDownload(getId(chat), fullMessage.messageInfo, fileName, *file,
-                                    transceiver, account);
+                showMessageText(account, chat, fullMessage.messageInfo, captionStr, nullptr);
+            // Not asked for again as the message is shown again with its thumbnail
+            if (!fullMessage.refreshing)
+                requestStandardDownload(getId(chat), fullMessage.messageInfo, fileName, *file,
+                                        account);
         }
     }
 }
 
 static void showStickerMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
                                td::td_api::messageSticker &stickerContent,
-                               TdTransceiver &transceiver, TdAccountData &account)
+                               TdAccountData &account)
 {
     if (!stickerContent.sticker_) return;
     td::td_api::sticker &sticker = *stickerContent.sticker_;
 
     if (sticker.sticker_)
         // TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
-        showFileInline(chat, fullMessage, *sticker.sticker_, NULL, _("sticker"),
-                       transceiver, account);
+        showFileInline(chat, fullMessage, *sticker.sticker_, nullptr, _("sticker"),
+                       account);
 }
 
 static void showPendingEdit(TdAccountData &account, ChatId chatId, MessageId messageId);
@@ -1413,13 +1743,13 @@ static void showUnsupportedMessage(const td::td_api::chat &chat, const TgMessage
     // TRANSLATOR: In-chat error message, argument will be a Telegram type.
     std::string notice = getUnsupportedMessageDescription(content);
     notice = makeNoticeWithSender(chat, messageInfo, notice.c_str(), account.purpleAccount);
-    showMessageText(account, chat, messageInfo, NULL, notice.c_str());
+    showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
 
     // Show what the message holds anyway, in TDLib's own words. Escaping is what keeps any
     // markup in it inert; the font merely lines up the indentation.
     std::string text = "\n<font face=\"monospace\">" +
                        escapeForDisplay(describeUnsupportedContent(content)) + "</font>";
-    showMessageText(account, chat, messageInfo, text.c_str(), NULL);
+    showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
 }
 
 
@@ -1479,7 +1809,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
                 shown = formatMessage(_("{0} edited the message from {1}"), {sender, sentAt});
             bool wasUnlogged = messageInfo.unlogged;
             fullMessage.messageInfo.unlogged = true;
-            showMessageText(account, chat, messageInfo, NULL, shown.c_str());
+            showMessageText(account, chat, messageInfo, nullptr, shown.c_str());
             fullMessage.messageInfo.unlogged = wasUnlogged;
         }
         if (anonymous)
@@ -1499,7 +1829,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
             notice = formatMessage(_("{0} edited the message from {1}:"), {sender, sentAt});
         complete = false;
     }
-    showMessageText(account, chat, messageInfo, NULL, notice.c_str());
+    showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
 
     return complete;
 }
@@ -1788,8 +2118,70 @@ static std::string makeGroupEventNotice(const td::td_api::chat &chat, const TgMe
     return std::string();
 }
 
+#if TDLIB_API_RICH_MESSAGE
+static void showRichMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
+                            const td::td_api::messageRichMessage &rich, TdAccountData &account)
+{
+    TgMessageInfo &messageInfo = fullMessage.messageInfo;
+    // Its media linked to, as a photo's or video's sizes are, to be fetched when clicked
+    PurpleAccount *purpleAccount = account.purpleAccount;
+    ChatId         chatId        = getId(chat);
+    MessageId      messageId     = messageInfo.id;
+    RichMediaLink  link;
+    if (messageLinksEnabled())
+        link = [purpleAccount, chatId, messageId](size_t index) {
+            return makeMessageLink(purpleAccount, chatId, messageId, "r" + std::to_string(index));
+        };
+    // Its pictures, where they can be shown: as they are, or as their stand-ins while those
+    // fetched unasked come; elsewhere, placeholders
+    bool                 pictures = false;
+    std::vector<int32_t> coming;
+    RichMediaImage       image;
+    if (canShowImages())
+        image = [&rich, &fullMessage, &account, &chat, &messageInfo, &pictures, &coming](size_t index) {
+            std::string              kind;
+            const td::td_api::photo *photo = nullptr;
+            const td::td_api::file  *file  = findRichMessageMedia(*rich.message_, index, kind, &photo,
+                                                                  fullMessage.inlineFileSizeLimit);
+            gchar                   *data  = nullptr;
+            gsize                    len   = 0;
+            if (!file || !photo)
+                return std::string();
+            if (file->local_ && file->local_->is_downloading_completed_ &&
+                g_file_get_contents(file->local_->path_.c_str(), &data, &len, nullptr))
+            {
+                pictures = true;
+                // Among the text, as a collage's side by side
+                return makeInlineImageText(addImageFile(data, len, file->local_->path_), false);
+            }
+            if (isSizeWithinLimit(getFileSizeKb(*file), fullMessage.inlineFileSizeLimit) &&
+                fetchesPicture(account, chat, messageInfo.id, file->id_))
+                coming.push_back(file->id_);
+            int32_t width = 0, height = 0;
+            for (const auto &size: photo->sizes_)
+                if (size && (size->photo_.get() == file)) {
+                    width  = size->width_;
+                    height = size->height_;
+                }
+            int standIn = makeShownStandIn(photo->minithumbnail_ ? photo->minithumbnail_->data_ : std::string(),
+                                           width, height, false);
+            pictures = pictures || standIn;
+            return standIn ? makeInlineImageText(standIn, false) : std::string();
+        };
+    std::string html = rich.message_ ? formatRichMessage(*rich.message_, link, image) : std::string();
+    if (!html.empty()) {
+        showMessageWithPictures(account, chat, messageInfo, html.c_str(), pictures,
+                                messageInfo.picturesComing || !coming.empty());
+        for (int32_t fileId: coming)
+            fetchPicture(account, chatId, messageId, fileId);
+    }
+    else
+        showUnsupportedMessage(chat, messageInfo, rich, account);
+}
+#endif
+
 void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
-                TdTransceiver &transceiver, TdAccountData &account)
+                TdAccountData &account)
 {
     if (!fullMessage.message) return;
     td::td_api::message &message = *fullMessage.message;
@@ -1820,9 +2212,10 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         hideMessage(conv, getId(message));
     }
     purple_debug_misc(config::pluginId, "Displaying message %" G_GINT64_FORMAT "\n", message.id_);
+    // Its stand-ins, as it is shown now
+    account.forgetStandIns(getId(chat), getId(message));
 
     TgMessageInfo &messageInfo = fullMessage.messageInfo;
-    messageInfo.repliedMessage = std::move(fullMessage.repliedMessage);
 
     if (fullMessage.editedMessageTime && showEditNotice(chat, fullMessage, account)) {
         // The notice holds all of the edit; the tab gets the message over its earlier version
@@ -1833,22 +2226,6 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         }
         messageInfo.unlogged = true;
     }
-
-    // ttl_ field was removed in newer tdlib versions
-    // if (message.ttl_ != 0) {
-    //     if (purple_account_get_bool(account.purpleAccount, AccountOptions::ShowSelfDestruct, AccountOptions::ShowSelfDestructDefault)) {
-    //         // TRANSLATOR: In-chat warning message
-    //         const char *text   = _("Received self-destructing message, displaying anyway");
-    //         std::string notice = makeNoticeWithSender(chat, messageInfo, text, account.purpleAccount);
-    //         showMessageText(account, chat, messageInfo, NULL, notice.c_str());
-    //     } else {
-    //         // TRANSLATOR: In-chat warning message
-    //         const char *text   = _("Received self-destructing message, not displayed due to lack of support");
-    //         std::string notice = makeNoticeWithSender(chat, messageInfo, text, account.purpleAccount);
-    //         showMessageText(account, chat, messageInfo, NULL, notice.c_str());
-    //         return;
-    //     }
-    // }
 
     // Under the message, once all of it is written: its buttons, then its reactions
     ReactionsLine reactionsLine(account, chat, messageInfo.id, message.interaction_info_.get());
@@ -1870,14 +2247,14 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
     if (fileInfo.secret) {
         if (purple_account_get_bool(account.purpleAccount, AccountOptions::ShowSelfDestruct, AccountOptions::ShowSelfDestructDefault)) {
             // TRANSLATOR: In-chat warning message
-            std::string notice = formatMessage("Received secret file {}, displaying anyway",
+            std::string notice = formatMessage(_("Received secret file {}, displaying anyway"),
                                                escapeForDisplay(fileInfo.description));
             notice = makeNoticeWithSender(chat, messageInfo, notice.c_str(), account.purpleAccount);
             showMessageText(account, chat, messageInfo, !fileInfo.caption.empty() ? fileInfo.caption.c_str() : nullptr,
                             notice.c_str());
         } else {
             // TRANSLATOR: In-chat warning message
-            std::string notice = formatMessage("Ignoring secret file ({})",
+            std::string notice = formatMessage(_("Ignoring secret file ({})"),
                                                escapeForDisplay(fileInfo.description));
             notice = makeNoticeWithSender(chat, messageInfo, notice.c_str(), account.purpleAccount);
             showMessageText(account, chat, messageInfo, !fileInfo.caption.empty() ? fileInfo.caption.c_str() : nullptr,
@@ -1886,13 +2263,21 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         }
     }
 
+    // A video's thumbnail still coming: shown as its stand-in, the message logged once it is here
+    // ...within the limit on what is fetched unasked, as a cover may not be in any of its sizes
+    bool previewComing = fullMessage.previewFileId && !fullMessage.previewFetchDone && canShowImages() &&
+                         isSizeWithinLimit(fullMessage.previewSizeKb, fullMessage.inlineFileSizeLimit) &&
+                         fetchesPicture(account, chat, messageInfo.id, fullMessage.previewFileId);
+    if (previewComing)
+        messageInfo.picturesComing = true;
+
     switch (message.content_->get_id()) {
         case td::td_api::messageText::ID:
             showTextMessage(chat, messageInfo, static_cast<const td::td_api::messageText &>(*message.content_),
                             account);
             break;
         case td::td_api::messagePhoto::ID:
-            showPhotoMessage(chat, fullMessage, fileInfo.file, fileInfo.caption, transceiver, account);
+            showPhotoMessage(chat, fullMessage, fileInfo.file, fileInfo.caption, account);
             break;
         case td::td_api::messageDocument::ID:
         case td::td_api::messageVideo::ID:
@@ -1901,11 +2286,11 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVoiceNote::ID:
         case td::td_api::messageVideoNote::ID:
             showFileMessage(chat, fullMessage, fileInfo.file, fileInfo.caption, fileInfo.description,
-                            fileInfo.name, transceiver, account);
+                            fileInfo.name, account);
             break;
         case td::td_api::messageSticker::ID:
             showStickerMessage(chat, fullMessage, static_cast<td::td_api::messageSticker &>(*message.content_),
-                               transceiver, account);
+                               account);
             break;
         case td::td_api::messageChatChangeTitle::ID: {
             const auto &titleChange = static_cast<const td::td_api::messageChatChangeTitle &>(*message.content_);
@@ -1914,7 +2299,7 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
                                                {escapeForDisplay(getSenderDisplayName(chat, messageInfo,
                                                                                       account.purpleAccount)),
                                                 escapeForDisplay(titleChange.title_)});
-            showMessageText(account, chat, messageInfo, NULL, notice.c_str());
+            showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
             break;
         }
         case td::td_api::messageContactRegistered::ID: {
@@ -1922,7 +2307,7 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
             std::string notice = formatMessage(_("{} joined Telegram"),
                                                escapeForDisplay(getSenderDisplayName(chat, messageInfo,
                                                                                      account.purpleAccount)));
-            showMessageText(account, chat, messageInfo, NULL, notice.c_str());
+            showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
             break;
         }
         case td::td_api::messageBasicGroupChatCreate::ID:
@@ -1933,7 +2318,7 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageChatDeleteMember::ID:
         case td::td_api::messagePinMessage::ID: {
             std::string notice = makeGroupEventNotice(chat, messageInfo, message, account);
-            showMessageText(account, chat, messageInfo, NULL, notice.c_str());
+            showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
             break;
         }
         case td::td_api::messageCall::ID:
@@ -1942,7 +2327,7 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageAnimatedEmoji::ID: {
             const td::td_api::messageAnimatedEmoji &animatedEmoji =
                 static_cast<const td::td_api::messageAnimatedEmoji &>(*message.content_);
-            showMessageText(account, chat, messageInfo, animatedEmoji.emoji_.c_str(), NULL);
+            showMessageText(account, chat, messageInfo, animatedEmoji.emoji_.c_str(), nullptr);
             break;
         }
         case td::td_api::messageLocation::ID:
@@ -1953,55 +2338,29 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
                 std::string text = makeLocationText(location);
-                showMessageText(account, chat, messageInfo, text.c_str(), NULL);
+                showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
             } else
                 // Not supposed to be possible, but just in case
                 showUnsupportedMessage(chat, messageInfo, *message.content_, account);
             break;
         }
 #if TDLIB_API_RICH_MESSAGE
-        case td::td_api::messageRichMessage::ID: {
-            const auto &rich = static_cast<const td::td_api::messageRichMessage &>(*message.content_);
-            // Its media linked to, as a photo's or video's sizes are, to be fetched when clicked
-            PurpleAccount *purpleAccount = account.purpleAccount;
-            ChatId         chatId        = getId(chat);
-            MessageId      messageId     = messageInfo.id;
-            RichMediaLink  link;
-            if (messageLinksEnabled())
-                link = [purpleAccount, chatId, messageId](size_t index) {
-                    return makeMessageLink(purpleAccount, chatId, messageId, "r" + std::to_string(index));
-                };
-            // Its pictures fetched, shown in place of their placeholders
-            bool           pictures = false;
-            RichMediaImage image    = [&fullMessage, &pictures](size_t index) {
-                for (const IncomingMessage::RichPicture &picture: fullMessage.richPictures) {
-                    gchar *data = NULL;
-                    gsize  len  = 0;
-                    if ((picture.index == index) && !picture.path.empty() &&
-                        g_file_get_contents(picture.path.c_str(), &data, &len, NULL))
-                    {
-                        pictures = true;
-                        // Among the text, as a collage's side by side
-                        return makeInlineImageText(addImageFile(data, len, picture.path), false);
-                    }
-                }
-                return std::string();
-            };
-            std::string html = rich.message_ ? formatRichMessage(*rich.message_, link, image) : std::string();
-            if (!html.empty())
-                showMessageText(account, chat, messageInfo, html.c_str(), NULL,
-                                pictures ? PURPLE_MESSAGE_IMAGES : 0);
-            else
-                showUnsupportedMessage(chat, messageInfo, *message.content_, account);
+        case td::td_api::messageRichMessage::ID:
+            showRichMessage(chat, fullMessage, static_cast<const td::td_api::messageRichMessage &>(*message.content_),
+                            account);
             break;
-        }
 #endif
         default:
             showUnsupportedMessage(chat, messageInfo, *message.content_, account);
     }
 
-    // Put it back - may be needed if long download is in progress
-    fullMessage.repliedMessage = std::move(messageInfo.repliedMessage);
+    if (previewComing) {
+        messageInfo.picturesComing = false;
+        fetchPicture(account, getId(chat), messageInfo.id, fullMessage.previewFileId);
+    }
+    for (int id: g_shownStandIns)
+        purple_imgstore_unref_by_id(id);
+    g_shownStandIns.clear();
 
     showPendingEdit(account, getChatId(message), getId(message));
 }
@@ -2012,13 +2371,17 @@ void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account
         if (!readyMessage.message) continue;
         const td::td_api::chat *chat = account.getChat(getChatId(*readyMessage.message));
         if (chat)
-            showMessage(*chat, readyMessage, account.transceiver, account);
+            showMessage(*chat, readyMessage, account);
     }
 }
 
 const td::td_api::file *selectPhotoSize(PurpleAccount *account, const td::td_api::messagePhoto &photo)
 {
     unsigned                     sizeLimit        = getAutoDownloadLimitKb(account);
+    // In Pidgin, as any picture shown in a conversation
+    if (getTextLineHeight() > 0)
+        return chooseShownPhotoSize(photo.photo_.get(), 0, sizeLimit);
+    // Elsewhere, where it is opened rather than shown, the biggest within the limit
     const td::td_api::photoSize *selectedSize     = nullptr;
     unsigned                     selectedFileSize = 0;
     if (photo.photo_)
@@ -2045,28 +2408,34 @@ const td::td_api::file *selectPhotoSize(PurpleAccount *account, const td::td_api
     return selectedSize ? selectedSize->photo_.get() : nullptr;
 }
 
-// Of a picture shown in the conversation, as a video's cover, the size that does: in Pidgin, the
-// smallest at least so many lines of the conversation's text tall, or else the tallest; elsewhere
-// the smallest at least so wide, or else the widest
-enum { COVER_LINES = 20 };
-const td::td_api::file *chooseShownPhotoSize(const td::td_api::photo *photo, int32_t fallbackWidth)
+// Of a picture shown in the conversation, the size that does: in Pidgin, the smallest at least so
+// many lines of the conversation's text tall, or else the tallest; elsewhere the smallest at least
+// so wide, or else the widest. Only those within the limit on what is fetched unasked, if any is.
+enum { PICTURE_LINES = 23 };
+const td::td_api::file *chooseShownPhotoSize(const td::td_api::photo *photo, int32_t fallbackWidth,
+                                             unsigned sizeLimitKb)
 {
     unsigned lineHeight = getTextLineHeight();
     bool     byHeight   = (lineHeight > 0);
-    int32_t  wanted     = byHeight ? int32_t(lineHeight * COVER_LINES) : fallbackWidth;
+    int32_t  wanted     = byHeight ? int32_t(lineHeight * PICTURE_LINES) : fallbackWidth;
     const td::td_api::photoSize *chosen = nullptr;
-    if (photo)
-        for (const auto &size: photo->sizes_) {
-            if (!size || !size->photo_)
-                continue;
-            int32_t measure       = byHeight ? size->height_ : size->width_;
-            int32_t chosenMeasure = chosen ? (byHeight ? chosen->height_ : chosen->width_) : 0;
-            bool    bigEnough     = (measure >= wanted);
-            if (!chosen ||
-                (bigEnough && ((chosenMeasure < wanted) || (measure < chosenMeasure))) ||
-                (!bigEnough && (chosenMeasure < wanted) && (measure > chosenMeasure)))
-                chosen = size.get();
-        }
+    for (bool limited: {true, false}) {
+        if (photo)
+            for (const auto &size: photo->sizes_) {
+                if (!size || !size->photo_ ||
+                    (limited && !isSizeWithinLimit(getFileSizeKb(*size->photo_), sizeLimitKb)))
+                    continue;
+                int32_t measure       = byHeight ? size->height_ : size->width_;
+                int32_t chosenMeasure = chosen ? (byHeight ? chosen->height_ : chosen->width_) : 0;
+                bool    bigEnough     = (measure >= wanted);
+                if (!chosen ||
+                    (bigEnough && ((chosenMeasure < wanted) || (measure < chosenMeasure))) ||
+                    (!bigEnough && (chosenMeasure < wanted) && (measure > chosenMeasure)))
+                    chosen = size.get();
+            }
+        if (chosen)
+            break;
+    }
     return chosen ? chosen->photo_.get() : nullptr;
 }
 
@@ -2075,41 +2444,53 @@ const td::td_api::file *chooseShownPhotoSize(const td::td_api::photo *photo, int
 // Of a cover the sender chose for a video, the size that does for a preview, as wide, elsewhere
 // than Pidgin, as the video's thumbnail, which is what the preview would be without a cover
 static const td::td_api::file *getCoverPreview(const td::td_api::photo *cover,
-                                               const td::td_api::thumbnail *thumbnail)
+                                               const td::td_api::thumbnail *thumbnail, unsigned sizeLimitKb)
 {
     // Telegram's thumbnails are 320 pixels wide, should one not say
-    return chooseShownPhotoSize(cover, (thumbnail && (thumbnail->width_ > 0)) ? thumbnail->width_ : 320);
+    return chooseShownPhotoSize(cover, (thumbnail && (thumbnail->width_ > 0)) ? thumbnail->width_ : 320,
+                                sizeLimitKb);
 }
 
+// With its size, and the low-grade picture of the video, if asked for
 static const td::td_api::file *getVideoPreview(const td::td_api::MessageContent &content,
-                                               PurpleAccount *account)
+                                               PurpleAccount *account, int32_t *width = nullptr,
+                                               int32_t *height = nullptr, std::string *lowGrade = nullptr)
 {
-    const td::td_api::thumbnail *thumbnail = nullptr;
-    const td::td_api::file      *cover     = nullptr;
-    bool                         secret    = false;
+    const td::td_api::thumbnail     *thumbnail = nullptr;
+    const td::td_api::file          *cover     = nullptr;
+    const td::td_api::photo         *coverPhoto = nullptr;
+    const td::td_api::minithumbnail *mini      = nullptr;
+    bool                             secret    = false;
 
     switch (content.get_id()) {
         case td::td_api::messageVideo::ID: {
             const auto &video = static_cast<const td::td_api::messageVideo &>(content);
             // The thumbnail is the first frame, which is often a title card; a cover, where the
             // sender chose one, is what Telegram's own apps show instead
-            if (video.video_)
+            if (video.video_) {
                 thumbnail = video.video_->thumbnail_.get();
-            cover = getCoverPreview(video.cover_.get(), thumbnail);
+                mini      = video.video_->minithumbnail_.get();
+            }
+            cover = getCoverPreview(video.cover_.get(), thumbnail, getAutoDownloadLimitKb(account));
+            coverPhoto = video.cover_.get();
             secret = video.is_secret_;
             break;
         }
         case td::td_api::messageAnimation::ID: {
             const auto &animation = static_cast<const td::td_api::messageAnimation &>(content);
-            if (animation.animation_)
+            if (animation.animation_) {
                 thumbnail = animation.animation_->thumbnail_.get();
+                mini      = animation.animation_->minithumbnail_.get();
+            }
             secret = animation.is_secret_;
             break;
         }
         case td::td_api::messageVideoNote::ID: {
             const auto &videoNote = static_cast<const td::td_api::messageVideoNote &>(content);
-            if (videoNote.video_note_)
+            if (videoNote.video_note_) {
                 thumbnail = videoNote.video_note_->thumbnail_.get();
+                mini      = videoNote.video_note_->minithumbnail_.get();
+            }
             secret = videoNote.is_secret_;
             break;
         }
@@ -2120,13 +2501,33 @@ static const td::td_api::file *getVideoPreview(const td::td_api::MessageContent 
                                            AccountOptions::ShowSelfDestructDefault))
         return nullptr;
 
-    if (cover)
-        return cover;
-    if (thumbnail && thumbnail->format_ &&
-        (thumbnail->format_->get_id() == td::td_api::thumbnailFormatJpeg::ID))
-        return thumbnail->file_.get();
-    return nullptr;
+    int32_t chosenWidth = 0, chosenHeight = 0;
+    const td::td_api::file *chosen = nullptr;
+    if (cover) {
+        chosen = cover;
+        for (const auto &size: coverPhoto->sizes_)
+            if (size && (size->photo_.get() == cover)) {
+                chosenWidth  = size->width_;
+                chosenHeight = size->height_;
+            }
+        if (coverPhoto->minithumbnail_)
+            mini = coverPhoto->minithumbnail_.get();
+    } else if (thumbnail && thumbnail->format_ &&
+               (thumbnail->format_->get_id() == td::td_api::thumbnailFormatJpeg::ID)) {
+        chosen       = thumbnail->file_.get();
+        chosenWidth  = thumbnail->width_;
+        chosenHeight = thumbnail->height_;
+    }
+    if (chosen && width)
+        *width = chosenWidth;
+    if (chosen && height)
+        *height = chosenHeight;
+    if (chosen && lowGrade && mini)
+        *lowGrade = mini->data_;
+    return chosen;
 }
+
+static bool waitsForPreview(const IncomingMessage &fullMessage);
 
 void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td_api::message> message,
                      IncomingMessage &fullMessage, const TdAccountData &account)
@@ -2136,18 +2537,16 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
         return;
     }
 
-    fullMessage.repliedMessage = nullptr;
+    fullMessage.messageInfo.repliedMessage = nullptr;
     fullMessage.selectedPhotoSizeId = 0;
     fullMessage.repliedMessageFetchDoneOrFailed = false;
     fullMessage.previewPath.clear();
-    fullMessage.richPictures.clear();
     fullMessage.previewFileId = 0;
+    fullMessage.previewSizeKb = 0;
     fullMessage.previewFetchDone = false;
+    fullMessage.previewWaited = false;
     fullMessage.inlineDownloadComplete = false;
     fullMessage.inlineDownloadTimeout = false;
-    fullMessage.animatedStickerConverted = false;
-    fullMessage.animatedStickerConvertSuccess = false;
-    fullMessage.animatedStickerImageId = 0;
 
     const char *option = purple_account_get_string(account.purpleAccount, AccountOptions::DownloadBehaviour,
                                                    AccountOptions::DownloadBehaviourDefault());
@@ -2159,8 +2558,7 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
     messageInfo.type             = TgMessageInfo::Type::Other;
     messageInfo.incomingGroupchatSender = getIncomingGroupchatSenderPurpleName(chat, *message, account);
     UserId senderId = getSenderUserId(*message);
-    if (!message->is_outgoing_ && senderId.valid() && account.getUser(senderId) &&
-        (getBasicGroupId(chat).valid() || getSupergroupId(chat).valid()))
+    if (!message->is_outgoing_ && senderId.valid() && account.getUser(senderId) && isGroupChat(chat))
         messageInfo.incomingGroupchatSenderName = getPurpleBuddyName(*account.getUser(senderId));
     messageInfo.anonymousChannelPost    = isAnonymousChannelPost(chat, *message);
     // In Pidgin, links to each size a photo or video comes in, below it; here already, as a download
@@ -2197,29 +2595,12 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
             }
         }
 
-#if TDLIB_API_RICH_MESSAGE
-        // A rich message's pictures, in the sizes the conversation shows, within the limit on what
-        // is fetched unasked; others stay placeholders
-        if ((message->content_->get_id() == td::td_api::messageRichMessage::ID) && canShowImages()) {
-            const auto &rich = static_cast<const td::td_api::messageRichMessage &>(*message->content_);
-            for (size_t index = 0; rich.message_; index++) {
-                std::string             kind;
-                const td::td_api::file *file = findRichMessageMedia(*rich.message_, index, kind);
-                if (kind.empty())
-                    break;
-                if (!file || (kind != _("photo")) ||
-                    !isSizeWithinLimit(getFileSizeKb(*file), fullMessage.inlineFileSizeLimit))
-                    continue;
-                bool here = file->local_ && file->local_->is_downloading_completed_;
-                fullMessage.richPictures.push_back({index, file->id_, here ? file->local_->path_ : std::string(),
-                                                    here});
-            }
-        }
-#endif
-
-        const td::td_api::file *preview = getVideoPreview(*message->content_, account.purpleAccount);
+        const td::td_api::file *preview = getVideoPreview(*message->content_, account.purpleAccount,
+                                                          &fullMessage.previewWidth, &fullMessage.previewHeight,
+                                                          &fullMessage.previewLowGrade);
         if (preview) {
             fullMessage.previewFileId = preview->id_;
+            fullMessage.previewSizeKb = getFileSizeKb(*preview);
             if (preview->local_ && preview->local_->is_downloading_completed_) {
                 fullMessage.previewPath = preview->local_->path_;
                 fullMessage.previewFetchDone = true;
@@ -2228,6 +2609,8 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
     }
 
     fullMessage.message = std::move(message);
+    fullMessage.downloadsMedia = downloadsChatMedia(account, chat);
+    fullMessage.previewWaited = waitsForPreview(fullMessage);
 }
 
 static const td::td_api::file *getSelectedPhotoSize(const IncomingMessage &fullMessage,
@@ -2252,13 +2635,22 @@ static bool isInlineDownload(const IncomingMessage &fullMessage,
             (chat.type_->get_id() != td::td_api::chatTypeSecret::ID));
 }
 
-static bool inlineDownloadNeedAutoDl(const IncomingMessage &fullMessage,
-                                     const td::td_api::file &file)
+// Not where the chat's media are not fetched unasked: the message is shown without the file then
+// A video's thumbnail is waited for, or it would land below messages that arrived after it, unless
+// it can be written over its stand-in; not where the chat's media are not fetched unasked. Decided
+// as the message is received, so that one held back has its thumbnail asked for.
+static bool waitsForPreview(const IncomingMessage &fullMessage)
+{
+    return fullMessage.previewFileId && !fullMessage.previewFetchDone && !canShowImages() &&
+           fullMessage.downloadsMedia;
+}
+
+static bool inlineDownloadNeedAutoDl(const IncomingMessage &fullMessage, const td::td_api::file &file)
 {
     unsigned fileSize = getFileSizeKb(file);
 
-    return !((file.local_ && file.local_->is_downloading_completed_)) &&
-           isSizeWithinLimit(fileSize, fullMessage.inlineFileSizeLimit);
+    return !(file.local_ && file.local_->is_downloading_completed_) &&
+           isSizeWithinLimit(fileSize, fullMessage.inlineFileSizeLimit) && fullMessage.downloadsMedia;
 }
 
 static bool isFileMessageReady(const IncomingMessage &fullMessage, ChatId chatId,
@@ -2268,28 +2660,18 @@ static bool isFileMessageReady(const IncomingMessage &fullMessage, ChatId chatId
     const td::td_api::chat *chat = account.getChat(chatId);
 
     if (chat && isInlineDownload(fullMessage, content, *chat)) {
-        // A link to the message needs nothing but the message
-        if (linksToMessage(fullMessage))
+        // A link to the message needs nothing but the message; nor does a picture shown as it comes
+        if (linksToMessage(fullMessage) || showsPictureComing(fullMessage))
             return true;
         // File will be shown inline
-        // Animated stickers are not ready until converted
-        if (fullMessage.inlineDownloadComplete)
-            return !((content.get_id() == td::td_api::messageSticker::ID) &&
-                     isStickerAnimated(fullMessage.inlineDownloadedFilePath) &&
-                     shouldConvertAnimatedSticker(fullMessage.messageInfo, account.purpleAccount) &&
-                     !fullMessage.animatedStickerConverted);
-        else if (file.local_ && file.local_->is_downloading_completed_)
-            return !((content.get_id() == td::td_api::messageSticker::ID) &&
-                     isStickerAnimated(file.local_->path_) &&
-                     shouldConvertAnimatedSticker(fullMessage.messageInfo, account.purpleAccount) &&
-                     !fullMessage.animatedStickerConverted);
-        else
-            // Files above limit will either be ignored (in which case, message is ready)
-            // or requested (in which case, don't try do display in order)
-            return fullMessage.inlineDownloadTimeout || !inlineDownloadNeedAutoDl(fullMessage, file);
-    } else
-        // Standard libpurple transfer will be used, nothing to postpone
-        return true;
+        if (fullMessage.inlineDownloadComplete || (file.local_ && file.local_->is_downloading_completed_))
+            return true;
+        // Files above limit will either be ignored (in which case, message is ready)
+        // or requested (in which case, don't try do display in order)
+        return fullMessage.inlineDownloadTimeout || !inlineDownloadNeedAutoDl(fullMessage, file);
+    }
+    // Standard libpurple transfer will be used, nothing to postpone
+    return true;
 }
 
 void getFileFromMessage(const IncomingMessage &fullMessage, FileInfo &result)
@@ -2297,106 +2679,151 @@ void getFileFromMessage(const IncomingMessage &fullMessage, FileInfo &result)
     result.file = nullptr;
     result.caption = "";
     result.secret = false;
-    if (!fullMessage.message || !fullMessage.message->content_)
+    ContentParts parts;
+    if (!fullMessage.message || !fullMessage.message->content_ ||
+        !getContentParts(*fullMessage.message->content_, parts))
         return;
-    const td::td_api::message &message = *fullMessage.message;
+    const td::td_api::MessageContent &content = *fullMessage.message->content_;
+    result.file   = parts.file;
+    result.secret = parts.secret;
+    if (parts.caption)
+        result.caption = getMessageText(*parts.caption);
 
-    switch (message.content_->get_id()) {
-        case td::td_api::messagePhoto::ID: {
-            const td::td_api::messagePhoto &photo = static_cast<const td::td_api::messagePhoto &>(*message.content_);
-            result.file = getSelectedPhotoSize(fullMessage, photo);
+    // Its name, and what it is called in the notices of its download
+    switch (content.get_id()) {
+        case td::td_api::messagePhoto::ID:
+            result.file = getSelectedPhotoSize(fullMessage, static_cast<const td::td_api::messagePhoto &>(content));
             result.name = ""; // will not be needed - inline download only
-            if (photo.caption_) result.caption = getMessageText(*photo.caption_);
             // TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
             result.description = _("photo");
-            result.secret = photo.is_secret_;
             break;
-        }
         case td::td_api::messageDocument::ID: {
-            const td::td_api::messageDocument &document = static_cast<const td::td_api::messageDocument &>(*message.content_);
-            result.file = document.document_ ? document.document_->document_.get() : nullptr;
-            if (document.caption_) result.caption = getMessageText(*document.caption_);
-            result.name = getFileName(document.document_.get());
-            result.description = makeDocumentDescription(document.document_.get());
+            const auto *document = static_cast<const td::td_api::messageDocument &>(content).document_.get();
+            result.name = getFileName(document);
+            result.description = makeDocumentDescription(document);
             break;
         }
         case td::td_api::messageVideo::ID: {
-            const td::td_api::messageVideo &video = static_cast<const td::td_api::messageVideo &>(*message.content_);
-            result.file = video.video_ ? video.video_->video_.get() : nullptr;
-            if (video.caption_) result.caption = getMessageText(*video.caption_);
-            result.name = getFileName(video.video_.get());
-            result.description = makeDocumentDescription(video.video_.get(),
-                                                         !fullMessage.messageInfo.mediaVariantLinks.empty());
-            result.secret = video.is_secret_;
+            const auto *video = static_cast<const td::td_api::messageVideo &>(content).video_.get();
+            result.name = getFileName(video);
+            result.description = makeDocumentDescription(video, !fullMessage.messageInfo.mediaVariantLinks.empty());
             break;
         }
         case td::td_api::messageAnimation::ID: {
-            const td::td_api::messageAnimation &animation = static_cast<const td::td_api::messageAnimation &>(*message.content_);
-            result.file = animation.animation_ ? animation.animation_->animation_.get() : nullptr;
-            if (animation.caption_) result.caption = getMessageText(*animation.caption_);
-            result.name = getFileName(animation.animation_.get());
-            result.description = makeDocumentDescription(animation.animation_.get());
-            result.secret = animation.is_secret_;
+            const auto *animation = static_cast<const td::td_api::messageAnimation &>(content).animation_.get();
+            result.name = getFileName(animation);
+            result.description = makeDocumentDescription(animation);
             break;
         }
         case td::td_api::messageAudio::ID: {
-            const td::td_api::messageAudio &audio = static_cast<const td::td_api::messageAudio &>(*message.content_);
-            result.file = audio.audio_ ? audio.audio_->audio_.get() : nullptr;
-            if (audio.caption_) result.caption = getMessageText(*audio.caption_);
-            result.name = getFileName(audio.audio_.get());
-            result.description = makeDocumentDescription(audio.audio_.get());
+            const auto *audio = static_cast<const td::td_api::messageAudio &>(content).audio_.get();
+            result.name = getFileName(audio);
+            result.description = makeDocumentDescription(audio);
             break;
         }
         case td::td_api::messageVoiceNote::ID: {
-            const td::td_api::messageVoiceNote &audio = static_cast<const td::td_api::messageVoiceNote &>(*message.content_);
-            result.file = audio.voice_note_ ? audio.voice_note_->voice_.get() : nullptr;
-            if (audio.caption_) result.caption = getMessageText(*audio.caption_);
-            result.name = getFileName(audio.voice_note_.get());
-            result.description = makeDocumentDescription(audio.voice_note_.get());
+            const auto *voice = static_cast<const td::td_api::messageVoiceNote &>(content).voice_note_.get();
+            result.name = getFileName(voice);
+            result.description = makeDocumentDescription(voice);
             break;
         }
         case td::td_api::messageVideoNote::ID: {
-            const td::td_api::messageVideoNote &video = static_cast<const td::td_api::messageVideoNote &>(*message.content_);
-            result.file = video.video_note_ ? video.video_note_->video_.get() : nullptr;
-            result.name = getFileName(video.video_note_.get());
-            result.description = makeDocumentDescription(video.video_note_.get());
-            result.secret = video.is_secret_;
+            const auto *video = static_cast<const td::td_api::messageVideoNote &>(content).video_note_.get();
+            result.name = getFileName(video);
+            result.description = makeDocumentDescription(video);
             break;
         }
-        case td::td_api::messageSticker::ID: {
-            const td::td_api::messageSticker &sticker = static_cast<const td::td_api::messageSticker &>(*message.content_);
-            result.file = sticker.sticker_ ? sticker.sticker_->sticker_.get() : nullptr;
+        case td::td_api::messageSticker::ID:
             result.name = ""; // will not be needed - inline download only
             // TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
             result.description = _("sticker");
             break;
-        }
+    }
+}
+
+// Of a file and the rest of a kind with them
+template<typename Media>
+static void setMediaParts(const Media *media, const td::td_api::file *file, ContentParts &parts)
+{
+    parts.file     = file;
+    parts.fileName = media ? &media->file_name_ : nullptr;
+    parts.mimeType = media ? &media->mime_type_ : nullptr;
+}
+
+bool getContentParts(const td::td_api::MessageContent &content, ContentParts &parts)
+{
+    parts = ContentParts();
+    switch (content.get_id()) {
+    case td::td_api::messagePhoto::ID: {
+        const auto &photo = static_cast<const td::td_api::messagePhoto &>(content);
+        if (photo.photo_ && !photo.photo_->sizes_.empty() && photo.photo_->sizes_.back())
+            parts.file = photo.photo_->sizes_.back()->photo_.get();
+        parts.caption = photo.caption_.get();
+        parts.secret  = photo.is_secret_;
+        return true;
+    }
+    case td::td_api::messageDocument::ID: {
+        const auto &document = static_cast<const td::td_api::messageDocument &>(content);
+        setMediaParts(document.document_.get(), document.document_ ? document.document_->document_.get() : nullptr,
+                      parts);
+        parts.caption = document.caption_.get();
+        return true;
+    }
+    case td::td_api::messageVideo::ID: {
+        const auto &video = static_cast<const td::td_api::messageVideo &>(content);
+        setMediaParts(video.video_.get(), video.video_ ? video.video_->video_.get() : nullptr, parts);
+        parts.caption = video.caption_.get();
+        parts.secret  = video.is_secret_;
+        return true;
+    }
+    case td::td_api::messageAnimation::ID: {
+        const auto &animation = static_cast<const td::td_api::messageAnimation &>(content);
+        setMediaParts(animation.animation_.get(), animation.animation_ ? animation.animation_->animation_.get()
+                                                                        : nullptr, parts);
+        parts.caption = animation.caption_.get();
+        parts.secret  = animation.is_secret_;
+        return true;
+    }
+    case td::td_api::messageAudio::ID: {
+        const auto &audio = static_cast<const td::td_api::messageAudio &>(content);
+        setMediaParts(audio.audio_.get(), audio.audio_ ? audio.audio_->audio_.get() : nullptr, parts);
+        parts.caption = audio.caption_.get();
+        return true;
+    }
+    case td::td_api::messageVoiceNote::ID: {
+        const auto &voice = static_cast<const td::td_api::messageVoiceNote &>(content);
+        parts.file     = voice.voice_note_ ? voice.voice_note_->voice_.get() : nullptr;
+        parts.mimeType = voice.voice_note_ ? &voice.voice_note_->mime_type_ : nullptr;
+        parts.caption  = voice.caption_.get();
+        return true;
+    }
+    case td::td_api::messageVideoNote::ID: {
+        const auto &video = static_cast<const td::td_api::messageVideoNote &>(content);
+        parts.file   = video.video_note_ ? video.video_note_->video_.get() : nullptr;
+        parts.secret = video.is_secret_;
+        return true;
+    }
+    case td::td_api::messageSticker::ID: {
+        const auto &sticker = static_cast<const td::td_api::messageSticker &>(content);
+        parts.file = sticker.sticker_ ? sticker.sticker_->sticker_.get() : nullptr;
+        return true;
+    }
+    default:
+        return false;
     }
 }
 
 void getMessageFileKind(const td::td_api::MessageContent &content, bool &hasFile, bool &picture)
 {
-    hasFile = true;
+    ContentParts parts;
+    hasFile = getContentParts(content, parts);
     picture = false;
-    switch (content.get_id()) {
-        case td::td_api::messagePhoto::ID:
-            picture = true;
-            break;
-        case td::td_api::messageSticker::ID: {
-            const auto &sticker = static_cast<const td::td_api::messageSticker &>(content);
-            picture = sticker.sticker_ && sticker.sticker_->format_ &&
-                      (sticker.sticker_->format_->get_id() == td::td_api::stickerFormatWebp::ID);
-            break;
-        }
-        case td::td_api::messageDocument::ID:
-        case td::td_api::messageVideo::ID:
-        case td::td_api::messageAnimation::ID:
-        case td::td_api::messageAudio::ID:
-        case td::td_api::messageVoiceNote::ID:
-        case td::td_api::messageVideoNote::ID:
-            break;
-        default:
-            hasFile = false;
+    if (content.get_id() == td::td_api::messagePhoto::ID)
+        picture = true;
+    else if (content.get_id() == td::td_api::messageSticker::ID) {
+        const auto &sticker = static_cast<const td::td_api::messageSticker &>(content);
+        picture = sticker.sticker_ && sticker.sticker_->format_ &&
+                  (sticker.sticker_->format_->get_id() == td::td_api::stickerFormatWebp::ID);
     }
 }
 
@@ -2411,13 +2838,8 @@ bool isMessageReady(const IncomingMessage &fullMessage, const TdAccountData &acc
         return false;
     }
 
-    // Wait for a video's thumbnail, or it would land below messages that arrived after it; so too
-    // for a rich message's pictures
-    if (fullMessage.previewFileId && !fullMessage.previewFetchDone)
+    if (fullMessage.previewWaited && !fullMessage.previewFetchDone)
         return false;
-    for (const IncomingMessage::RichPicture &picture: fullMessage.richPictures)
-        if (!picture.done)
-            return false;
 
     if (message.content_)
     {
@@ -2443,16 +2865,20 @@ static void queueMessage(TdAccountData &account, const td::td_api::chat &chat,
 // Pidgin's tab shows it, not logged again, not said to be edited
 static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId messageId)
 {
-    auto request = td::td_api::make_object<td::td_api::getMessage>();
-    request->chat_id_    = chatId.value();
-    request->message_id_ = messageId.value();
+    auto request = makeGetMessage(chatId, messageId);
     account.transceiver.sendQuery(std::move(request),
         [&account, chatId, messageId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             const td::td_api::chat *chat = account.getChat(chatId);
-            if (!chat || !object || (object->get_id() != td::td_api::message::ID) ||
-                !canReplaceMessage(findMessageConversation(account, *chat), messageId) ||
-                account.pendingMessages.findPendingMessage(chatId, messageId))
+            // Shown later, as it is by then
+            if (account.pendingMessages.findPendingMessage(chatId, messageId))
                 return;
+            // With nowhere to show it again, it is logged as it was shown, if it waited for that
+            if (!chat || !object || (object->get_id() != td::td_api::message::ID) ||
+                !canReplaceMessage(findMessageConversation(account, *chat), messageId))
+            {
+                logSentMessage(account, chatId, messageId, messageId);
+                return;
+            }
             purple_debug_misc(config::pluginId, "Showing message %" G_GINT64_FORMAT " again, with a picture come late\n",
                               messageId.value());
             IncomingMessage fullMessage;
@@ -2460,33 +2886,10 @@ static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId
             fullMessage.replacing              = true;
             fullMessage.refreshing             = true;
             fullMessage.messageInfo.unlogged   = true;
+            // No news, to make a sound or a notification for
+            fullMessage.messageInfo.fromHistory = true;
             queueMessage(account, *chat, std::move(fullMessage), PendingMessageQueue::Append);
         });
-}
-
-// Called when the message stops waiting for it, with nothing, and again once it is here: the
-// message, if shown already by then, is shown again with it. A message edited meanwhile may have
-// another file in its place, which this answer is not for
-static void richPictureDownloadResponse(TdAccountData &account, ChatId chatId, MessageId messageId, size_t index,
-                                        int32_t fileId, td::td_api::object_ptr<td::td_api::Object> object)
-{
-    std::string      path           = object ? getDownloadPath(object) : std::string();
-    IncomingMessage *pendingMessage = account.pendingMessages.findPendingMessage(chatId, messageId);
-    if (!pendingMessage) {
-        if (!path.empty())
-            refreshShownMessage(account, chatId, messageId);
-        return;
-    }
-    for (IncomingMessage::RichPicture &picture: pendingMessage->richPictures)
-        if ((picture.index == index) && (picture.fileId == fileId)) {
-            picture.done = true;
-            if (!path.empty())
-                picture.path = path;
-            else
-                purple_debug_misc(config::pluginId, "Picture %zu of message %" G_GINT64_FORMAT " not here yet\n",
-                                  index, messageId.value());
-        }
-    checkMessageReady(pendingMessage, account.transceiver, account);
 }
 
 static void previewDownloadResponse(TdAccountData &account, ChatId chatId, MessageId messageId,
@@ -2502,10 +2905,10 @@ static void previewDownloadResponse(TdAccountData &account, ChatId chatId, Messa
         purple_debug_misc(config::pluginId, "Video thumbnail for message %" G_GINT64_FORMAT " timed out\n",
                           messageId.value());
 
-    checkMessageReady(pendingMessage, account.transceiver, account);
+    checkMessageReady(pendingMessage, account);
 }
 
-void fetchExtras(IncomingMessage &fullMessage, TdTransceiver &transceiver, TdAccountData &account,
+void fetchExtras(IncomingMessage &fullMessage, TdAccountData &account,
                  TdTransceiver::ResponseCb2 onFetchReply)
 {
     if (!fullMessage.message) return;
@@ -2518,79 +2921,40 @@ void fetchExtras(IncomingMessage &fullMessage, TdTransceiver &transceiver, TdAcc
     if (replyMessageId.valid()) {
         purple_debug_misc(config::pluginId, "Fetching message %" G_GINT64_FORMAT " which message %" G_GINT64_FORMAT " replies to\n",
                         replyMessageId.value(), messageId.value());
-        auto getMessageReq = td::td_api::make_object<td::td_api::getMessage>();
-        getMessageReq->chat_id_    = chatId.value();
-        getMessageReq->message_id_ = replyMessageId.value();
-        transceiver.sendQueryWithTimeout(std::move(getMessageReq), onFetchReply,
+        auto getMessageReq = makeGetMessage(chatId, replyMessageId);
+        account.transceiver.sendQueryWithTimeout(std::move(getMessageReq), std::move(onFetchReply),
                                          getMessageWaitSeconds(fullMessage.messageInfo));
     }
 
-    if (fullMessage.previewFileId && !fullMessage.previewFetchDone) {
+    if (fullMessage.previewWaited && !fullMessage.previewFetchDone) {
         purple_debug_misc(config::pluginId, "Fetching video thumbnail for message %" G_GINT64_FORMAT "\n",
                           messageId.value());
-        auto downloadReq = td::td_api::make_object<td::td_api::downloadFile>();
-        downloadReq->file_id_     = fullMessage.previewFileId;
-        downloadReq->priority_    = FILE_DOWNLOAD_PRIORITY;
-        downloadReq->offset_      = 0;
-        downloadReq->limit_       = 0;
-        downloadReq->synchronous_ = true;
+        auto downloadReq = makeDownloadFile(fullMessage.previewFileId, FILE_DOWNLOAD_PRIORITY, true);
         // Past the timeout the video is shown without it; a late thumbnail is then discarded
-        transceiver.sendQueryWithTimeout(std::move(downloadReq),
+        account.transceiver.sendQueryWithTimeout(std::move(downloadReq),
             [&account, chatId, messageId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
                 previewDownloadResponse(account, chatId, messageId, std::move(object));
             }, getMessageWaitSeconds(fullMessage.messageInfo));
     }
 
-    for (const IncomingMessage::RichPicture &picture: fullMessage.richPictures) {
-        if (picture.done)
-            continue;
-        purple_debug_misc(config::pluginId, "Fetching picture %zu of message %" G_GINT64_FORMAT "\n", picture.index,
-                          messageId.value());
-        auto downloadReq = td::td_api::make_object<td::td_api::downloadFile>();
-        downloadReq->file_id_     = picture.fileId;
-        downloadReq->priority_    = FILE_DOWNLOAD_PRIORITY;
-        downloadReq->offset_      = 0;
-        downloadReq->limit_       = 0;
-        downloadReq->synchronous_ = true;
-        size_t  index  = picture.index;
-        int32_t fileId = picture.fileId;
-        // Past the timeout the message is shown with a placeholder for it, and again with it once
-        // it is here, however late, as TDLib goes on fetching it
-        TdTransceiver::ResponseCb2 handler = [&account, chatId, messageId, index, fileId](uint64_t,
-                                                td::td_api::object_ptr<td::td_api::Object> object) {
-            richPictureDownloadResponse(account, chatId, messageId, index, fileId, std::move(object));
-        };
-        uint64_t queryId = transceiver.sendQuery(std::move(downloadReq), handler);
-        transceiver.setQueryTimer(queryId, handler, getMessageWaitSeconds(fullMessage.messageInfo), false);
-    }
-
     FileInfo fileInfo;
     getFileFromMessage(fullMessage, fileInfo);
-    if (fileInfo.file && message.content_ && chat && isInlineDownload(fullMessage, *message.content_, *chat)) {
-        if (fileInfo.file->local_ && fileInfo.file->local_->is_downloading_completed_ &&
-            (message.content_->get_id() == td::td_api::messageSticker::ID) &&
-            isStickerAnimated(fileInfo.file->local_->path_))
-        {
-            if (shouldConvertAnimatedSticker(fullMessage.messageInfo, account.purpleAccount)) {
-                StickerConversionThread *thread;
-                thread = new StickerConversionThread(account.purpleAccount, fileInfo.file->local_->path_,
-                                                     chatId, &fullMessage.messageInfo);
-                thread->startThread();
-            }
-            // TODO: if animated stickers are disabled, fetch thumbnail instead
-        } else if (inlineDownloadNeedAutoDl(fullMessage, *fileInfo.file) && !linksToMessage(fullMessage)) {
+    // Pictures shown as they come are fetched as they are shown
+    if (fileInfo.file && message.content_ && chat && isInlineDownload(fullMessage, *message.content_, *chat) &&
+        !showsPictureComing(fullMessage))
+    {
+        if (inlineDownloadNeedAutoDl(fullMessage, *fileInfo.file) && !linksToMessage(fullMessage)) {
             // TgMessageInfo on fullMessage has replyMessage=NULL which will be copied onto DownloadRequest.
             // If message leaves PendingMessageQueue while download is still active, there's probably
             // a replyMessage on IncomingMessage by then, and it needs to be moved over to DownloadRequest.
             // Thumbnail also needs moving onto DownloadRequest.
             downloadFileInline(fileInfo.file->id_, chatId, fullMessage.messageInfo, fileInfo.description,
-                               nullptr, transceiver, account);
+                               nullptr, account);
         }
     }
 }
 
-void checkMessageReady(const IncomingMessage *message, TdTransceiver &transceiver,
-                       TdAccountData &account, std::vector<IncomingMessage> *rvReadyMessages)
+void checkMessageReady(const IncomingMessage *message, TdAccountData &account, std::vector<IncomingMessage> *rvReadyMessages)
 {
     if (!message || !message->message) return;
 
@@ -2598,7 +2962,6 @@ void checkMessageReady(const IncomingMessage *message, TdTransceiver &transceive
         std::vector<IncomingMessage> readyMessages;
         account.pendingMessages.setMessageReady(getChatId(*message->message), getId(*message->message),
                                                rvReadyMessages ? *rvReadyMessages : readyMessages);
-        message = nullptr;
         showMessages(rvReadyMessages ? *rvReadyMessages : readyMessages, account);
     }
 }
@@ -2611,12 +2974,12 @@ static void findMessageResponse(TdAccountData &account, ChatId chatId, MessageId
 
     pendingMessage->repliedMessageFetchDoneOrFailed = true;
     if (object && (object->get_id() == td::td_api::message::ID))
-        pendingMessage->repliedMessage = td::move_tl_object_as<td::td_api::message>(object);
+        pendingMessage->messageInfo.repliedMessage = RepliedMessage(td::move_tl_object_as<td::td_api::message>(object).release());
     else
         purple_debug_misc(config::pluginId, "Failed to fetch reply source for message %" G_GINT64_FORMAT "\n",
                           pendingMessageId.value());
 
-    checkMessageReady(pendingMessage, account.transceiver, account);
+    checkMessageReady(pendingMessage, account);
 }
 
 static void queueMessage(TdAccountData &account, const td::td_api::chat &chat,
@@ -2628,11 +2991,11 @@ static void queueMessage(TdAccountData &account, const td::td_api::chat &chat,
     if (fullMessage.captionOnly || isMessageReady(fullMessage, account)) {
         IncomingMessage readyMessage = account.pendingMessages.addReadyMessage(std::move(fullMessage), action);
         if (readyMessage.message)
-            showMessage(chat, readyMessage, account.transceiver, account);
+            showMessage(chat, readyMessage, account);
     } else {
         MessageId messageId = getId(*fullMessage.message);
         IncomingMessage &addedMessage = account.pendingMessages.addPendingMessage(std::move(fullMessage), action);
-        fetchExtras(addedMessage, account.transceiver, account,
+        fetchExtras(addedMessage, account,
             [&account, chatId, messageId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
                 findMessageResponse(account, chatId, messageId, std::move(object));
             }
@@ -2651,15 +3014,49 @@ static std::string getSenderKey(const td::td_api::MessageSender &sender)
 {
     if (sender.get_id() == td::td_api::messageSenderUser::ID)
         return "u" + std::to_string(static_cast<const td::td_api::messageSenderUser &>(sender).user_id_);
-    else if (sender.get_id() == td::td_api::messageSenderChat::ID)
+    if (sender.get_id() == td::td_api::messageSenderChat::ID)
         return "c" + std::to_string(static_cast<const td::td_api::messageSenderChat &>(sender).chat_id_);
     return "";
 }
 
-// Who gave which: the sender's key and the reaction's, in that order, with a space between
+// Who gave which: the sender's key and the reaction's, in that order, with a space between. A
+// sender's key, "u" or "c" and an id, has no space in it.
 static std::string getReactionKey(const std::string &senderKey, const td::td_api::ReactionType &type)
 {
     return senderKey + ' ' + getReactionTypeKey(type);
+}
+
+static std::string getReactionKeySender(const std::string &reactionKey)
+{
+    return reactionKey.substr(0, reactionKey.find(' '));
+}
+
+static std::string getReactionKeyType(const std::string &reactionKey)
+{
+    size_t space = reactionKey.find(' ');
+    return (space != std::string::npos) ? reactionKey.substr(space + 1) : std::string();
+}
+
+// The user or the chat a sender's key is of; invalid if it is of the other
+static UserId getSenderKeyUser(const std::string &senderKey)
+{
+    return ((senderKey.size() > 1) && (senderKey[0] == 'u')) ? UserId::fromString(senderKey.c_str() + 1) : UserId();
+}
+
+static ChatId getSenderKeyChat(const std::string &senderKey)
+{
+    return ((senderKey.size() > 1) && (senderKey[0] == 'c')) ? ChatId::fromString(senderKey.c_str() + 1) : ChatId();
+}
+
+// Each reaction to a message, but tags in Saved Messages, which are reactions too to TDLib
+static void forEachReaction(const td::td_api::messageInteractionInfo *info,
+                            const std::function<void(const td::td_api::messageReaction &)> &visit)
+{
+    if (!info || !info->reactions_ || info->reactions_->are_tags_)
+        return;
+    for (const auto &reaction: info->reactions_->reactions_)
+        if (reaction && reaction->type_)
+            visit(*reaction);
 }
 
 // The reactions to a message whose givers are named, our own first so that it is known as such.
@@ -2668,26 +3065,21 @@ static std::string getReactionKey(const std::string &senderKey, const td::td_api
 static void getGivenReactions(const td::td_api::messageInteractionInfo *info, std::vector<GivenReaction> &given,
                               std::set<std::string> *incompleteTypes)
 {
-    // Tags in Saved Messages are reactions too, as far as TDLib is concerned
-    if (!info || !info->reactions_ || info->reactions_->are_tags_)
-        return;
-    for (const auto &reaction: info->reactions_->reactions_) {
-        if (!reaction || !reaction->type_)
-            continue;
+    forEachReaction(info, [&given, incompleteTypes](const td::td_api::messageReaction &reaction) {
         std::set<std::string> senders;
         auto add = [&](const td::td_api::MessageSender &sender, bool self) {
             std::string senderKey = getSenderKey(sender);
             if (senders.insert(senderKey).second)
-                given.push_back({getReactionKey(senderKey, *reaction->type_), reaction->type_.get(), self});
+                given.push_back({getReactionKey(senderKey, *reaction.type_), reaction.type_.get(), self});
         };
-        if (reaction->is_chosen_ && reaction->used_sender_id_)
-            add(*reaction->used_sender_id_, true);
-        for (const auto &sender: reaction->recent_sender_ids_)
+        if (reaction.is_chosen_ && reaction.used_sender_id_)
+            add(*reaction.used_sender_id_, true);
+        for (const auto &sender: reaction.recent_sender_ids_)
             if (sender)
                 add(*sender, false);
-        if (incompleteTypes && (reaction->total_count_ > (int32_t)senders.size()))
-            incompleteTypes->insert(getReactionTypeKey(*reaction->type_));
-    }
+        if (incompleteTypes && (reaction.total_count_ > (int32_t)senders.size()))
+            incompleteTypes->insert(getReactionTypeKey(*reaction.type_));
+    });
 }
 
 
@@ -2695,37 +3087,30 @@ static void getGivenReactions(const td::td_api::messageInteractionInfo *info, st
 static std::map<std::string, ShownMessage::Givers> getReactionGivers(const td::td_api::messageInteractionInfo *info)
 {
     std::map<std::string, ShownMessage::Givers> givers;
-    if (!info || !info->reactions_ || info->reactions_->are_tags_)
-        return givers;
-    for (const auto &reaction: info->reactions_->reactions_) {
-        if (!reaction || !reaction->type_)
-            continue;
-        ShownMessage::Givers &item = givers[getReactionTypeKey(*reaction->type_)];
-        item.total = reaction->total_count_;
-        for (const auto &sender: reaction->recent_sender_ids_)
+    forEachReaction(info, [&givers](const td::td_api::messageReaction &reaction) {
+        ShownMessage::Givers &item = givers[getReactionTypeKey(*reaction.type_)];
+        item.total = reaction.total_count_;
+        for (const auto &sender: reaction.recent_sender_ids_)
             if (sender)
                 item.senders.push_back(getSenderKey(*sender));
         // Ours is not always among the latest
-        if (reaction->is_chosen_ && reaction->used_sender_id_) {
-            std::string self = getSenderKey(*reaction->used_sender_id_);
+        if (reaction.is_chosen_ && reaction.used_sender_id_) {
+            std::string self = getSenderKey(*reaction.used_sender_id_);
             if (std::find(item.senders.begin(), item.senders.end(), self) == item.senders.end())
                 item.senders.insert(item.senders.begin(), self);
         }
-    }
+    });
     return givers;
 }
 
 static std::string getReactionSenderName(TdAccountData &account, const std::string &reactionKey)
 {
-    std::string senderKey = reactionKey.substr(0, reactionKey.find(' '));
-    if ((senderKey.size() > 1) && (senderKey[0] == 'u'))
-        return account.getDisplayName(UserId::fromString(senderKey.c_str() + 1));
-    if ((senderKey.size() > 1) && (senderKey[0] == 'c')) {
-        const td::td_api::chat *chat = account.getChat(ChatId::fromString(senderKey.c_str() + 1));
-        if (chat)
-            return chat->title_;
-    }
-    return "";
+    std::string senderKey = getReactionKeySender(reactionKey);
+    UserId      userId    = getSenderKeyUser(senderKey);
+    if (userId.valid())
+        return account.getDisplayName(userId);
+    const td::td_api::chat *chat = account.getChat(getSenderKeyChat(senderKey));
+    return chat ? chat->title_ : std::string();
 }
 
 // Shown as a message from whoever reacted, as purple-gowhatsapp has it, which names the message by
@@ -2740,7 +3125,7 @@ static void showReactionText(TdAccountData &account, const td::td_api::chat &cha
     if (shownMessage.quotable && !shownMessage.content.empty()) {
         quote = shownMessage.content;
         std::replace(quote.begin(), quote.end(), '\n', ' ');
-        if (g_utf8_validate(quote.c_str(), quote.size(), NULL) &&
+        if (g_utf8_validate(quote.c_str(), quote.size(), nullptr) &&
             (g_utf8_strlen(quote.c_str(), -1) > MAX_QUOTE_LENGTH))
         {
             quote.erase(g_utf8_offset_to_pointer(quote.c_str(), MAX_QUOTE_LENGTH) - quote.c_str());
@@ -2772,29 +3157,17 @@ static void showReactionText(TdAccountData &account, const td::td_api::chat &cha
 
     TgMessageInfo messageInfo;
     messageInfo.type                    = TgMessageInfo::Type::Other;
-    messageInfo.timestamp               = time(NULL);
+    messageInfo.timestamp               = time(nullptr);
     messageInfo.outgoing                = self;
     messageInfo.incomingGroupchatSender = getReactionSenderName(account, reactionKey);
-    std::string senderKey = reactionKey.substr(0, reactionKey.find(' '));
-    const td::td_api::user *reactor = ((senderKey.size() > 1) && (senderKey[0] == 'u')) ?
-                                      account.getUser(UserId::fromString(senderKey.c_str() + 1)) : nullptr;
+    const td::td_api::user *reactor = account.getUser(getSenderKeyUser(getReactionKeySender(reactionKey)));
     if (reactor)
         messageInfo.incomingGroupchatSenderName = getPurpleBuddyName(*reactor);
-    showMessageText(account, chat, messageInfo, text.c_str(), NULL, image ? PURPLE_MESSAGE_IMAGES : 0);
+    showMessageText(account, chat, messageInfo, text.c_str(), nullptr, image ? PURPLE_MESSAGE_IMAGES : 0);
 }
 
 // Given the reaction as markup: the emoji, or the picture of a custom one
 using CustomEmojiShown = std::function<void(TdAccountData &account, const std::string &reaction, bool image)>;
-
-bool canConvertAnimatedSticker(PurpleAccount *purpleAccount)
-{
-#ifndef NoLottie
-    return canShowImages() && purple_account_get_bool(purpleAccount, AccountOptions::AnimatedStickers,
-                                   AccountOptions::AnimatedStickersDefault);
-#else
-    return false;
-#endif
-}
 
 // In the line, unlike a sticker, which has one of its own
 static std::string makeReactionImageText(int imageId)
@@ -2810,38 +3183,13 @@ static void showCustomEmojiFile(TdAccountData &account, const std::string &path,
     // Whatever it is shown as, it leads to the file
     std::string linkStart = "<a href=\"" + escapeForDisplay(makeFileLinkTarget(path)) + "\">";
     std::string linkEnd   = "</a>";
-
-    if (format == td::td_api::stickerFormatTgs::ID) {
-        if (!canConvertAnimatedSticker(account.purpleAccount)) {
+    makeCustomEmojiImage(account, path, format, [fallback, shown = std::move(shown), linkStart, linkEnd]
+                                                (TdAccountData &account, int imageId) {
+        if (imageId)
+            shown(account, linkStart + makeReactionImageText(imageId) + linkEnd, true);
+        else
             shown(account, linkStart + fallback + linkEnd, false);
-            return;
-        }
-        ReactionStickerThread *thread = new ReactionStickerThread(account.purpleAccount, path,
-            [fallback, shown, linkStart, linkEnd](TdAccountData &account, int imageId) {
-                if (imageId)
-                    shown(account, linkStart + makeReactionImageText(imageId) + linkEnd, true);
-                else
-                    shown(account, linkStart + fallback + linkEnd, false);
-            });
-        thread->setSize(CUSTOM_EMOJI_SIZE);
-        thread->startThread();
-        return;
-    }
-
-    gchar       *data    = NULL;
-    gsize        size    = 0;
-    ImageSupport support = probeImageFile(path);
-    if ((support == ImageSupport::Supported) && g_file_get_contents(path.c_str(), &data, &size, NULL)) {
-        // The imgstore takes the data
-        int imageId = addImageFile(data, size, path);
-        shown(account, linkStart + makeReactionImageText(imageId) + linkEnd, true);
-        return;
-    }
-
-    purple_debug_misc(config::pluginId, "Cannot show custom emoji %s\n", path.c_str());
-    if (support == ImageSupport::Unrecognized)
-        warnMissingImageLoader(path);
-    shown(account, linkStart + fallback + linkEnd, false);
+    });
 }
 
 static void customEmojiResponse(TdAccountData &account, ChatId chatId,
@@ -2871,46 +3219,25 @@ static void customEmojiResponse(TdAccountData &account, ChatId chatId,
     else
         // TRANSLATOR: In-chat reaction, in place of one that is a picture of its own rather than an emoji, where it cannot be shown, as in "reacted with [custom emoji] to message ...".
         fallback = escapeForDisplay(_("[custom emoji]"));
-    if (!sticker || !sticker->sticker_ || !sticker->format_ ||
-        purple_account_get_bool(account.purpleAccount, AccountOptions::FoldCustomEmoji,
-                                AccountOptions::FoldCustomEmojiDefault))
-    {
+    if (!sticker || !sticker->sticker_ || !sticker->format_ || foldCustomEmoji(account.purpleAccount)) {
         shown(account, fallback, false);
         return;
     }
 
-    // Those who would rather not see stickers move, would not like reactions to either
+    // One that may not move is shown as its emoji; one that cannot be converted, as its emoji too,
+    // but linked to its file (showCustomEmojiFile)
     int32_t format = sticker->format_->get_id();
-    if ((format != td::td_api::stickerFormatWebp::ID) &&
-        !purple_account_get_bool(account.purpleAccount, AccountOptions::AnimatedStickers,
-                                 AccountOptions::AnimatedStickersDefault))
-    {
+    if (!animationsWanted(account.purpleAccount, format)) {
         shown(account, fallback, false);
         return;
     }
-
-    const td::td_api::file &file = *sticker->sticker_;
-    if (file.local_ && file.local_->is_downloading_completed_) {
-        showCustomEmojiFile(account, file.local_->path_, format, fallback, shown);
-        return;
-    }
-
-    auto downloadReq = td::td_api::make_object<td::td_api::downloadFile>();
-    downloadReq->file_id_     = file.id_;
-    downloadReq->priority_    = 1;
-    downloadReq->offset_      = 0;
-    downloadReq->limit_       = 0;
-    downloadReq->synchronous_ = true;
-    account.transceiver.sendQuery(std::move(downloadReq),
-        [&account, format, fallback, shown](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
-            const td::td_api::file *file = nullptr;
-            if (object && (object->get_id() == td::td_api::file::ID))
-                file = static_cast<const td::td_api::file *>(object.get());
-            if (file && file->local_ && file->local_->is_downloading_completed_)
-                showCustomEmojiFile(account, file->local_->path_, format, fallback, shown);
-            else
-                shown(account, fallback, false);
-        });
+    getCustomEmojiFile(account, sticker->sticker_.get(),
+                       [format, fallback, shown = std::move(shown)](TdAccountData &account, const std::string &path) {
+        if (!path.empty())
+            showCustomEmojiFile(account, path, format, fallback, shown);
+        else
+            shown(account, fallback, false);
+    });
 }
 
 static void showReaction(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId,
@@ -3043,7 +3370,7 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
     }
 
     td::td_api::object_ptr<td::td_api::message> message = td::move_tl_object_as<td::td_api::message>(object);
-    time_t editDate = message->edit_date_ ? message->edit_date_ : time(NULL);
+    time_t editDate = message->edit_date_ ? message->edit_date_ : time(nullptr);
     // Written over the original where Pidgin shows it, the reply or forward header included, as
     // the whole of its text goes; otherwise after the notice, without them, the original having
     // them already
@@ -3067,9 +3394,7 @@ static void requestEditedMessage(TdAccountData &account, const PendingEdit &edit
 {
     purple_debug_misc(config::pluginId, "Fetching edited message %" G_GINT64_FORMAT "\n",
                       edit.messageId.value());
-    auto request = td::td_api::make_object<td::td_api::getMessage>();
-    request->chat_id_    = edit.chatId.value();
-    request->message_id_ = edit.messageId.value();
+    auto request = makeGetMessage(edit.chatId, edit.messageId);
     account.transceiver.sendQuery(std::move(request),
         [&account, edit](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             editedMessageResponse(account, edit, std::move(object));
@@ -3283,7 +3608,8 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         showDeletionNotice(account, chatId, *it, purple_account_get_name_for_display(account.purpleAccount),
                            it->outgoing);
     deleted.erase(deleted.begin(), byUs);
-    if (deleted.empty())
+    // None are shown, but of a chat known
+    if (deleted.empty() || !chat)
         return;
 
     // In a group the notice names who sent the message, which tells apart those several members
@@ -3340,7 +3666,7 @@ static void fetchHistoryResponse(TdAccountData &account, ChatId chatId, MessageI
                                   stopAt.value());
                 break;
             }
-            if (!stopAt.valid() && (messagesFetched >= 100)) {
+            if (!stopAt.valid() && (messagesFetched >= CHAT_HISTORY_RETRIEVE_LIMIT)) {
                 purple_debug_misc(config::pluginId, "Reached history limit, stopping\n");
                 break;
             }
@@ -3378,13 +3704,13 @@ static void fetchHistoryRequest(TdAccountData &account, ChatId chatId, unsigned 
     auto request = td::td_api::make_object<td::td_api::getChatHistory>();
     request->chat_id_ = chatId.value();
     request->from_message_id_ = fetchBackFrom.valid() ? fetchBackFrom.value() : 0;
-    request->limit_ = 30;
+    request->limit_ = CHAT_HISTORY_REQUEST_LIMIT;
     request->offset_ = 0;
     request->only_local_ = false;
     purple_debug_misc(config::pluginId, "Requesting history for chat %" G_GINT64_FORMAT
                       " starting from %" G_GINT64_FORMAT "\n", chatId.value(), fetchBackFrom.value());
     account.transceiver.sendQuery(std::move(request),
-        [&account, chatId, messagesFetched, stopAt](uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> response) {
+        [&account, chatId, messagesFetched, stopAt](uint64_t, td::td_api::object_ptr<td::td_api::Object> response) {
             fetchHistoryResponse(account, chatId, stopAt, messagesFetched, std::move(response));
         });
 }
@@ -3422,43 +3748,37 @@ static unsigned getWindowLines(PurpleConversation *conv)
 enum { WINDOW_MESSAGES = 200, LATER_BATCH = 50 };
 
 namespace {
+// What a tab is filled anew for: from the earliest message, or opening it, from the first unread;
+// keeping it at its end, as a tab that fit; going back from its top; for the message a link led to;
+// or for its latest messages only
+enum class RedrawMode { Plain, Opening, Filling, Back, Linked, Newest };
+
 struct Redraw {
     ChatId                                                  chatId;
     MessageId                                               earliest; // or
-    bool                                                    opening = false; // from the first unread
+    RedrawMode                                              mode = RedrawMode::Plain;
     unsigned                                                unread = 0;  // messages, if opening
     MessageId                                               readUpTo;    // the latest received read
     MessageId                                               firstUnread; // found so far
     unsigned                                                extra = 0; // messages wanted before the earliest
-    bool                                                    filling = false; // a tab that fit, kept at its end
-    bool                                                    newest = false; // its latest messages only
-    bool                                                    back = false; // going back from its top
     MessageId                                               latest; // the tab's end, if it stops short
     bool                                                    found  = false; // the earliest, or one read
     unsigned                                                beyond = 0; // found so far
     bool                                                    start  = false; // the chat's first message got
     unsigned                                                limit;
-    bool                                                    linked = false; // from a message a link led to
     // Newest first, as TDLib gives them
     std::vector<td::td_api::object_ptr<td::td_api::message>> messages;
 };
 }
 
 static void redrawRequest(TdAccountData &account, std::shared_ptr<Redraw> redraw, MessageId from);
-static bool startRedraw(TdAccountData &account, ChatId chatId, MessageId earliest, bool opening,
-                        unsigned extra = 0, bool filling = false, bool linked = false,
-                        bool newest = false, bool back = false);
+static bool startRedraw(TdAccountData &account, ChatId chatId, MessageId earliest, RedrawMode mode,
+                        unsigned extra = 0);
 
 // Shown before the earliest message scrolled to, or before the first unread on opening a tab, at
 // least; a tab is filled with more if they still fit
 enum { EARLIER_BATCH = 50 };
 
-// Messages found too far back for their tab once, which they are no nearer to since
-static std::set<std::pair<int64_t, int64_t>> g_redrawTooFar;
-// Chats whose tabs show their first message
-static std::set<int64_t> g_historyComplete;
-// Messages its tab was last filled with, for those that would fill it to be reckoned
-static std::map<int64_t, size_t> g_redrawnCounts;
 
 static void stopRedrawProgress(TdAccountData &account, ChatId chatId)
 {
@@ -3469,20 +3789,19 @@ static void stopRedrawProgress(TdAccountData &account, ChatId chatId)
 // Whether Pidgin's tab writes TDLib's message as a notice, rather than as someone's message
 static bool isShownAsNotice(const td::td_api::message &message)
 {
-    switch (message.content_ ? message.content_->get_id() : 0) {
-    case td::td_api::messageText::ID:
-    case td::td_api::messagePhoto::ID:
-    case td::td_api::messageVideo::ID:
-    case td::td_api::messageDocument::ID:
-    case td::td_api::messageAudio::ID:
-    case td::td_api::messageAnimation::ID:
-    case td::td_api::messageVoiceNote::ID:
-    case td::td_api::messageVideoNote::ID:
-    case td::td_api::messageSticker::ID:
-        return false;
-    default:
-        return true;
-    }
+    ContentParts parts;
+    return !message.content_ || ((message.content_->get_id() != td::td_api::messageText::ID) &&
+                                 !getContentParts(*message.content_, parts));
+}
+
+// From the earliest of the messages; past the tab's last one, if they follow it, as the log's lines
+// between the two are shown with none else: of messages deleted, or notices
+time_t getLoggedLinesSince(const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
+                           time_t afterDate)
+{
+    if (afterDate)
+        return afterDate;
+    return (!messages.empty() && messages.back()) ? messages.back()->date_ : 0;
 }
 
 // What of the log goes into the tab with TDLib's messages: a message the log names that TDLib no
@@ -3491,21 +3810,17 @@ static bool isShownAsNotice(const td::td_api::message &message)
 // as it is that one. Other notices, such as of edits and reactions, go in; but not the one closing a
 // log, of no message, which is Pidgin's own that the account has disconnected, and which the
 // messages shown since make no news.
-static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::td_api::chat &chat,
-                                              PurpleConversation *conv,
-                                              const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
-                                              bool stopsShort, MessageId after = MessageId())
+std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
+                                        const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
+                                        bool stopsShort, bool keepDeleted, MessageId after, time_t afterDate)
 {
     enum { SAME_TIME = 10 };
     std::vector<LoggedLine> lines;
-    time_t since = 0;
-    if (!messages.empty() && messages.back())
-        since = messages.back()->date_;
-    if (!since)
-        return lines;
+    time_t since = getLoggedLinesSince(messages, afterDate);
     // Nothing past the last of them, in a tab that stops there: by its id, for a message the log names
-    time_t  until   = (stopsShort && messages.front()) ? messages.front()->date_ : std::numeric_limits<time_t>::max();
-    int64_t untilId = (stopsShort && messages.front()) ? messages.front()->id_ : std::numeric_limits<int64_t>::max();
+    bool    cut     = stopsShort && !messages.empty() && messages.front();
+    time_t  until   = cut ? messages.front()->date_ : std::numeric_limits<time_t>::max();
+    int64_t untilId = cut ? messages.front()->id_ : std::numeric_limits<int64_t>::max();
     std::set<int64_t>           ids;
     std::multimap<time_t, bool> dates; // whether shown as a notice
     for (const auto &message: messages)
@@ -3519,14 +3834,14 @@ static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::
                 return true;
         return false;
     };
-    bool keepDeleted = keepsDeletedMessages(account.purpleAccount, findChatBlistNode(account, chat));
-    for (LoggedLine &line: readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
-                                           purple_conversation_get_name(conv), since))
-    {
+    for (LoggedLine &line: logged) {
         bool keep;
-        // Nor what the tab shows already, before them, which may have been sent in the same second
-        if ((line.when > until) || (line.messageId.valid() && (line.messageId.value() > untilId)) ||
-            (line.messageId.valid() && after.valid() && (line.messageId.value() <= after.value())))
+        // Nor what the tab shows already, before them, which may have been sent in the same second;
+        // the notices of the tab's last second were shown with it
+        if ((line.when < since) || (line.when > until) ||
+            (line.messageId.valid() && (line.messageId.value() > untilId)) ||
+            (line.messageId.valid() && after.valid() && (line.messageId.value() <= after.value())) ||
+            (!line.messageId.valid() && afterDate && (line.when <= afterDate)))
             keep = false;
         else if (line.messageId.valid()) {
             keep = !ids.count(line.messageId.value()) && keepDeleted;
@@ -3542,6 +3857,20 @@ static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::
                 purple_imgstore_unref_by_id(id);
     }
     return lines;
+}
+
+static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::td_api::chat &chat,
+                                              PurpleConversation *conv,
+                                              const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
+                                              bool stopsShort, MessageId after = MessageId(), time_t afterDate = 0)
+{
+    time_t since = getLoggedLinesSince(messages, afterDate);
+    if (!since)
+        return {};
+    bool keepDeleted = keepsDeletedMessages(account.purpleAccount, findChatBlistNode(account, chat));
+    return pickLoggedLines(readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
+                                           purple_conversation_get_name(conv), since),
+                           messages, stopsShort, keepDeleted, after, afterDate);
 }
 
 // Ready to be shown among the messages, ahead of those already queued
@@ -3564,7 +3893,7 @@ static void queueLoggedLine(TdAccountData &account, ChatId chatId, LoggedLine &l
 static void redrawShow(TdAccountData &account, Redraw &redraw)
 {
     const td::td_api::chat *chat = account.getChat(redraw.chatId);
-    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    PurpleConversation     *conv = findMessageConversation(account, redraw.chatId);
     stopProgress(conv);
     unsigned windowLines = conv ? getWindowLines(conv) : 0;
     // The earliest of them only, the rest shown later, if there are too many to write at once: also
@@ -3582,8 +3911,8 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
         purple_conversation_clear_message_history(conv);
         setTabEnd(conv, (stopsShort && redraw.messages.front()) ? getId(*redraw.messages.front()) : MessageId());
         // Its first message is shown only if gone back to it again, below
-        g_historyComplete.erase(redraw.chatId.value());
-        g_redrawnCounts[redraw.chatId.value()] = redraw.messages.size();
+        account.historyComplete.erase(redraw.chatId.value());
+        account.redrawnCounts[redraw.chatId.value()] = redraw.messages.size();
         std::vector<LoggedLine> lines = getLoggedLines(account, *chat, conv, redraw.messages, stopsShort);
         // A chat never logged, as a channel only looked at, is logged as it is shown: else nothing
         // of it would be kept, nor bring it back to the buddy list after a restart
@@ -3609,8 +3938,9 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
     showPendingNewest(account, redraw.chatId);
     // Kept to what Pidgin will not trim: the message scrolled to and what follows, as much as fits,
     // or the latest
-    MessageId scrolledTo = (redraw.filling || redraw.newest) ? MessageId() :
-                           redraw.opening ? redraw.firstUnread : redraw.earliest;
+    MessageId scrolledTo = ((redraw.mode == RedrawMode::Filling) || (redraw.mode == RedrawMode::Newest))
+                           ? MessageId()
+                           : (redraw.mode == RedrawMode::Opening) ? redraw.firstUnread : redraw.earliest;
     bool trimmedTop = false;
     if (conv && windowLines && scrolledTo.valid() && trimTab(conv, windowLines, false, scrolledTo))
         setTabEnd(conv, findLastMessage(conv));
@@ -3618,20 +3948,20 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
         trimmedTop = trimTab(conv, windowLines, true);
     // Its first message shown, scrolling up looks for none before it, nor refills the tab with less
     if (redraw.start && !trimmedTop)
-        g_historyComplete.insert(redraw.chatId.value());
+        account.historyComplete.insert(redraw.chatId.value());
     // Shown again, the messages already read are no news, as Pidgin takes them to be
     if (conv && chat && !chat->unread_count_)
         clearUnseen(conv);
     // Opened: at the first unread, if any. Gone further back: what was at the top stays there,
     // unless all of it was in view, the end then staying in view too, as Pidgin keeps it.
-    if (redraw.opening) {
+    if (redraw.mode == RedrawMode::Opening) {
         if (conv)
             scrollToMessageLater(conv, redraw.firstUnread);
     } else if (redraw.extra) {
         if (!redraw.beyond)
-            g_historyComplete.insert(redraw.chatId.value());
+            account.historyComplete.insert(redraw.chatId.value());
         if (conv)
-            scrollToMessageLater(conv, redraw.filling ? MessageId() : redraw.earliest);
+            scrollToMessageLater(conv, (redraw.mode == RedrawMode::Filling) ? MessageId() : redraw.earliest);
     }
 }
 
@@ -3648,12 +3978,13 @@ static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redra
             if (!message || (!redraw->messages.empty() && (getId(*message) == getId(*redraw->messages.back()))))
                 continue;
             more = getId(*message);
-            bool read = redraw->opening && (!redraw->unread || (more.value() <= redraw->readUpTo.value()));
+            bool read = (redraw->mode == RedrawMode::Opening) &&
+                        (!redraw->unread || (more.value() <= redraw->readUpTo.value()));
             if (!found && ((more == redraw->earliest) || read))
                 found = true;
             else if (found)
                 redraw->beyond++;
-            if (redraw->opening && !read && !message->is_outgoing_)
+            if ((redraw->mode == RedrawMode::Opening) && !read && !message->is_outgoing_)
                 redraw->firstUnread = more;
             redraw->messages.push_back(std::move(message));
             added++;
@@ -3666,11 +3997,10 @@ static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redra
         // Filling it from a message, or from the first unread, and as many before as wanted, or as
         // there are; or as much as fits: either is enough
         bool enough = found && ((redraw->beyond >= redraw->extra) || !added || full);
-        if (enough || (redraw->opening && (full || !added))) {
+        if (enough || ((redraw->mode == RedrawMode::Opening) && (full || !added))) {
             if (!redraw->messages.empty()) {
                 // Said while they are written, which nothing is drawn during
-                const td::td_api::chat *chat = account.getChat(redraw->chatId);
-                PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+                PurpleConversation *conv = findMessageConversation(account, redraw->chatId);
                 if (conv)
                     // TRANSLATOR: At the end or the top of a conversation window while it is being filled, followed by a turning character. Argument is a number.
                     updateProgress(conv, escapeForDisplay(formatMessage(_("Showing {} messages"),
@@ -3683,12 +4013,11 @@ static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redra
                 return;
             }
         } else if (!full && added) {
-            const td::td_api::chat *chat = account.getChat(redraw->chatId);
-            PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+            PurpleConversation *conv = findMessageConversation(account, redraw->chatId);
             if (conv)
                 updateProgress(conv, escapeForDisplay(formatMessage(
                     // TRANSLATOR: At the top of a conversation window while earlier messages are fetched, followed by a turning character. Argument is a number.
-                    redraw->back ? _("Fetching earlier messages from Telegram: {}")
+                    (redraw->mode == RedrawMode::Back) ? _("Fetching earlier messages from Telegram: {}")
                                  // TRANSLATOR: At the end of a conversation window while it is being filled, followed by a turning character. Argument is a number.
                                  : _("Fetching messages from Telegram: {}"),
                     redraw->messages.size())));
@@ -3697,14 +4026,14 @@ static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redra
         } else {
             purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " is further back than the tab holds\n",
                               redraw->earliest.value());
-            g_redrawTooFar.insert({redraw->chatId.value(), redraw->earliest.value()});
+            account.redrawTooFar.insert({redraw->chatId.value(), redraw->earliest.value()});
         }
     } else
         purple_debug_warning(config::pluginId, "Cannot fetch chat %" G_GINT64_FORMAT " to redraw it: %s\n",
                              redraw->chatId.value(), getDisplayedError(response).c_str());
     bool fetched = response && (response->get_id() == td::td_api::messages::ID);
     // Taken before the messages that came meanwhile are shown, which would not fill it
-    const td::td_api::chat *chat  = redraw->linked ? account.getChat(redraw->chatId) : nullptr;
+    const td::td_api::chat *chat  = (redraw->mode == RedrawMode::Linked) ? account.getChat(redraw->chatId) : nullptr;
     PurpleConversation     *conv  = chat ? findMessageConversation(account, *chat) : nullptr;
     bool                    empty = conv && !findFirstMessage(conv).valid();
     // Left as it is
@@ -3715,7 +4044,7 @@ static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redra
     showPendingNewest(account, redraw->chatId);
     // A tab ends at the latest message, and cannot reach so far back: one just opened for the link,
     // still empty, is filled as it would be opened anyway; one showing messages is left as it is
-    if (redraw->linked) {
+    if (redraw->mode == RedrawMode::Linked) {
         if (!fetched) {
             // Not known to be too far back: why it could not be fetched
             std::string reason = getDisplayedError(response);
@@ -3726,9 +4055,9 @@ static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redra
             purple_notify_info(purple_account_get_connection(account.purpleAccount), config::pluginName,
                                _("The message is further back than the conversation holds"),
                                // TRANSLATOR: Information dialog, secondary content.
-                               empty ? _("It shows the latest messages instead, from the first unread one.") : NULL);
+                               empty ? _("It shows the latest messages instead, from the first unread one.") : nullptr);
         if (empty)
-            startRedraw(account, redraw->chatId, MessageId::invalid, true, EARLIER_BATCH);
+            startRedraw(account, redraw->chatId, MessageId::invalid, RedrawMode::Opening, EARLIER_BATCH);
     }
 }
 
@@ -3747,11 +4076,14 @@ static void redrawRequest(TdAccountData &account, std::shared_ptr<Redraw> redraw
 }
 
 // False if the chat is busy
-static bool startRedraw(TdAccountData &account, ChatId chatId, MessageId earliest, bool opening,
-                        unsigned extra, bool filling, bool linked, bool newest, bool back)
+static bool startRedraw(TdAccountData &account, ChatId chatId, MessageId earliest, RedrawMode mode,
+                        unsigned extra)
 {
+    bool opening = (mode == RedrawMode::Opening);
+    bool newest  = (mode == RedrawMode::Newest);
+    bool back    = (mode == RedrawMode::Back);
     const td::td_api::chat *chat = account.getChat(chatId);
-    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    PurpleConversation     *conv = findMessageConversation(account, chatId);
     if (!conv || !canRedrawConversation(conv))
         return true;
     // Not while history is being fetched, or the tab redrawn already
@@ -3769,15 +4101,11 @@ static bool startRedraw(TdAccountData &account, ChatId chatId, MessageId earlies
     auto redraw = std::make_shared<Redraw>();
     redraw->chatId   = chatId;
     redraw->earliest = earliest;
-    redraw->opening  = opening;
+    redraw->mode     = mode;
     redraw->unread   = std::max(chat->unread_count_, 0);
     redraw->readUpTo = getLastReadMessageId(*chat);
     redraw->extra    = extra;
-    redraw->filling  = filling;
-    redraw->linked   = linked;
-    redraw->newest   = newest;
     redraw->found    = newest;
-    redraw->back     = back;
     redraw->limit    = getRedrawLimit();
     // Down to where the tab ends, if it stops short of the newest and the message is before that
     MessageId end = getTabEnd(conv);
@@ -3789,47 +4117,40 @@ static bool startRedraw(TdAccountData &account, ChatId chatId, MessageId earlies
 
 void redrawChat(TdAccountData &account, ChatId chatId, MessageId earliest)
 {
-    if (!g_redrawTooFar.count({chatId.value(), earliest.value()}))
-        startRedraw(account, chatId, earliest, false);
+    if (!account.redrawTooFar.count({chatId.value(), earliest.value()}))
+        startRedraw(account, chatId, earliest, RedrawMode::Plain);
 }
 
 void showEarlierMessages(TdAccountData &account, PurpleConversation *conv, double filling)
 {
-    const td::td_api::chat *chat     = findConversationChat(account, conv);
-    MessageId               earliest = chat ? findFirstMessage(conv) : MessageId();
-    if (!earliest.valid() || g_historyComplete.count(getId(*chat).value()) ||
-        g_redrawTooFar.count({getId(*chat).value(), earliest.value()}))
+    const td::td_api::chat *chat = findConversationChat(account, conv);
+    if (!chat)
+        return;
+    MessageId earliest = findFirstMessage(conv);
+    if (!earliest.valid() || account.historyComplete.count(getId(*chat).value()) ||
+        account.redrawTooFar.count({getId(*chat).value(), earliest.value()}))
         return;
     purple_debug_misc(config::pluginId, "Showing messages before %" G_GINT64_FORMAT " in chat %" G_GINT64_FORMAT "\n",
                       earliest.value(), getId(*chat).value());
     // As many again as it has for each time it would go into the window, and one more
     unsigned extra = EARLIER_BATCH;
     if (filling) {
-        auto   it    = g_redrawnCounts.find(getId(*chat).value());
-        size_t shown = (it != g_redrawnCounts.end()) ? it->second : 0;
+        auto   it    = account.redrawnCounts.find(getId(*chat).value());
+        size_t shown = (it != account.redrawnCounts.end()) ? it->second : 0;
         extra        = unsigned(std::ceil(shown * std::max(filling - 1, 0.0))) + 1;
     }
     // Filling a tab that fits goes on at its end, which is what shows
-    startRedraw(account, getId(*chat), earliest, false, extra, filling > 0, false, false, !filling);
-}
-
-// Chats whose tabs, being opened for a link to a message, are to be filled from that one; by
-// account, as every account has the same chat under the same id
-static std::map<std::pair<std::string, int64_t>, MessageId> g_linkedMessages;
-
-static std::pair<std::string, int64_t> getLinkedKey(TdAccountData &account, ChatId chatId)
-{
-    return {purple_account_get_username(account.purpleAccount), chatId.value()};
+    startRedraw(account, getId(*chat), earliest, filling ? RedrawMode::Filling : RedrawMode::Back, extra);
 }
 
 bool fillChat(TdAccountData &account, ChatId chatId)
 {
-    auto linked = g_linkedMessages.find(getLinkedKey(account, chatId));
-    if (linked == g_linkedMessages.end())
-        return startRedraw(account, chatId, MessageId::invalid, true, EARLIER_BATCH);
-    if (!startRedraw(account, chatId, linked->second, false, EARLIER_BATCH, false, true))
+    auto linked = account.linkedMessages.find(chatId.value());
+    if (linked == account.linkedMessages.end())
+        return startRedraw(account, chatId, MessageId::invalid, RedrawMode::Opening, EARLIER_BATCH);
+    if (!startRedraw(account, chatId, linked->second, RedrawMode::Linked, EARLIER_BATCH))
         return false;
-    g_linkedMessages.erase(linked);
+    account.linkedMessages.erase(linked);
     return true;
 }
 
@@ -3843,10 +4164,10 @@ LinkedMessageShown showLinkedMessage(TdAccountData &account, const td::td_api::c
     if (!open) {
         // Filled as it is opened, from the message rather than the first unread
         if (messageId.valid())
-            g_linkedMessages[getLinkedKey(account, chatId)] = messageId;
+            account.linkedMessages[chatId.value()] = messageId;
         conv = getMessageConversation(account, chat);
         if (!conv || !canRedrawConversation(conv))
-            g_linkedMessages.erase(getLinkedKey(account, chatId));
+            account.linkedMessages.erase(chatId.value());
         if (!conv)
             return LinkedMessageShown::NoConversation;
     } else if (messageId.valid()) {
@@ -3855,30 +4176,26 @@ LinkedMessageShown showLinkedMessage(TdAccountData &account, const td::td_api::c
             return LinkedMessageShown::Busy;
         if (findMessageMarks(conv, messageId).start)
             scrollToMessageLater(conv, messageId);
-        else if (!startRedraw(account, chatId, messageId, false, EARLIER_BATCH, false, true))
+        else if (!startRedraw(account, chatId, messageId, RedrawMode::Linked, EARLIER_BATCH))
             return LinkedMessageShown::Busy;
     }
     presentConversation(conv);
     return LinkedMessageShown::Shown;
 }
 
-// Chats, by account, whose tabs are to be filled with the newest messages once not busy
-static std::set<std::pair<std::string, int64_t>> g_newestPending;
-
 void showNewestMessages(TdAccountData &account, ChatId chatId)
 {
-    const td::td_api::chat *chat = account.getChat(chatId);
-    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    PurpleConversation *conv = findMessageConversation(account, chatId);
     // Busy, as with later messages being fetched: once it is not, or what is sent meanwhile would be
     // past the end it comes to
     if (conv && getTabEnd(conv).valid() &&
-        !startRedraw(account, chatId, MessageId::invalid, false, EARLIER_BATCH, false, false, true))
-        g_newestPending.insert({purple_account_get_username(account.purpleAccount), chatId.value()});
+        !startRedraw(account, chatId, MessageId::invalid, RedrawMode::Newest, EARLIER_BATCH))
+        account.newestPending.insert(chatId.value());
 }
 
 static void showPendingNewest(TdAccountData &account, ChatId chatId)
 {
-    if (g_newestPending.erase({purple_account_get_username(account.purpleAccount), chatId.value()}))
+    if (account.newestPending.erase(chatId.value()))
         showNewestMessages(account, chatId);
 }
 
@@ -3886,11 +4203,11 @@ using MessagesNewestFirst = std::vector<td::td_api::object_ptr<td::td_api::messa
 
 // Written after what the tab shows, oldest first, ahead of any that came meanwhile, then as much
 // taken from its top as keeps it short of Pidgin's limit; what was in view stays there
-static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId end, bool fetched,
+static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId end, time_t endDate, bool fetched,
                              MessagesNewestFirst later)
 {
     const td::td_api::chat *chat = account.getChat(chatId);
-    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    PurpleConversation     *conv = findMessageConversation(account, chatId);
     stopProgress(conv);
     // Unless filled anew meanwhile
     if (fetched && conv && (getTabEnd(conv) == end)) {
@@ -3902,7 +4219,7 @@ static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId en
                           reached ? ", up to the newest" : "");
         setTabEnd(conv, reached ? MessageId() : getId(*later.front()));
         keepViewLater(conv);
-        std::vector<LoggedLine> lines = getLoggedLines(account, *chat, conv, later, !reached, end);
+        std::vector<LoggedLine> lines = getLoggedLines(account, *chat, conv, later, !reached, end, endDate);
         auto line = lines.rbegin();
         auto queueLinesSince = [&](time_t since) {
             for (; (line != lines.rend()) && (line->when >= since); ++line)
@@ -3922,38 +4239,43 @@ static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId en
     unsigned windowLines = conv ? getWindowLines(conv) : 0;
     // Its first message taken away, it is to be gone back to again
     if (windowLines && trimTab(conv, windowLines, true, end))
-        g_historyComplete.erase(chatId.value());
+        account.historyComplete.erase(chatId.value());
 }
 
 static void laterMessagesResponse(TdAccountData &account, ChatId chatId, MessageId end,
                                   td::td_api::object_ptr<td::td_api::Object> response)
 {
-    auto later   = std::make_shared<MessagesNewestFirst>();
-    bool fetched = false;
+    auto   later   = std::make_shared<MessagesNewestFirst>();
+    bool   fetched = false;
+    time_t endDate = 0;
     if (response && (response->get_id() == td::td_api::messages::ID)) {
         fetched = true;
+        // The tab's last message comes too: the log is read past its time
         for (auto &message: static_cast<td::td_api::messages &>(*response).messages_)
             if (message && (getId(*message).value() > end.value()))
                 later->push_back(std::move(message));
+            else if (message && (getId(*message) == end))
+                endDate = message->date_;
     } else
         purple_debug_warning(config::pluginId, "Cannot fetch messages after %" G_GINT64_FORMAT ": %s\n",
                              end.value(), getDisplayedError(response).c_str());
     // Said while they are written, which nothing is drawn during
-    const td::td_api::chat *chat = account.getChat(chatId);
-    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    PurpleConversation *conv = findMessageConversation(account, chatId);
     if (conv && !later->empty())
         updateProgress(conv, escapeForDisplay(formatMessage(_("Showing {} messages"), later->size())));
     std::weak_ptr<int> alive = account.lifetime;
-    runAfterDrawing([&account, alive, chatId, end, fetched, later]() {
+    runAfterDrawing([&account, alive, chatId, end, endDate, fetched, later]() {
         if (!alive.expired())
-            showFetchedLater(account, chatId, end, fetched, std::move(*later));
+            showFetchedLater(account, chatId, end, endDate, fetched, std::move(*later));
     });
 }
 
 void showLaterMessages(TdAccountData &account, PurpleConversation *conv)
 {
     const td::td_api::chat *chat = findConversationChat(account, conv);
-    MessageId               end  = chat ? getTabEnd(conv) : MessageId();
+    if (!chat)
+        return;
+    MessageId end = getTabEnd(conv);
     // Not while history is being fetched, or the tab filled already, nor ahead of messages that wait
     // to be shown still, as later ones would be; once they are, it is told again
     if (!end.valid() || !account.pendingMessages.isChatReady(getId(*chat)) ||
@@ -4003,7 +4325,7 @@ void updateMessageReactions(TdAccountData &account, ChatId chatId, MessageId mes
     for (const GivenReaction &reaction: reactions) {
         present.insert(reaction.key);
         if (shownMessage->reactions.emplace(reaction.key, reaction.self).second) {
-            changedBy.insert(reaction.key.substr(0, reaction.key.find(' ')));
+            changedBy.insert(getReactionKeySender(reaction.key));
             if (show)
                 showReaction(account, *chat, messageId, *shownMessage, reaction.key, reaction.self, reaction.type);
         }
@@ -4012,13 +4334,11 @@ void updateMessageReactions(TdAccountData &account, ChatId chatId, MessageId mes
     // Gone, as far as can be told: where everyone who gave that reaction is named, and they are not
     // among them any more. Exchanging one reaction for another is not taking it back.
     for (auto it = shownMessage->reactions.begin(); it != shownMessage->reactions.end(); ) {
-        size_t      space   = it->first.find(' ');
-        std::string typeKey = it->first.substr(space + 1);
-        if (present.count(it->first) || incompleteTypes.count(typeKey)) {
+        if (present.count(it->first) || incompleteTypes.count(getReactionKeyType(it->first))) {
             ++it;
             continue;
         }
-        if (show && !changedBy.count(it->first.substr(0, space)))
+        if (show && !changedBy.count(getReactionKeySender(it->first)))
             showReaction(account, *chat, messageId, *shownMessage, it->first, it->second, nullptr);
         it = shownMessage->reactions.erase(it);
     }
@@ -4066,8 +4386,7 @@ static void fetchReactionGivers(TdAccountData &account, ChatId chatId, MessageId
                     senders.push_back(getSenderKey(*reaction->sender_id_));
             if (senders.size() > it->second.senders.size())
                 it->second.senders = std::move(senders);
-            const td::td_api::chat *chat = account.getChat(chatId);
-            PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+            PurpleConversation *conv = findMessageConversation(account, chatId);
             if (conv)
                 refreshReactionTip(conv);
         });
@@ -4182,9 +4501,7 @@ void updateUnreadReactions(TdAccountData &account, td::td_api::updateMessageUnre
     // One of our messages from before this session: fetch it, to say which
     purple_debug_misc(config::pluginId, "Fetching message %" G_GINT64_FORMAT " reacted to\n", messageId.value());
     auto reactions = std::make_shared<UnreadReactions>(std::move(update.unread_reactions_));
-    auto request   = td::td_api::make_object<td::td_api::getMessage>();
-    request->chat_id_    = chatId.value();
-    request->message_id_ = messageId.value();
+    auto request = makeGetMessage(chatId, messageId);
     account.transceiver.sendQuery(std::move(request),
         [&account, chatId, messageId, reactions](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             unreadReactionsMessageResponse(account, chatId, messageId, *reactions, std::move(object));
@@ -4222,8 +4539,7 @@ void readChatInbox(TdAccountData &account, ChatId chatId, MessageId lastRead, in
     account.updateChatReadInbox(chatId, lastRead, unreadCount);
     if (unreadCount != 0)
         return;
-    const td::td_api::chat *chat = account.getChat(chatId);
-    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    PurpleConversation *conv = findMessageConversation(account, chatId);
     if (conv && clearUnseen(conv))
         purple_debug_misc(config::pluginId, "Chat %" G_GINT64_FORMAT " read elsewhere\n", chatId.value());
 }
@@ -4236,7 +4552,7 @@ void setUnreadReactionCount(TdAccountData &account, ChatId chatId, int32_t count
         return;
     purple_debug_misc(config::pluginId, "Chat %" G_GINT64_FORMAT ": %d reactions unread\n", chatId.value(), int(count));
     const td::td_api::chat *chat = account.getChat(chatId);
-    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    PurpleConversation     *conv = findMessageConversation(account, chatId);
     if (conv)
         markConversationTitle(account, conv);
     // The buddy list draws its contact anew, asking for the mark

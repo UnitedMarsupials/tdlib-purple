@@ -18,7 +18,7 @@ TEST_F(PrivateChatTest, AddContactByPhone)
 
     // Adding new buddy
     PurpleBuddy *buddy = purple_buddy_new(account, userPhones[0].c_str(), "Local Alias");
-    purple_blist_add_buddy(buddy, NULL, &standardPurpleGroup, NULL);
+    purple_blist_add_buddy(buddy, nullptr, &standardPurpleGroup, nullptr);
     prpl.discardEvents();
     pluginInfo().add_buddy(connection, buddy, &standardPurpleGroup);
 
@@ -67,9 +67,9 @@ TEST_F(PrivateChatTest, AddContactByPhone)
         purpleUserName(0),
         "Local Alias",
         account,
-        NULL,
+        nullptr,
         &standardPurpleGroup,
-        NULL
+        nullptr
     ));
 
     tgl.reply(makeChat(
@@ -86,7 +86,7 @@ TEST_F(PrivateChatTest, AddContactByUsername)
 
     // Adding new buddy
     PurpleBuddy *buddy = purple_buddy_new(account, "username", "Local Alias");
-    purple_blist_add_buddy(buddy, NULL, &standardPurpleGroup, NULL);
+    purple_blist_add_buddy(buddy, nullptr, &standardPurpleGroup, nullptr);
     prpl.discardEvents();
     pluginInfo().add_buddy(connection, buddy, &standardPurpleGroup);
 
@@ -136,9 +136,9 @@ TEST_F(PrivateChatTest, AddContactByUsername)
         purpleUserName(0),
         "Local Alias",
         account,
-        NULL,
+        nullptr,
         &standardPurpleGroup,
-        NULL
+        nullptr
     ));
     tgl.reply(makeChat(
         chatIds[0],
@@ -154,7 +154,7 @@ TEST_F(PrivateChatTest, AddContactByUsername_DoesntBecomeContact)
 
     // Adding new buddy
     PurpleBuddy *buddy = purple_buddy_new(account, "username", "Local Alias");
-    purple_blist_add_buddy(buddy, NULL, &standardPurpleGroup, NULL);
+    purple_blist_add_buddy(buddy, nullptr, &standardPurpleGroup, nullptr);
     prpl.discardEvents();
     pluginInfo().add_buddy(connection, buddy, &standardPurpleGroup);
 
@@ -223,7 +223,7 @@ TEST_F(PrivateChatTest, ContactedByNew)
         make_object<userStatusOffline>()
     )));
 
-    // They message us
+    // They message us: not a contact of ours, they are kept apart, but not left out
     object_ptr<updateNewChat> chatUpdate = standardPrivateChat(0);
     chatUpdate->chat_->positions_.push_back(make_object<chatPosition>(make_object<chatListMain>(), 1, false, nullptr));
     tgl.update(std::move(chatUpdate));
@@ -231,7 +231,7 @@ TEST_F(PrivateChatTest, ContactedByNew)
         purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0],
         account,
-        nullptr, nullptr, nullptr
+        nullptr, purple_find_group("Telegram: not in contacts"), nullptr
     ));
 
     tgl.update(make_object<updateNewMessage>(makeMessage(
@@ -265,7 +265,8 @@ TEST_F(PrivateChatTest, ContactedByNew)
     )));
 }
 
-// Either offer to report the chat as spam keeps a stranger out of the lasting buddy list
+// A stranger stays out of the lasting buddy list, reported or not, until moved out of "Telegram: not
+// in contacts", which adds them to contacts
 void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
 {
     login();
@@ -318,13 +319,67 @@ void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "Reported to Telegram's moderators.", PURPLE_MESSAGE_SYSTEM, 0));
 
-    // We dismiss the offer: the same buddy is a lasting one, keeping the conversation's tab
+    // The offer goes, as after a report: the buddy stays as it was
     auto actionBarUpdate = make_object<updateChatActionBar>();
     actionBarUpdate->chat_id_ = chatIds[0];
     tgl.update(std::move(actionBarUpdate));
-    prpl.verifyEvents(AddBuddyEvent(purpleUserName(0), displayName, account, nullptr, nullptr, nullptr));
+    prpl.verifyNoEvents();
     EXPECT_EQ(buddy, purple_find_buddy(account, purpleUserName(0).c_str()));
+    EXPECT_TRUE(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) & PURPLE_BLIST_NODE_FLAG_NO_SAVE);
+
+    // Renamed, the buddy shows their new name
+    tgl.update(make_object<updateUser>(makeUser(userIds[0], "New", userLastNames[0], "",
+                                                make_object<userStatusOffline>())));
+    prpl.verifyEvents(AliasBuddyEvent(purpleUserName(0), "New " + userLastNames[0]));
+    tgl.update(make_object<updateUser>(makeUser(userIds[0], userFirstNames[0], userLastNames[0], "",
+                                                make_object<userStatusOffline>())));
+    prpl.verifyEvents(AliasBuddyEvent(purpleUserName(0), displayName));
+    EXPECT_TRUE(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) & PURPLE_BLIST_NODE_FLAG_NO_SAVE);
+
+    // Moved into a group of ours: added to contacts, our phone number not given. Until they are a
+    // contact the buddy is not saved; if adding them fails, it is back where it was
+    purple_blist_add_buddy(buddy, nullptr, &standardPurpleGroup, nullptr);
+    prpl.discardEvents();
+    pluginInfo().group_buddy(connection, purpleUserName(0).c_str(), "Telegram: not in contacts",
+                             standardPurpleGroup.name);
+    tgl.verifyRequest(*makeAddContact(userIds[0], "", userFirstNames[0], userLastNames[0], false));
+    tgl.reply(makeError(400, "Failed"));
+    prpl.verifyEvents(AddBuddyEvent(purpleUserName(0), displayName, account, nullptr, transient, nullptr));
+    EXPECT_TRUE(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) & PURPLE_BLIST_NODE_FLAG_NO_SAVE);
+    EXPECT_EQ(transient, purple_buddy_get_group(buddy));
+
+    // Moved again, tried again: as a contact, kept where it was put
+    purple_blist_add_buddy(buddy, nullptr, &standardPurpleGroup, nullptr);
+    prpl.discardEvents();
+    pluginInfo().group_buddy(connection, purpleUserName(0).c_str(), "Telegram: not in contacts",
+                             standardPurpleGroup.name);
+    tgl.verifyRequest(*makeAddContact(userIds[0], "", userFirstNames[0], userLastNames[0], false));
+    auto userUpdate = make_object<updateUser>(makeUser(userIds[0], userFirstNames[0], userLastNames[0], "",
+                                                       make_object<userStatusOffline>()));
+    userUpdate->user_->is_contact_ = true;
+    tgl.update(std::move(userUpdate));
+    prpl.verifyEvents(AddBuddyEvent(purpleUserName(0), displayName, account, nullptr, &standardPurpleGroup, nullptr));
     EXPECT_FALSE(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) & PURPLE_BLIST_NODE_FLAG_NO_SAVE);
+    EXPECT_EQ(&standardPurpleGroup, purple_buddy_get_group(buddy));
+    tgl.reply(make_object<ok>());
+    tgl.verifyRequest(createPrivateChat(userIds[0], false));
+    tgl.reply(makeChat(chatIds[0], make_object<chatTypePrivate>(userIds[0]), displayName, nullptr, 0, 0, 0));
+    EXPECT_EQ(buddy, purple_find_buddy(account, purpleUserName(0).c_str()));
+    EXPECT_EQ(&standardPurpleGroup, purple_buddy_get_group(buddy));
+}
+
+// A contact, moved either way, is left to libpurple
+TEST_F(PrivateChatTest, BuddyMovedNotAdded)
+{
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    pluginInfo().group_buddy(connection, purpleUserName(0).c_str(), standardPurpleGroup.name,
+                             "Telegram: not in contacts");
+    pluginInfo().group_buddy(connection, purpleUserName(0).c_str(), "Telegram: not in contacts",
+                             standardPurpleGroup.name);
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
 }
 
 TEST_F(PrivateChatTest, ContactedByStranger)
@@ -680,66 +735,223 @@ TEST_F(PrivateChatTest, OtherMessage)
     );
 }
 
-TEST_F(PrivateChatTest, Photo)
+#ifndef NoPidgin
+// Where the account does not fetch pictures unasked, a photo is left as its stand-in; once the
+// conversation does, it is fetched as it comes into view
+TEST_F(PrivateChatTest, PhotoNotDownloaded)
 {
-    purple_account_set_string(account, "media-size-threshold", "0");
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    purple_account_set_bool(account, "download-media", FALSE);
+    loginWithOneContact();
+    PurpleConversation *conv = getImConversation(account, purpleUserName(0).c_str());
+    prpl.discardEvents();
+
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000), 640, 480));
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
+        makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false))));
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[photo]\nphoto", PURPLE_MESSAGE_RECV, date));
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+
+    // Seen while still not fetched unasked: nothing
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    client->messagesViewed(conv, {MessageId::fromString("1")});
+    tgl.verifyNoRequests();
+
+    // The conversation's own setting: fetched as it is seen, then shown again with it
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    purple_blist_node_set_string(PURPLE_BLIST_NODE(buddy), "tdlib-download-media", "yes");
+    client->messagesViewed(conv, {MessageId::fromString("1")});
+    uint64_t download = tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+    tgl.reply(download, ::makeFile(fileId, 10000, TEST_SOURCE_DIR "/test.webp"));
+    tgl.verifyRequest(getMessage(chatIds[0], 1));
+}
+
+// A photo that failed to be fetched stays as its stand-in, the message not shown again, and is
+// tried again as it is seen, as one not fetched unasked is
+TEST_F(PrivateChatTest, PhotoFailed_TriedAgainAsSeen)
+{
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
     loginWithOneContact();
+    PurpleConversation *conv = getImConversation(account, purpleUserName(0).c_str());
+    prpl.discardEvents();
 
     std::vector<object_ptr<photoSize>> sizes;
-    sizes.push_back(makePhotoSize(make_object<file>(
-            fileId, 10000, 10000,
-            make_object<localFile>("", true, true, false, false, 0, 0, 0),
-            make_object<remoteFile>("beh", "bleh", false, true, 10000)
-        ), 640, 480));
-    tgl.update(make_object<updateNewMessage>(makeMessage(
-        1,
-        userIds[0],
-        chatIds[0],
-        false,
-        date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("photo", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
-    )));
-    tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000), 640, 480));
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
+        makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false))));
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[photo]\nphoto", PURPLE_MESSAGE_RECV, date));
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(fileId, 1, 0, 0, true)
+    })[1];
+
+    tgl.reply(download, makeError(400, "Download failed"));
+    tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 
-    tgl.update(make_object<updateFile>(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, true, false, 0, 0, 2000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    )));
-
-    tgl.update(make_object<updateFile>(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, true, false, 0, 0, 5000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    )));
-
-    tgl.reply(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, false, true, 0, 10000, 10000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    ));
-
-    prpl.verifyEvents(ServGotImEvent(
-        connection, purpleUserName(0),
-        "<a href=\"file://file:///path\">photo</a>\n"
-        "photo",
-        PURPLE_MESSAGE_RECV, date
-    ));
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
-
-    tgl.update(make_object<updateFile>(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, false, true, 0, 10000, 10000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    )));
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    client->messagesViewed(conv, {MessageId::fromString("1")});
+    download = tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+    tgl.reply(download, ::makeFile(fileId, 10000, TEST_SOURCE_DIR "/test.webp"));
+    tgl.verifyRequest(getMessage(chatIds[0], 1));
 }
+
+// A message waiting to be logged with its photo is logged as it is shown, once the photo fails
+TEST_F(PrivateChatTest, PhotoFailed_Logged)
+{
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000), 640, 480));
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
+        makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false))));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ServGotImEvent(connection, purpleUserName(0), "[photo]\nphoto<!--tdlib-message 1-->", PURPLE_MESSAGE_RECV,
+                       date)
+    );
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(fileId, 1, 0, 0, true)
+    })[1];
+    ASSERT_TRUE(takeLoggedMessages().empty());
+
+    tgl.reply(download, makeError(400, "Download failed"));
+    tgl.verifyNoRequests();
+    std::string logged = "<!--tdlib-log-only-->[photo]\nphoto<!--tdlib-message 1 " + std::to_string(date) +
+                         "--><!--/tdlib-log-only-->";
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), logged, PURPLE_MESSAGE_RECV,
+                                             date));
+    ASSERT_EQ(std::vector<std::string>{logged}, takeLoggedMessages());
+}
+
+// A stranger's photo is not fetched unasked, whatever the account's setting
+TEST_F(PrivateChatTest, StrangerPhotoNotDownloaded)
+{
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    purple_blist_node_set_flags(PURPLE_BLIST_NODE(buddy), PURPLE_BLIST_NODE_FLAG_NO_SAVE);
+
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000), 640, 480));
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
+        makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false))));
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[photo]\nphoto", PURPLE_MESSAGE_RECV, date));
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+}
+#else
+// Where pictures cannot be written over their stand-ins, a photo not fetched unasked is let be, as
+// one too big is, and the message is shown at once without it
+TEST_F(PrivateChatTest, PhotoNotDownloaded)
+{
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    purple_account_set_bool(account, "download-media", FALSE);
+    loginWithOneContact();
+
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000), 640, 480));
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
+        makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false))));
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    prpl.verifyEvents(
+        ServGotImEvent(connection, purpleUserName(0), "photo", PURPLE_MESSAGE_RECV, date),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                               userFirstNames[0] + " " + userLastNames[0] +
+                               ": Ignoring photo download (purple_str_size_to_units)",
+                               PURPLE_MESSAGE_SYSTEM, date)
+    );
+}
+
+// Turned on while such a photo's message waits for what it replies to, the message is still shown
+// without it, rather than waiting for a download never begun
+TEST_F(PrivateChatTest, PhotoNotDownloaded_TurnedOnMeanwhile)
+{
+    const int32_t date     = 10002;
+    const int32_t fileId   = 1234;
+    const int64_t msgId    = 2;
+    const int64_t srcMsgId = 1;
+    purple_account_set_bool(account, "download-media", FALSE);
+    loginWithOneContact();
+
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000), 640, 480));
+    object_ptr<message> msg = makeMessage(msgId, userIds[0], chatIds[0], false, date,
+        makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false));
+    msg->reply_to_ = makeReplyTo(srcMsgId);
+    tgl.update(make_object<updateNewMessage>(std::move(msg)));
+    tgl.verifyRequest(getMessage(chatIds[0], srcMsgId));
+    prpl.verifyNoEvents();
+
+    purple_account_set_bool(account, "download-media", TRUE);
+    tgl.reply(makeError(404, "Not found"));
+    tgl.verifyRequest(viewMessages(chatIds[0], {msgId}, nullptr, true));
+    prpl.verifyEvents(
+        ServGotImEvent(connection, purpleUserName(0),
+                       "<b>&gt; Unknown user wrote:</b>\n&gt; [message unavailable]\nphoto",
+                       PURPLE_MESSAGE_RECV, date),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                               userFirstNames[0] + " " + userLastNames[0] +
+                               ": Ignoring photo download (purple_str_size_to_units)",
+                               PURPLE_MESSAGE_SYSTEM, date)
+    );
+}
+#endif
+
+#ifndef NoPidgin
+// A photo not here yet is shown at once, as its stand-in, and fetched; once it is, the message is
+// shown again with it, where the tab can take it, and logged as it is shown then, or else as it was
+TEST_F(PrivateChatTest, Photo)
+{
+    purple_account_set_string(account, "media-size-threshold", "0");
+    static const int32_t date   = 10001;
+    static const int32_t fileId = 1234;
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    auto makePhotoMessage = [this](bool here) {
+        std::vector<object_ptr<photoSize>> sizes;
+        sizes.push_back(makePhotoSize(::makeFile(fileId, 10000, here ? "/path" : ""), 640, 480));
+        return makeMessage(1, userIds[0], chatIds[0], false, date,
+                           makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"),
+                                            false, false, false));
+    };
+
+    tgl.update(make_object<updateNewMessage>(makePhotoMessage(false)));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ServGotImEvent(connection, purpleUserName(0), "[photo]\nphoto<!--tdlib-message 1-->", PURPLE_MESSAGE_RECV,
+                       date)
+    );
+    // Logged once the picture is here
+    ASSERT_TRUE(takeLoggedMessages().empty());
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(fileId, 1, 0, 0, true)
+    })[1];
+
+    tgl.reply(download, ::makeFile(fileId, 10000, "/path"));
+    tgl.verifyRequest(getMessage(chatIds[0], 1));
+    tgl.reply(makePhotoMessage(true));
+    // Without Pidgin's tab there is nothing to write it over: logged as it was shown, for the log alone
+    std::string logged = "<!--tdlib-log-only-->[photo]\nphoto<!--tdlib-message 1 " + std::to_string(date) +
+                         "--><!--/tdlib-log-only-->";
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), logged, PURPLE_MESSAGE_RECV,
+                                             date));
+    ASSERT_EQ(std::vector<std::string>{logged}, takeLoggedMessages());
+}
+#endif
 
 TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
 {
@@ -1132,8 +1344,8 @@ TEST_F(PrivateChatTest, SendImageFromEarlierSession)
     std::string   paths[4];
     std::string   setting;
     for (unsigned i = 0; i < 4; i++) {
-        char *path = NULL;
-        int   fd   = g_file_open_tmp("tdlib_test_XXXXXX", &path, NULL);
+        char *path = nullptr;
+        int   fd   = g_file_open_tmp("tdlib_test_XXXXXX", &path, nullptr);
         ASSERT_TRUE(fd >= 0);
         ::close(fd);
         paths[i] = path;
@@ -1269,16 +1481,16 @@ TEST_F(PrivateChatTest, TypingNotification)
     loginWithOneContact();
 
     pluginInfo().send_typing(connection, purpleUserName(0).c_str(), PURPLE_TYPING);
-    tgl.verifyRequest(sendChatAction(chatIds[0], 0, "", make_object<chatActionTyping>()));
+    tgl.verifyRequest(sendChatAction(chatIds[0], {}, "", make_object<chatActionTyping>()));
 
     pluginInfo().send_typing(connection, purpleUserName(0).c_str(), PURPLE_TYPED);
-    tgl.verifyRequest(sendChatAction(chatIds[0], 0, "", make_object<chatActionCancel>()));
+    tgl.verifyRequest(sendChatAction(chatIds[0], {}, "", make_object<chatActionCancel>()));
 
     pluginInfo().send_typing(connection, purpleUserName(0).c_str(), PURPLE_TYPING);
-    tgl.verifyRequest(sendChatAction(chatIds[0], 0, "", make_object<chatActionTyping>()));
+    tgl.verifyRequest(sendChatAction(chatIds[0], {}, "", make_object<chatActionTyping>()));
 
     pluginInfo().send_typing(connection, purpleUserName(0).c_str(), PURPLE_NOT_TYPING);
-    tgl.verifyRequest(sendChatAction(chatIds[0], 0, "", make_object<chatActionCancel>()));
+    tgl.verifyRequest(sendChatAction(chatIds[0], {}, "", make_object<chatActionCancel>()));
 }
 
 TEST_F(PrivateChatTest, DeleteContact)
@@ -1293,11 +1505,11 @@ TEST_F(PrivateChatTest, DeleteContact)
 
     // Nothing of the chat stays here: TDLib's messages and files, Pidgin's log
     gchar *logDir  = g_build_filename(purple_user_dir(), "logs", "telegram", ("+" + selfPhoneNumber).c_str(),
-                                      purpleUserName(0).c_str(), NULL);
-    gchar *logFile = g_build_filename(logDir, "2026-11-24.120000-0500EST.html", NULL);
+                                      purpleUserName(0).c_str(), nullptr);
+    gchar *logFile = g_build_filename(logDir, "2026-11-24.120000-0500EST.html", nullptr);
     ASSERT_EQ(0, g_mkdir_with_parents(logDir, 0700));
-    ASSERT_TRUE(g_file_set_contents(logFile, "<html></html>", -1, NULL));
-    pluginInfo().remove_buddy(connection, dup, NULL);
+    ASSERT_TRUE(g_file_set_contents(logFile, "<html></html>", -1, nullptr));
+    pluginInfo().remove_buddy(connection, dup, nullptr);
     purple_buddy_destroy(dup);
     {
         auto files = make_object<optimizeStorage>();
@@ -1651,8 +1863,8 @@ TEST_F(PrivateChatTest, WriteToUnknownUser)
 
 TEST_F(PrivateChatTest, BuddyWithNullAlias)
 {
-    PurpleBuddy *buddy = purple_buddy_new(account, purpleUserName(0).c_str(), NULL);
-    purple_blist_add_buddy(buddy, NULL, &standardPurpleGroup, NULL);
+    PurpleBuddy *buddy = purple_buddy_new(account, purpleUserName(0).c_str(), nullptr);
+    purple_blist_add_buddy(buddy, nullptr, &standardPurpleGroup, nullptr);
     prpl.discardEvents();
 
     login(
@@ -1824,11 +2036,11 @@ TEST_F(PrivateChatTest, DeletedAccountsGroupRenamed)
 {
     // Made under another translation, so renamed after this one
     PurpleGroup *group = purple_group_new("Gelöschte Konten (Telegram)");
-    purple_blist_add_group(group, NULL);
+    purple_blist_add_group(group, nullptr);
     purple_blist_node_set_string(PURPLE_BLIST_NODE(group), "tdlib-deleted-accounts", "Gelöschte Konten (Telegram)");
     // Named by the user, so left alone
     PurpleGroup *ownGroup = purple_group_new("Gone");
-    purple_blist_add_group(ownGroup, NULL);
+    purple_blist_add_group(ownGroup, nullptr);
 
     loginWithOneContact();
     EXPECT_STREQ("Deleted Accounts (Telegram)", purple_group_get_name(group));
@@ -1851,10 +2063,10 @@ TEST_F(PrivateChatTest, DeletedAccountsFoundAtLogin)
     for (unsigned i: {0, 1}) {
         PurpleBuddy *buddy = purple_buddy_new(account, purpleUserName(i).c_str(),
                                               (userFirstNames[i] + " " + userLastNames[i]).c_str());
-        purple_blist_add_buddy(buddy, NULL, NULL, NULL);
+        purple_blist_add_buddy(buddy, nullptr, nullptr, nullptr);
     }
     PurpleGroup *group = purple_group_new("Deleted Accounts (Telegram)");
-    purple_blist_add_group(group, NULL);
+    purple_blist_add_group(group, nullptr);
     purple_blist_node_set_string(PURPLE_BLIST_NODE(group), "tdlib-deleted-accounts", "Deleted Accounts (Telegram)");
     prpl.discardEvents();
 
@@ -2059,7 +2271,7 @@ TEST_F(PrivateChatTest, ShownBeforeChatKnown)
     login();
     // A contact in the buddy list whose chat TDLib tells of only later
     tgl.update(standardUpdateUser(1));
-    purple_blist_add_buddy(purple_buddy_new(account, purpleUserName(1).c_str(), NULL), NULL, NULL, NULL);
+    purple_blist_add_buddy(purple_buddy_new(account, purpleUserName(1).c_str(), nullptr), nullptr, nullptr, nullptr);
     PurpleTdClient     *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
     PurpleConversation *conv   = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(1).c_str());
     ASSERT_NE(nullptr, client);
@@ -2158,8 +2370,8 @@ TEST_F(PrivateChatTest, AddBuddyById)
     prpl.discardEvents();
 
     // As from a group's member list, the member being named by id
-    PurpleBuddy *buddy = purple_buddy_new(account, purpleUserName(1).c_str(), NULL);
-    purple_blist_add_buddy(buddy, NULL, &standardPurpleGroup, NULL);
+    PurpleBuddy *buddy = purple_buddy_new(account, purpleUserName(1).c_str(), nullptr);
+    purple_blist_add_buddy(buddy, nullptr, &standardPurpleGroup, nullptr);
     prpl.discardEvents();
     pluginInfo().add_buddy(connection, buddy, &standardPurpleGroup);
     prpl.verifyEvents(RemoveBuddyEvent(account, purpleUserName(1)));
@@ -2317,7 +2529,7 @@ TEST_F(PrivateChatTest, RichMessage)
 #endif
 
 #if TDLIB_API_RICH_MESSAGE
-// A rich message's pictures are fetched before it is shown, and shown in it where they are
+// A rich message's pictures are shown in it where they are, those still to come fetched
 TEST_F(PrivateChatTest, RichMessagePictures)
 {
     const int32_t date = 10001;
@@ -2340,24 +2552,73 @@ TEST_F(PrivateChatTest, RichMessagePictures)
     auto content = make_object<messageRichMessage>();
     content->message_ = std::move(rich);
 
-    // The second fetched first, the message waiting for it
+    // Shown at once, the one here as it is, the other fetched, its placeholder written over once it is
+    // here, where Pidgin's tab can take it
     tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date, std::move(content))));
-    tgl.verifyRequest(downloadFile(102, 1, 0, 0, true));
-    prpl.verifyNoEvents();
-    tgl.reply(::makeFile(102, 10000, TEST_SOURCE_DIR "/test.webp"));
-    int second = getLastImgstoreId();
-    int first  = second - 1;
     prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0),
-                                     "<img id=\"" + std::to_string(first) + "\"> <img id=\"" +
-                                     std::to_string(second) + "\"> Both sides",
+                                     "<img id=\"" + std::to_string(getLastImgstoreId()) + "\"> [photo] Both sides",
                                      (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date));
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(102, 1, 0, 0, true)
+    })[1];
+    tgl.reply(download, ::makeFile(102, 10000, TEST_SOURCE_DIR "/test.webp"));
+    tgl.verifyRequest(getMessage(chatIds[0], 1));
+}
+#endif
+
+#if TDLIB_API_RICH_MESSAGE && !defined(NoPidgin)
+// A message waiting to be logged with its pictures keeps those shown already in the image store,
+// until it is logged, here as the account goes
+TEST_F(PrivateChatTest, RichMessagePicturesHeldForLog)
+{
+    const int32_t date = 10001;
+    purple_account_set_string(account, "media-size-threshold", "0");
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+
+    auto collage = make_object<pageBlockCollage>();
+    for (bool here: {true, false}) {
+        auto photoBlock = make_object<pageBlockPhoto>();
+        photoBlock->photo_ = make_object<photo>();
+        photoBlock->photo_->sizes_.push_back(makePhotoSize(::makeFile(here ? 101 : 102, 10000,
+                                                                       here ? TEST_SOURCE_DIR "/test.webp" : ""),
+                                                           640, 480));
+        collage->blocks_.push_back(std::move(photoBlock));
+    }
+    auto rich = make_object<richMessage>();
+    rich->blocks_.push_back(std::move(collage));
+    auto content = make_object<messageRichMessage>();
+    content->message_ = std::move(rich);
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date, std::move(content))));
+    int shown = getLastImgstoreId();
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ServGotImEvent(connection, purpleUserName(0),
+                       "<img id=\"" + std::to_string(shown) + "\"> [photo]<!--tdlib-message 1-->",
+                       (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date)
+    );
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(102, 1, 0, 0, true)
+    });
+    ASSERT_EQ(1, getImageRefs(shown));
+
+    takeLoggedMessages();
+    pluginInfo().close(connection);
+    std::string logged = "<!--tdlib-log-only--><img id=\"" + std::to_string(shown) +
+                         "\"> [photo]<!--tdlib-message 1 " + std::to_string(date) + "--><!--/tdlib-log-only-->";
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), logged,
+                                             (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
+                                             date));
+    ASSERT_EQ(std::vector<std::string>{logged}, takeLoggedMessages());
+    ASSERT_EQ(0, getImageRefs(shown));
 }
 #endif
 
 #if TDLIB_API_RICH_MESSAGE
-// A picture not here before the message stopped waiting for it is shown once it is, the message
-// written again over itself, unlogged, not said to be edited
+// A picture not here yet is shown once it is, the message written again over itself, not said to
+// be edited
 TEST_F(PrivateChatTest, RichMessagePictureLate)
 {
     const int32_t date = 10001;
@@ -2377,11 +2638,11 @@ TEST_F(PrivateChatTest, RichMessagePictureLate)
     };
 
     tgl.update(make_object<updateNewMessage>(makeRich(false)));
-    uint64_t download = tgl.verifyRequest(downloadFile(102, 1, 0, 0, true));
-    prpl.verifyNoEvents();
-    runTimeouts();
     prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[photo]", PURPLE_MESSAGE_RECV, date));
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(102, 1, 0, 0, true)
+    })[1];
 
     // Without Pidgin's tab there is nothing to write it over: only the message is asked for again
     tgl.reply(download, ::makeFile(102, 10000, TEST_SOURCE_DIR "/test.webp"));

@@ -1259,7 +1259,8 @@ object_ptr<importContacts> makeImportContacts(const std::string &phoneNumber)
 }
 
 object_ptr<addContact> makeAddContact(int64_t userId, const std::string &phoneNumber,
-                                      const std::string &firstName, const std::string &lastName)
+                                      const std::string &firstName, const std::string &lastName,
+                                      bool sharePhoneNumber)
 {
     auto result = make_object<addContact>();
 #if TDLIB_API_IMPORTED_CONTACT
@@ -1272,8 +1273,19 @@ object_ptr<addContact> makeAddContact(int64_t userId, const std::string &phoneNu
     result->contact_->phone_number_ = phoneNumber;
     result->contact_->first_name_   = firstName;
     result->contact_->last_name_    = lastName;
-    result->share_phone_number_     = true;
+    result->share_phone_number_     = sharePhoneNumber;
     return result;
+}
+
+object_ptr<Object> makeChatJoined([[maybe_unused]] int64_t chatId, [[maybe_unused]] object_ptr<Object> &&olderReply)
+{
+#if TDLIB_API_CHAT_JOIN_RESULT
+    auto result = make_object<chatJoinResultSuccess>();
+    result->chat_id_ = chatId;
+    return std::move(result);
+#else
+    return std::move(olderReply);
+#endif
 }
 
 object_ptr<addProxy> makeAddProxy(const std::string &server, int32_t port,
@@ -1600,7 +1612,7 @@ object_ptr<messageCall> makeMessageCall(bool is_video_, object_ptr<CallDiscardRe
     return result;
 }
 
-object_ptr<chatMemberStatusCreator> makeChatMemberStatusCreator(std::string const &custom_title_,
+object_ptr<chatMemberStatusCreator> makeChatMemberStatusCreator(std::string const &,
                                                                 bool is_anonymous_, bool is_member_)
 {
     // custom_title_ is gone from TDLib; the tests leave it empty anyway.
@@ -1610,7 +1622,7 @@ object_ptr<chatMemberStatusCreator> makeChatMemberStatusCreator(std::string cons
     return result;
 }
 
-object_ptr<sendMessage> makeSendMessage(std::int64_t chat_id_, std::int64_t message_thread_id_,
+object_ptr<sendMessage> makeSendMessage(std::int64_t chat_id_, std::int64_t,
                                         object_ptr<InputMessageReplyTo> &&reply_to_,
                                         object_ptr<messageSendOptions> &&options_,
                                         object_ptr<ReplyMarkup> &&reply_markup_,

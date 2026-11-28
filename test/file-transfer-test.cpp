@@ -24,7 +24,7 @@ void FileTransferTest::sendFile(const std::string &path, object_ptr<FileType> up
     tgl.verifyRequest(preliminaryUploadFile(make_object<inputFileLocal>(path), std::move(uploadedAs), 1));
 
     // Here whole, and being uploaded: just begun, or all of it
-    auto uploading = [&path, fileId](bool active, int64_t uploaded) {
+    auto uploading = [&path](bool active, int64_t uploaded) {
         auto local = make_object<localFile>();
         local->path_                     = path;
         local->is_downloading_completed_ = true;
@@ -87,12 +87,13 @@ TEST_F(FileTransferTest, Document_AlreadyDownloaded)
     );
 }
 
-TEST_F(FileTransferTest, BigPhoto_RequestDownload)
+TEST_F(FileTransferTest, BigDocument_RequestDownload)
 {
     purple_account_set_string(account, "media-size-threshold", "0.5");
 
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
 
     std::vector<object_ptr<photoSize>> sizes;
@@ -107,11 +108,7 @@ TEST_F(FileTransferTest, BigPhoto_RequestDownload)
         chatIds[0],
         false,
         date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("caption", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
+        makeMessageDocument("doc.file.name", "mime/type", std::move(sizes[0]->photo_), "caption")
     )));
     tgl.verifyRequest(
         viewMessages(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true)
@@ -120,10 +117,10 @@ TEST_F(FileTransferTest, BigPhoto_RequestDownload)
         ServGotImEvent(connection, purpleUserName(0), "caption", PURPLE_MESSAGE_RECV, date),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Requesting photo download",
+            userFirstNames[0] + " " + userLastNames[0] + ": Requesting doc.file.name [mime/type] download",
             PURPLE_MESSAGE_SYSTEM, date
         ),
-        RequestActionEvent(connection, account, NULL, NULL, 2)
+        RequestActionEvent(connection, account, nullptr, nullptr, 2)
     );
 
     prpl.requestedAction("_Yes");
@@ -137,19 +134,53 @@ TEST_F(FileTransferTest, BigPhoto_RequestDownload)
     prpl.verifyEvents(ServGotImEvent(
         connection,
         purpleUserName(0),
-        "<a href=\"file://file:///path\">photo</a>",
+        "<a href=\"file://file:///path\">doc.file.name [mime/type]</a>",
         PURPLE_MESSAGE_RECV,
         date
     ));
 }
 
-TEST_F(FileTransferTest, BigPhoto_Ignore)
+// Over 2 GiB, its size was cut to 32 bits, became negative, then 0: within any limit, so fetched unasked
+TEST_F(FileTransferTest, HugeDocument_RequestDownload)
+{
+    purple_account_set_string(account, "media-size-threshold", "0.5");
+
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
+    loginWithOneContact();
+
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        1,
+        userIds[0],
+        chatIds[0],
+        false,
+        date,
+        makeMessageDocument("doc.file.name", "mime/type", makeFile(fileId, 3000000000), "caption")
+    )));
+    tgl.verifyRequest(viewMessages(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true));
+    prpl.verifyEvents(
+        ServGotImEvent(connection, purpleUserName(0), "caption", PURPLE_MESSAGE_RECV, date),
+        ConversationWriteEvent(
+            purpleUserName(0), purpleUserName(0),
+            userFirstNames[0] + " " + userLastNames[0] + ": Requesting doc.file.name [mime/type] download",
+            PURPLE_MESSAGE_SYSTEM, date
+        ),
+        RequestActionEvent(connection, account, nullptr, nullptr, 2)
+    );
+    tgl.verifyNoRequests();
+    prpl.requestedAction("_No");
+    tgl.verifyNoRequests();
+}
+
+TEST_F(FileTransferTest, BigDocument_Ignore)
 {
     purple_account_set_string(account, "media-size-threshold", "0.5");
     purple_account_set_string(account, "media-handling-behavior", "discard");
 
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
 
     std::vector<object_ptr<photoSize>> sizes;
@@ -164,11 +195,7 @@ TEST_F(FileTransferTest, BigPhoto_Ignore)
         chatIds[0],
         false,
         date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("caption", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
+        makeMessageDocument("doc.file.name", "mime/type", std::move(sizes[0]->photo_), "caption")
     )));
     tgl.verifyRequest(
         viewMessages(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true)
@@ -177,7 +204,7 @@ TEST_F(FileTransferTest, BigPhoto_Ignore)
         ServGotImEvent(connection, purpleUserName(0), "caption", PURPLE_MESSAGE_RECV, date),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Ignoring photo download (purple_str_size_to_units)",
+            userFirstNames[0] + " " + userLastNames[0] + ": Ignoring doc.file.name [mime/type] download (purple_str_size_to_units)",
             PURPLE_MESSAGE_SYSTEM, date
         )
     );
@@ -225,6 +252,7 @@ TEST_F(FileTransferTest, SecretPhoto_AlreadyDownloaded)
     );
 }
 
+#ifndef NoPidgin
 TEST_F(FileTransferTest, PhotoWithoutCaption)
 {
     const int32_t date   = 10001;
@@ -249,24 +277,35 @@ TEST_F(FileTransferTest, PhotoWithoutCaption)
             false, false, false
         )
     )));
-    tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
-    prpl.verifyNoEvents();
-
-    tgl.reply(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, false, true, 0, 10000, 10000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    ));
-
-    prpl.verifyEvents(ServGotImEvent(
-        connection,
-        purpleUserName(0),
-        "<a href=\"file://file:///path\">photo</a>",
-        PURPLE_MESSAGE_RECV,
-        date
-    ));
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[photo]", PURPLE_MESSAGE_RECV, date));
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(fileId, 1, 0, 0, true)
+    });
 }
+#endif
+
+#ifndef NoPidgin
+// One too big to be fetched unasked stays as its stand-in, the message logged as it is, its tab
+// not made beforehand for it to be written into unlogged
+TEST_F(FileTransferTest, BigPhoto_StandIn)
+{
+    purple_account_set_string(account, "media-size-threshold", "0.5");
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(makeFile(fileId, 655360), 640, 480));
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
+        makeMessagePhoto(make_object<photo>(false, nullptr, std::move(sizes)), makeFormattedText("caption"),
+                         false, false, false))));
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[photo]\ncaption<!--tdlib-message 1-->",
+                                     PURPLE_MESSAGE_RECV, date));
+}
+#endif
 
 TEST_F(FileTransferTest, SendFile_ErrorInUploadResponse)
 {
@@ -402,9 +441,9 @@ TEST_F(FileTransferTest, WebpSticker)
         date
     ));
     // As it is, for the front-end's GdkPixbuf to decode
-    gchar *data = NULL;
+    gchar *data = nullptr;
     gsize  size = 0;
-    ASSERT_TRUE(g_file_get_contents(TEST_SOURCE_DIR "/test.webp", &data, &size, NULL));
+    ASSERT_TRUE(g_file_get_contents(TEST_SOURCE_DIR "/test.webp", &data, &size, nullptr));
     g_free(data);
     ASSERT_EQ(size, purple_imgstore_get_size(purple_imgstore_find_by_id(getLastImgstoreId())));
 }
@@ -462,7 +501,8 @@ TEST_F(FileTransferTest, WebpSticker_NoLoader_Emoji)
     ));
 }
 
-#ifndef NoLottie
+// Converted only where it can be written over its stand-in, in Pidgin
+#if !defined(NoLottie) && !defined(NoPidgin)
 TEST_F(FileTransferTest, AnimatedStickerDecode)
 #else
 TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecode)
@@ -486,24 +526,16 @@ TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecode)
                 make_object<remoteFile>("beh", "bleh", false, true, 10000)
             )), false)
     )));
+    // Shown at once, as its stand-in, while it is converted (here before the message is out of the
+    // way), and then asked for again, to be shown with its animation, which only Pidgin's tab can take
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[sticker]", PURPLE_MESSAGE_RECV, date));
     tgl.verifyRequests({
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<getMessage>(chatIds[0], 1)
     });
-
-    tgl.reply(make_object<ok>()); // reply to viewMessages
-
-    prpl.verifyEvents(
-        ServGotImEvent(
-            connection,
-            purpleUserName(0),
-            // Sticker was converted to gif
-            "\n<img id=\"" + std::to_string(getLastImgstoreId()) + "\">",
-            (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
-            date
-        )
-    );
 }
 
+#ifndef NoPidgin
 TEST_F(FileTransferTest, Sticker_AnimatedDisabled_AlreadyDownloaded)
 {
     const int32_t date      = 10001;
@@ -525,23 +557,18 @@ TEST_F(FileTransferTest, Sticker_AnimatedDisabled_AlreadyDownloaded)
                 make_object<remoteFile>("beh", "bleh", false, true, 10000)
             )), false)
     )));
-    tgl.verifyRequest(downloadFile(fileId[0], 1, 0, 0, true));
-    prpl.verifyNoEvents();
-
-    tgl.reply(make_object<file>(
+    // Shown at once, as its stand-in, and asked for again once it is here
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[sticker]", PURPLE_MESSAGE_RECV, date));
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(fileId[0], 1, 0, 0, true)
+    })[1];
+    tgl.reply(download, make_object<file>(
         fileId[0], 10000, 10000,
         make_object<localFile>("/sticker", true, true, false, true, 0, 10000, 10000),
         make_object<remoteFile>("beh", "bleh", false, true, 10000)
     ));
-
-    prpl.verifyEvents(ServGotImEvent(
-        connection,
-        purpleUserName(0),
-        "<a href=\"file://file:///sticker\">sticker</a>",
-        PURPLE_MESSAGE_RECV,
-        date
-    ));
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    tgl.verifyRequest(getMessage(chatIds[0], 1));
 
     // Now with thumbnail and main file, both already downloaded
     tgl.update(make_object<updateNewMessage>(makeMessage(
@@ -578,7 +605,9 @@ TEST_F(FileTransferTest, Sticker_AnimatedDisabled_AlreadyDownloaded)
         date
     ));
 }
+#endif
 
+#ifndef NoPidgin
 TEST_F(FileTransferTest, Sticker_AnimatedDisabled_ThumbnailAboveLimit)
 {
     const int32_t date      = 10001;
@@ -597,7 +626,7 @@ TEST_F(FileTransferTest, Sticker_AnimatedDisabled_ThumbnailAboveLimit)
         make_object<messageSticker>(makeSticker(320, 200, "",
             make_object<file>(
                 fileId, 10000, 10000,
-                make_object<localFile>("", true, true, false, false, 0, 0, 0),
+                make_object<localFile>("/sticker.tgs", true, true, false, true, 0, 10000, 10000),
                 make_object<remoteFile>("beh", "bleh", false, true, 10000)
             )
         ,
@@ -611,135 +640,28 @@ TEST_F(FileTransferTest, Sticker_AnimatedDisabled_ThumbnailAboveLimit)
                 )
             )), false)
     )));
-    tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
-    prpl.verifyNoEvents();
-
-    tgl.reply(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/sticker.tgs", true, true, false, true, 0, 10000, 10000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    ));
-    prpl.verifyNoEvents();
-    tgl.verifyRequest(downloadFile(thumbId, 1, 0, 0, true));
-
-    tgl.reply(make_object<file>(
-        fileId, 100000000, 100000000,
-        make_object<localFile>("/thumb", true, true, false, true, 0, 100000000, 100000000),
-        make_object<remoteFile>("beh", "bleh", false, true, 100000000)
-    ));
-    prpl.verifyEvents(
-        ServGotImEvent(
-            connection, purpleUserName(0),
-            // Sticker replaced with thumbnail because it's .tgs
-            "<a href=\"file://file:///thumb\">sticker</a>",
-            PURPLE_MESSAGE_RECV, date
-        )
-    );
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
-}
-
-TEST_F(FileTransferTest, Sticker_AnimatedDisabled_LongDownloads_ThumbnailAboveLimit)
-{
-    const int32_t date      = 10001;
-    const int32_t fileId    = 1234;
-    const int32_t thumbId   = 1236;
-    purple_account_set_bool(account, "animated-stickers", FALSE);
-    purple_account_set_string(account, "media-size-threshold", "0.1");
-    loginWithOneContact();
-
-    // Now with thumbnail and main file, both already downloaded
-    tgl.update(make_object<updateNewMessage>(makeMessage(
-        1,
-        userIds[0],
-        chatIds[0],
-        false,
-        date,
-        make_object<messageSticker>(makeSticker(320, 200, "",
-            make_object<file>(
-                fileId, 10000, 10000,
-                make_object<localFile>("", true, true, false, false, 0, 0, 0),
-                make_object<remoteFile>("beh", "bleh", false, true, 10000)
-            )
-        ,
-            make_object<thumbnail>(
-                make_object<thumbnailFormatJpeg>(),
-                320, 200,
-                make_object<file>(
-                    thumbId, 100000000, 100000000,
-                    make_object<localFile>("", true, true, false, false, 0, 0, 0),
-                    make_object<remoteFile>("beh", "bleh", false, true, 100000000)
-                )
-            )), false)
-    )));
-    tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
-    prpl.verifyNoEvents();
-
-    runTimeouts();
-    std::string tempFileName;
-    prpl.verifyEvents(
-        XferAcceptedEvent(purpleUserName(0), &tempFileName)
-    );
-
-    tgl.update(make_object<updateFile>(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/sticker.tgs", true, true, true, false, 0, 0, 2000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    )));
-    prpl.verifyEvents(
-        XferStartEvent(tempFileName),
-        XferProgressEvent(tempFileName, 2000)
-    );
-
-    tgl.reply(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/sticker.tgs", true, true, false, true, 0, 10000, 10000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    ));
-    prpl.verifyEvents(
-        XferCompletedEvent(tempFileName, TRUE, 10000),
-        XferEndEvent(tempFileName)
-    );
-    ASSERT_FALSE(g_file_test(tempFileName.c_str(), G_FILE_TEST_EXISTS));
-    tgl.verifyRequests({make_object<downloadFile>(thumbId, 1, 0, 0, true)});
-
-    runTimeouts();
-    prpl.verifyEvents(
-        XferAcceptedEvent(purpleUserName(0), &tempFileName)
-    );
-
-    tgl.update(make_object<updateFile>(make_object<file>(
+    // The animation here, but not to be shown: its thumbnail fetched instead, however big, its
+    // stand-in shown meanwhile
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "[sticker]", PURPLE_MESSAGE_RECV, date));
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(thumbId, 1, 0, 0, true)
+    })[1];
+    tgl.reply(download, make_object<file>(
         thumbId, 100000000, 100000000,
-        make_object<localFile>("/thumb", true, true, true, false, 0, 0, 2000),
-        make_object<remoteFile>("beh", "bleh", false, true, 100000000)
-    )));
-    prpl.verifyEvents(
-        XferStartEvent(tempFileName),
-        XferProgressEvent(tempFileName, 2000)
-    );
-
-    tgl.reply(make_object<file>(
-        fileId, 100000000, 100000000,
         make_object<localFile>("/thumb", true, true, false, true, 0, 100000000, 100000000),
         make_object<remoteFile>("beh", "bleh", false, true, 100000000)
     ));
-    prpl.verifyEvents(
-        XferCompletedEvent(tempFileName, TRUE, 100000000),
-        XferEndEvent(tempFileName),
-        ServGotImEvent(
-            connection, purpleUserName(0),
-            "<a href=\"file://file:///thumb\">sticker</a>",
-            PURPLE_MESSAGE_RECV, date
-        )
-    );
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
-
-    ASSERT_FALSE(g_file_test(tempFileName.c_str(), G_FILE_TEST_EXISTS));
+    tgl.verifyRequest(getMessage(chatIds[0], 1));
 }
+#endif
 
-TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart)
+TEST_F(FileTransferTest, Document_DownloadProgress_StuckAtStart)
 {
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
+    // Not shown as links to their messages here, nor fetched as file transfers: fetched before they are shown
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
 
     std::vector<object_ptr<photoSize>> sizes;
@@ -754,11 +676,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart)
         chatIds[0],
         false,
         date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("photo", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
+        makeMessageDocument("doc.file.name", "mime/type", std::move(sizes[0]->photo_), "photo")
     )));
     uint64_t downloadReqId = tgl.verifyRequest(
         downloadFile(fileId, 1, 0, 0, true)
@@ -772,7 +690,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart)
         ServGotImEvent(connection, purpleUserName(0), "photo", PURPLE_MESSAGE_RECV, date),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Downloading photo",
+            userFirstNames[0] + " " + userLastNames[0] + ": Downloading doc.file.name [mime/type]",
             PURPLE_MESSAGE_SYSTEM, date
         )
     );
@@ -809,7 +727,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart)
         ServGotImEvent(
             connection,
             purpleUserName(0),
-            "<a href=\"file://file:///path\">photo</a>",
+            "<a href=\"file://file:///path\">doc.file.name [mime/type]</a>",
             PURPLE_MESSAGE_RECV,
             date
         )
@@ -822,12 +740,14 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart)
     )));
 }
 
-TEST_F(FileTransferTest, Photo_DownloadProgress)
+TEST_F(FileTransferTest, Document_DownloadProgress)
 {
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
     const int32_t date2  = 10002;
     const int64_t messageId2 = 2;
+    // Not shown as links to their messages here, nor fetched as file transfers: fetched before they are shown
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
 
     std::vector<object_ptr<photoSize>> sizes;
@@ -842,11 +762,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress)
         chatIds[0],
         false,
         date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("photo", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
+        makeMessageDocument("doc.file.name", "mime/type", std::move(sizes[0]->photo_), "photo")
     )));
     uint64_t downloadReqId = tgl.verifyRequest(
         downloadFile(fileId, 1, 0, 0, true)
@@ -867,7 +783,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress)
         ServGotImEvent(connection, purpleUserName(0), "photo", PURPLE_MESSAGE_RECV, date),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Downloading photo",
+            userFirstNames[0] + " " + userLastNames[0] + ": Downloading doc.file.name [mime/type]",
             PURPLE_MESSAGE_SYSTEM, date
         )
     );
@@ -899,7 +815,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress)
         ServGotImEvent(
             connection,
             purpleUserName(0),
-            "<a href=\"file://file:///path\">photo</a>",
+            "<a href=\"file://file:///path\">doc.file.name [mime/type]</a>",
             PURPLE_MESSAGE_RECV,
             date
         )
@@ -912,10 +828,12 @@ TEST_F(FileTransferTest, Photo_DownloadProgress)
     )));
 }
 
-TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart_Cancel)
+TEST_F(FileTransferTest, Document_DownloadProgress_StuckAtStart_Cancel)
 {
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
+    // Not shown as links to their messages here, nor fetched as file transfers: fetched before they are shown
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
 
     std::vector<object_ptr<photoSize>> sizes;
@@ -930,11 +848,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart_Cancel)
         chatIds[0],
         false,
         date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("photo", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
+        makeMessageDocument("doc.file.name", "mime/type", std::move(sizes[0]->photo_), "photo")
     )));
     uint64_t downloadFileReqId = tgl.verifyRequest(
         downloadFile(fileId, 1, 0, 0, true)
@@ -948,7 +862,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart_Cancel)
         ServGotImEvent(connection, purpleUserName(0), "photo", PURPLE_MESSAGE_RECV, date),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Downloading photo",
+            userFirstNames[0] + " " + userLastNames[0] + ": Downloading doc.file.name [mime/type]",
             PURPLE_MESSAGE_SYSTEM, date
         )
     );
@@ -967,10 +881,12 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_StuckAtStart_Cancel)
     )));
 }
 
-TEST_F(FileTransferTest, Photo_DownloadProgress_Cancel)
+TEST_F(FileTransferTest, Document_DownloadProgress_Cancel)
 {
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
+    // Not shown as links to their messages here, nor fetched as file transfers: fetched before they are shown
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
 
     std::vector<object_ptr<photoSize>> sizes;
@@ -985,11 +901,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_Cancel)
         chatIds[0],
         false,
         date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("photo", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
+        makeMessageDocument("doc.file.name", "mime/type", std::move(sizes[0]->photo_), "photo")
     )));
     auto downloadFileReqId = tgl.verifyRequest(
         downloadFile(fileId, 1, 0, 0, true)
@@ -1010,7 +922,7 @@ TEST_F(FileTransferTest, Photo_DownloadProgress_Cancel)
         ServGotImEvent(connection, purpleUserName(0), "photo", PURPLE_MESSAGE_RECV, date),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Downloading photo",
+            userFirstNames[0] + " " + userLastNames[0] + ": Downloading doc.file.name [mime/type]",
             PURPLE_MESSAGE_SYSTEM, date
         )
     );
@@ -1048,7 +960,9 @@ TEST_F(FileTransferTest, SendFileToNonContact)
     login();
 
     // Normaly users without chats have to be group chat members, but for the test it doesn't matter
-    tgl.update(standardUpdateUser(0));
+    auto userUpdate = standardUpdateUser(0);
+    userUpdate->user_->is_contact_ = false;
+    tgl.update(std::move(userUpdate));
 
     // Send ﬁle successfully
     pluginInfo().send_file(
@@ -1227,8 +1141,8 @@ TEST_F(FileTransferTest, ReceiveDocument_StandardTransfer_TinyFile)
 
     tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
 
-    char *tdlibFileName = NULL;
-    int fd = g_file_open_tmp("tdlib_test_XXXXXX", &tdlibFileName, NULL);
+    char *tdlibFileName = nullptr;
+    int fd = g_file_open_tmp("tdlib_test_XXXXXX", &tdlibFileName, nullptr);
     ASSERT_TRUE(fd >= 0);
     ASSERT_EQ((ssize_t)sizeof(data), write(fd, data, sizeof(data)));
     ::close(fd);
@@ -1298,8 +1212,8 @@ TEST_F(FileTransferTest, ReceiveDocument_StandardTransfer_Progress)
 
     tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
 
-    char *tdlibFileName = NULL;
-    int fd = g_file_open_tmp("tdlib_test_XXXXXX", &tdlibFileName, NULL);
+    char *tdlibFileName = nullptr;
+    int fd = g_file_open_tmp("tdlib_test_XXXXXX", &tdlibFileName, nullptr);
     ASSERT_TRUE(fd >= 0);
     ASSERT_EQ((ssize_t)sizeof(data), write(fd, data, sizeof(data)));
     ::close(fd);
@@ -1331,72 +1245,6 @@ TEST_F(FileTransferTest, ReceiveDocument_StandardTransfer_Progress)
 
     remove(tdlibFileName);
     g_free(tdlibFileName);
-}
-
-TEST_F(FileTransferTest, Photo_LongDownload_StartandDownloadsConfigured)
-{
-    purple_account_set_string(account, "download-behaviour", "file-transfer");
-    const int32_t date   = 10001;
-    const int32_t fileId = 1234;
-    loginWithOneContact();
-
-    std::vector<object_ptr<photoSize>> sizes;
-    sizes.push_back(makePhotoSize(make_object<file>(
-            fileId, 10000, 10000,
-            make_object<localFile>("", true, true, false, false, 0, 0, 0),
-            make_object<remoteFile>("beh", "bleh", false, true, 10000)
-        ), 640, 480));
-    tgl.update(make_object<updateNewMessage>(makeMessage(
-        1,
-        userIds[0],
-        chatIds[0],
-        false,
-        date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("photo", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
-    )));
-    uint64_t downloadReqId = tgl.verifyRequest(
-        downloadFile(fileId, 1, 0, 0, true)
-    );
-    prpl.verifyNoEvents();
-
-    tgl.update(make_object<updateFile>(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, true, false, 0, 0, 2000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    )));
-
-    tgl.runTimeouts();
-    prpl.verifyEvents(
-        ServGotImEvent(connection, purpleUserName(0), "photo", PURPLE_MESSAGE_RECV, date),
-        ConversationWriteEvent(
-            purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Downloading photo",
-            PURPLE_MESSAGE_SYSTEM, date
-        )
-    );
-    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
-
-    tgl.update(make_object<updateFile>(make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, true, false, 0, 0, 5000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    )));
-    tgl.reply(downloadReqId, make_object<file>(
-        fileId, 10000, 10000,
-        make_object<localFile>("/path", true, true, false, true, 0, 10000, 10000),
-        make_object<remoteFile>("beh", "bleh", false, true, 10000)
-    ));
-    prpl.verifyEvents(ServGotImEvent(
-        connection,
-        purpleUserName(0),
-        "<a href=\"file://file:///path\">photo</a>",
-        PURPLE_MESSAGE_RECV,
-        date
-    ));
 }
 
 TEST_F(FileTransferTest, ActiveUploadAtLogout_BeforeUploadResponse)
@@ -1453,7 +1301,9 @@ TEST_F(FileTransferTest, ActiveUploadAtLogout_SendFileToNonContact_LogoutBeforeC
     login();
 
     // Normaly users without chats have to be group chat members, but for the test it doesn't matter
-    tgl.update(standardUpdateUser(0));
+    auto userUpdate = standardUpdateUser(0);
+    userUpdate->user_->is_contact_ = false;
+    tgl.update(std::move(userUpdate));
 
     // Send ﬁle successfully
     pluginInfo().send_file(
@@ -1474,6 +1324,8 @@ TEST_F(FileTransferTest, ActiveDownloadAtLogout_StuckAtStart)
 {
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
+    // Not shown as links to their messages here, nor fetched as file transfers: fetched before they are shown
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
 
     std::vector<object_ptr<photoSize>> sizes;
@@ -1488,11 +1340,7 @@ TEST_F(FileTransferTest, ActiveDownloadAtLogout_StuckAtStart)
         chatIds[0],
         false,
         date,
-        makeMessagePhoto(
-            make_object<photo>(false, nullptr, std::move(sizes)),
-            make_object<formattedText>("photo", std::vector<object_ptr<textEntity>>()),
-            false, false, false
-        )
+        makeMessageDocument("doc.file.name", "mime/type", std::move(sizes[0]->photo_), "photo")
     )));
     tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
     prpl.verifyNoEvents();
@@ -1511,7 +1359,7 @@ TEST_F(FileTransferTest, ActiveDownloadAtLogout_StuckAtStart)
         ServGotImEvent(connection, purpleUserName(0), "photo", PURPLE_MESSAGE_RECV, date),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            userFirstNames[0] + " " + userLastNames[0] + ": Downloading photo",
+            userFirstNames[0] + " " + userLastNames[0] + ": Downloading doc.file.name [mime/type]",
             PURPLE_MESSAGE_SYSTEM, date
         )
     );
@@ -1836,7 +1684,7 @@ TEST_F(PasteTest, MediaEdited)
     media.mimeType = "image/jpeg";
     auto edit = [&](const char *text) {
         client->askEditMessage(chat, message, "caption", "caption", true, 0, media);
-        prpl.verifyEvents(RequestInputEvent(nullptr, account, NULL, NULL));
+        prpl.verifyEvents(RequestInputEvent(nullptr, account, nullptr, nullptr));
         prpl.inputEnter(text);
     };
 
@@ -1875,7 +1723,7 @@ TEST_F(PasteTest, MediaEdited)
     remote.fileId = 100;
     remote.path   = "";
     client->askEditMessage(chat, MessageId::fromString("2"), "", "", true, 0, remote);
-    prpl.verifyEvents(RequestInputEvent(nullptr, account, NULL, NULL));
+    prpl.verifyEvents(RequestInputEvent(nullptr, account, nullptr, nullptr));
     prpl.inputEnter("[image-3.jpg#3]");
     tgl.verifyRequest(downloadFile(100, 32, 0, 0, true));
     tgl.reply(::makeFile(100, 4, later));

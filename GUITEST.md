@@ -260,9 +260,16 @@ When a stranger writes first, as spammers do, right-click their message, and the
 
 * The message's menu has "Report" and their name; the buddy's, "Report…".
 * Chosen, it asks nothing: the tab says "Reported to Telegram's moderators.", and the buddy
-  leaves "Telegram: not in contacts", as the offer is gone.
+  stays under "Telegram: not in contacts", also after a restart, and after we answer them.
 * Before reporting, restart Pidgin: the buddy is under "Telegram: not in contacts" again, and
   opens their chat with its history.
+
+With someone not a contact, whom you want as one, drag their buddy from "Telegram: not in
+contacts" into a group of yours.
+
+* They are a contact now, in the phone app too, under the name they gave themselves, and our
+  phone number is not shared with them (unless our privacy setting shows it to every contact);
+  the buddy stays in that group after a restart.
 
 ### M6. A message's link
 
@@ -415,6 +422,19 @@ newest, which Pidgin took longer to write the more it held, and then trimmed,
 by the line, from the top: a fill of 2938 channel posts took fifteen minutes,
 and the first unread was trimmed away.
 
+In the test group, with "scrollback_lines" set to 100, so that it stops
+short: send a message, react to it, edit it, and delete it for everyone. Close
+the tab and open it again; scroll up to the group's first message, then down
+to the end.
+
+* The deleted message comes back at the end, struck out, with the lines of
+  its reaction, its edit and its deletion, as the tab showed them when opened.
+
+Since: scrolling down, the log was read only from the earliest message
+fetched, so what it held between the tab's end and that message, a message
+deleted since and the notices, was left out; with none fetched, as when the
+only later message was deleted, all of it.
+
 ### H6. Telegram links
 
 With Pidgin running, hand it a link to a post of a channel, joined or not,
@@ -499,13 +519,45 @@ calls it `messageRichMessage`), such as those of СУВЕНІРНА КЕРАМІ
   links clickable; its pictures are shown in it, a collage's side by side, about 20 lines of the
   tab's text tall, or the biggest there is, with their captions.
 * With the network slow or cut (unplug it, or stop TDLib's traffic, as the message comes), the
-  message shows a placeholder; once the picture is here, the message is written again with it,
-  not said to be edited, and the log not added to.
+  message shows the picture's stand-in; once the picture is here, the message is written again
+  with it, not said to be edited, and logged once, with it.
 * A picture clicked opens it; a placeholder, of a video or a picture past the account's limit on
   what is fetched unasked, downloads its file, "Downloading …" said in the tab, and opens it.
 * Quoted in a reply, its first line of text stands for it.
 
 Since: such a post was shown as TDLib's description of it, cut short.
+
+### F8. Pictures as they come
+
+With the network slowed (a slow proxy, or pulled out for a moment), open a channel whose recent
+posts have photos, stickers, animated ones too, and videos with covers, not fetched on this
+computer before; then have the test group sent a photo, and the same animated sticker twice.
+
+* Each message shows at once, in order with those around it, each picture as a stand-in of its
+  size: blurred, as the phone shows it while loading, or a grey box; a sticker's clear.
+* As each picture comes, it takes its stand-in's place; what is below it does not move.
+* The log viewer has each message once, with its picture, also for one whose picture came after
+  the tab was closed (then as its stand-in), or did not come before Pidgin quit.
+* A photo past the account's limit on what is fetched unasked stays as its stand-in, with no
+  dialog or notice; its size links below fetch it.
+* Both messages of the animated sticker sent twice show its animation, the second at once.
+
+Since: a message waited for its pictures, holding back those after it, and a picture later still
+came at the tab's end as a line of its own.
+
+### F9. Pictures not downloaded
+
+Open a channel not joined, with photos not fetched before.
+
+* Its pictures stay as blurred stand-ins, each with its size links or a link to fetch it, and the
+  debug log has no `Fetching picture` for them.
+* Its menu (the tab's title, or Conversation > More) says "Download media automatically"; picked,
+  the pictures on screen are fetched and written over their stand-ins, and the others as the tab
+  is scrolled to them. The menu then says "Stop downloading media automatically".
+* With the account's "Download media automatically" unticked, a contact's photos stay as
+  stand-ins too, until the contact's menu turns it on.
+
+Since: every picture within the limit was downloaded, whoever sent it.
 
 ## Groups
 
@@ -541,6 +593,10 @@ Open a public channel not joined, from a link to it, and quit Pidgin; start it a
   whose conversation was logged, and any person written with who is not a contact, under
   "Telegram: not in contacts".
 * Opened, the channel's tab fills with its messages, as from the link, and nothing is sent to it.
+* Dragged into a group of yours, the channel is joined (subscribed to, in the phone app too),
+  without a tab opened for it, and stays in that group, also after a restart. No "Unexpected
+  response" comes up. One that cannot be joined, as a channel that removed us, says why, and goes
+  back under "Telegram: not joined" at once.
 * Left open while the channel posts, its new posts show in the tab; scrolled far back, the post
   waits for the tab's end. Closed, nothing more of it comes.
 * A channel never opened before gets a log as its tab is filled (a new directory under

@@ -116,40 +116,46 @@ TEST_F(ReactionTest, KeptAcrossEdit)
     tgl.verifyNoRequests();
 }
 
+#ifndef NoPidgin
 TEST_F(ReactionTest, WhileEditDownloads)
 {
     loginWithOneContact();
     receive(makeTextMessage("text"), "text");
 
-    // Edited into a photo still to be fetched, so the edit waits for it
+    // Edited into a photo still to be fetched: shown at once, as its stand-in
     tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeTextMessage("photo")));
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
-    std::vector<object_ptr<photoSize>> sizes;
-    sizes.push_back(makePhotoSize(makeFile(1234, 10000), 640, 480));
-    object_ptr<message> edited = makeMessage(messageId, userIds[0], chatIds[0], false, date,
-        makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false));
-    edited->edit_date_ = date + 1;
-    tgl.reply(std::move(edited));
-    tgl.verifyRequest(downloadFile(1234, 1, 0, 0, true));
-    prpl.verifyNoEvents();
-
-    // The message is in the conversation already, so its reactions are news
-    react({{"\U0001F44D", 1, false, {userIds[0]}}});
-    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "reacted with \U0001F44D to message „photo“.",
-                                     PURPLE_MESSAGE_RECV, 0));
-
-    // ...before the edit, shown once its picture is here
-    tgl.reply(makeFile(1234, 10000, "/path"));
+    auto makeEdited = [this](const std::string &path) {
+        std::vector<object_ptr<photoSize>> sizes;
+        sizes.push_back(makePhotoSize(makeFile(1234, 10000, path), 640, 480));
+        object_ptr<message> edited = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+            makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText("photo"), false, false, false));
+        edited->edit_date_ = date + 1;
+        return edited;
+    };
+    tgl.reply(makeEdited(""));
     prpl.verifyEvents(
         ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                userFirstNames[0] + " " + userLastNames[0] + " edited the message from " +
                                messageTime(date) + ":",
                                PURPLE_MESSAGE_SYSTEM, date + 1),
-        ServGotImEvent(connection, purpleUserName(0), "<a href=\"file://file:///path\">photo</a>\nphoto",
-                       PURPLE_MESSAGE_RECV, date + 1)
+        ServGotImEvent(connection, purpleUserName(0), "[photo]\nphoto", PURPLE_MESSAGE_RECV, date + 1)
     );
+    uint64_t download = tgl.verifyRequest(downloadFile(1234, 1, 0, 0, true));
+
+    // Its reactions are news while the picture comes
+    react({{"\U0001F44D", 1, false, {userIds[0]}}});
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "reacted with \U0001F44D to message „photo“.",
+                                     PURPLE_MESSAGE_RECV, 0));
+
+    // Here, the picture is to be written over its stand-in, which only Pidgin's tab can take
+    tgl.reply(download, makeFile(1234, 10000, "/path"));
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeEdited("/path"));
+    prpl.verifyNoEvents();
     tgl.verifyNoRequests();
 }
+#endif
 
 TEST_F(ReactionTest, OwnFromElsewhere)
 {
@@ -288,8 +294,8 @@ protected:
 // Nothing that would play, but it starts the way WebM does
 std::string CustomEmojiReactionTest::makeWebmFile()
 {
-    char *path = NULL;
-    int   fd   = g_file_open_tmp("tdlib_test_XXXXXX", &path, NULL);
+    char *path = nullptr;
+    int   fd   = g_file_open_tmp("tdlib_test_XXXXXX", &path, nullptr);
     EXPECT_TRUE(fd >= 0);
     EXPECT_EQ(8, write(fd, "\x1A\x45\xDF\xA3webm", 8));
     ::close(fd);
@@ -339,9 +345,9 @@ TEST_F(CustomEmojiReactionTest, Webp)
     reactWithCustomEmoji();
     replyWithSticker(make_object<stickerFormatWebp>(), TEST_SOURCE_DIR "/test.webp");
     verifyReaction(linked(TEST_SOURCE_DIR "/test.webp", lastImage()), true);
-    gchar *data = NULL;
+    gchar *data = nullptr;
     gsize  size = 0;
-    ASSERT_TRUE(g_file_get_contents(TEST_SOURCE_DIR "/test.webp", &data, &size, NULL));
+    ASSERT_TRUE(g_file_get_contents(TEST_SOURCE_DIR "/test.webp", &data, &size, nullptr));
     g_free(data);
     ASSERT_EQ(size, lastImageSize());
 }
@@ -364,7 +370,8 @@ TEST_F(CustomEmojiReactionTest, NotDownloadedYet)
 
     reactWithCustomEmoji();
     replyWithSticker(make_object<stickerFormatWebp>(), TEST_SOURCE_DIR "/test.webp", false);
-    tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+    // As a custom emoji in a message is: wanted now, to be shown
+    tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
     prpl.verifyNoEvents();
     tgl.reply(makeFile(fileId, 10000, TEST_SOURCE_DIR "/test.webp"));
     verifyReaction(linked(TEST_SOURCE_DIR "/test.webp", lastImage()), true);
@@ -588,7 +595,7 @@ TEST_F(ReactionTest, ClickedOnLine)
 
     // The paid one is asked for, as from the menu, with nothing sent unless it is
     client->reactionClicked(conv, clicked, "p");
-    prpl.verifyEvents(RequestInputEvent(nullptr, account, NULL, NULL));
+    prpl.verifyEvents(RequestInputEvent(nullptr, account, nullptr, nullptr));
     prpl.inputCancel();
     tgl.verifyNoRequests();
 }

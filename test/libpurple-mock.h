@@ -14,12 +14,16 @@ extern "C" {
 void setFakeFileSize(const char *path, size_t size);
 void clearFakeFiles();
 int  getLastImgstoreId();
+// Of the image store's references to it, those the plugin took beyond the one it came with, less
+// those it gave up
+int  getImageRefs(int id);
 guint8 *arrayDup(gpointer data, size_t size);
 void setUiName(const char *name);
 void setUiInfoMissing(bool missing);
 void clearGroups();
 // Calls the handlers connected to a signal of libpurple's that passes nothing but their data
 void emitSignal(const char *signal);
+void emitBlistNodeAdded(PurpleBlistNode *node);
 // As libpurple's purple_got_protocol_handler_uri does; whether a handler took it
 bool emitUriHandler(const char *proto, const char *cmd, GHashTable *params);
 

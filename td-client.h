@@ -19,7 +19,7 @@ enum class BasicGroupMembership: uint8_t {
 // A message's picture, video or file, to be replaced, as Telegram lets it be, once the message is edited
 struct SentMedia {
     bool           present = false;
-    AttachmentKind kind    = AttachmentKind::Document;
+    AttachmentKind kind    = AttachmentKind::Document; // as are an audio file and any document
     int32_t        fileId  = 0;
     std::string    path;    // here, if it is here yet
     std::string    name;
@@ -49,6 +49,8 @@ public:
     // fetches only for open chats; its messages on screen, then, are seen, and so read
     void conversationShown(PurpleConversation *conv, bool shown);
     void messagesViewed(PurpleConversation *conv, const std::vector<MessageId> &messageIds);
+    // The contact's or chat's pictures are fetched unasked now
+    void mediaDownloadsAllowed(PurpleBlistNode *node);
     // Online, for Telegram, while the user is not idle, as libpurple tells; the chats shown are
     // closed meanwhile
     void setIdle(bool idle);
@@ -63,6 +65,8 @@ public:
     bool hasUnreadReactions(PurpleBuddy *buddy);
 
     void addContact(const std::string &purpleName, const std::string &alias, const std::string &groupName);
+    void buddyMoved(const char *buddyName, const char *groupName);
+    void chatMoved(PurpleChat *purpleChat);
     void renameContact(const char *buddyName, const char *newAlias);
     void removeContactAndPrivateChat(const std::string &buddyName, bool contact);
     void deleteLocalChat(ChatId chatId);
@@ -245,6 +249,8 @@ private:
     void       onLoggedIn();
     void       getContactsResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
     void       getChatsResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
+    void       requestMoreChats();
+    void       setBooleanOption(const char *name, bool value);
     void       requestMissingPrivateChats();
     void       loginCreatePrivateChatResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
     // List of chats is requested after connection is ready, and when response is received,
@@ -261,6 +267,8 @@ private:
 
     void       updateUserStatus(UserId userId, td::td_api::object_ptr<td::td_api::UserStatus> status);
     void       updateUser(td::td_api::object_ptr<td::td_api::user> user);
+    template<typename Owner>
+    void       downloadAvatar(const td::td_api::file *photo, const Owner &owner);
     void       downloadProfilePhoto(const td::td_api::user &user);
     void       avatarDownloadResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
     void       updateGroup(td::td_api::object_ptr<td::td_api::basicGroup> group);
@@ -278,7 +286,7 @@ private:
     void       updateSupergroupFull(SupergroupId groupId, td::td_api::object_ptr<td::td_api::supergroupFullInfo> groupInfo);
 
     void       addContactById(UserId userId, const std::string &phoneNumber, const std::string &alias,
-                              const std::string &groupName);
+                              const std::string &groupName, bool sharePhoneNumber = true);
     void       addChat(td::td_api::object_ptr<td::td_api::chat> chat);
     void       handleUserChatAction(const td::td_api::updateChatAction &updateChatAction);
     void       showUserChatAction(UserId userId, bool isTyping);
@@ -332,7 +340,6 @@ private:
     PurpleAccount        *m_account;
     TdTransceiver         m_transceiver;
     TdAccountData         m_data;
-    int32_t               m_lastAuthState = 0;
     DatabaseOpening       m_databaseOpening = DatabaseOpening::Plain;
     // Made of the account's password, while the database is being opened for it
     std::string           m_passwordKey;
