@@ -1410,9 +1410,9 @@ void PurpleTdClient::updateSupergroupFull(SupergroupId groupId, td::td_api::obje
     m_data.updateSupergroupInfo(groupId, std::move(groupInfo));
 }
 
-// TDLib tells of users in the chats it lists; a buddy whose chat is gone, or was never loaded, is
-// asked about, so that a deletion from before is found too.
-// What Telegram says of the users of the buddies saved, now that it has told of contacts and chats
+// What Telegram says of the users of the buddies saved, now that it has told of contacts and chats;
+// a buddy whose chat is gone, or was never loaded, is asked about, so that a deletion from before is
+// found too
 void PurpleTdClient::checkSavedBuddies()
 {
     GSList *buddies = purple_find_buddies(m_account, nullptr);
@@ -1448,8 +1448,13 @@ void PurpleTdClient::checkSavedBuddy(const td::td_api::user &user)
 {
     if (isDeletedUser(user))
         markBuddyDeleted(m_data, user);
-    else if (!user.is_contact_ && (user.id_ != m_data.options.myUserId))
-        unsaveBuddy(purple_find_buddy(m_account, getPurpleBuddyName(user).c_str()));
+    else if (!user.is_contact_ && (user.id_ != m_data.options.myUserId)) {
+        // Every buddy of theirs: the list may hold more than one, each in a contact of its own
+        GSList *buddies = purple_find_buddies(m_account, getPurpleBuddyName(user).c_str());
+        for (GSList *item = buddies; item; item = item->next)
+            unsaveBuddy(static_cast<PurpleBuddy *>(item->data));
+        g_slist_free(buddies);
+    }
 }
 
 void PurpleTdClient::onChatListReady()

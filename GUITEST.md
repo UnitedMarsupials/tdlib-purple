@@ -622,5 +622,5 @@ With such buddies in `blist.xml` (a profile used with those versions has them), 
   a "Moving id<their id>, not a contact" line in the debug log for each. Contacts stay where they
   were, as do deleted accounts, under their group of their own.
 * A buddy merged by hand into one contact with another buddy stays in that contact.
-* `blist.xml` keeps none of them once Pidgin quits; after the next start, those whose chat is still
-  in the chat list are under "Telegram: not in contacts" again.
+* `blist.xml` keeps none of those moved once Pidgin quits; after the next start, those whose chat
+  is still in the chat list are under "Telegram: not in contacts" again.
