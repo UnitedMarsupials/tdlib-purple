@@ -115,9 +115,9 @@ unsigned getAutoDownloadLimitKb(PurpleAccount *account)
 {
     std::string dlLimitStr = purple_account_get_string(account, AccountOptions::AutoDownloadLimit,
                                                        AccountOptions::AutoDownloadLimitDefault);
-    for (size_t i = 0; i < dlLimitStr.size(); i++)
-        if (dlLimitStr[i] == ',')
-            dlLimitStr[i] = '.';
+    for (char &c: dlLimitStr)
+        if (c == ',')
+            c = '.';
     char *endptr;
     float dlLimit = strtof(dlLimitStr.c_str(), &endptr);
 

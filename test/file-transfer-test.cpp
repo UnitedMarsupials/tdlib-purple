@@ -20,7 +20,7 @@ void FileTransferTest::sendFile(const std::string &path, object_ptr<FileType> up
     const int32_t fileId = 1234;
     setFakeFileSize(path.c_str(), 10000);
     pluginInfo().send_file(connection, purpleUserName(0).c_str(), path.c_str());
-    prpl.verifyEvents(XferAcceptedEvent(purpleUserName(0), path.c_str()));
+    prpl.verifyEvents(XferAcceptedEvent(purpleUserName(0), path));
     tgl.verifyRequest(preliminaryUploadFile(make_object<inputFileLocal>(path), std::move(uploadedAs), 1));
 
     // Here whole, and being uploaded: just begun, or all of it
@@ -42,9 +42,9 @@ void FileTransferTest::sendFile(const std::string &path, object_ptr<FileType> up
         return result;
     };
     tgl.reply(uploading(true, 0));
-    prpl.verifyEvents(XferStartEvent(path.c_str()), XferProgressEvent(path.c_str(), 0));
+    prpl.verifyEvents(XferStartEvent(path), XferProgressEvent(path, 0));
     tgl.update(make_object<updateFile>(uploading(false, 10000)));
-    prpl.verifyEvents(XferCompletedEvent(path.c_str(), TRUE, 10000), XferEndEvent(path.c_str()));
+    prpl.verifyEvents(XferCompletedEvent(path, TRUE, 10000), XferEndEvent(path));
     tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr, std::move(message)));
 }
 

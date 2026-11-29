@@ -76,7 +76,7 @@ void startDocumentUpload(ChatId chatId, const std::string &filename, PurpleXfer 
     account.addPendingRequest<UploadRequest>(requestId, xfer, chatId, kind);
 }
 
-static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfer *xfer, ChatId chatId,
+static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfer *upload, ChatId chatId,
                                          AttachmentKind kind, TdAccountData &account,
                                          TdTransceiver::ResponseCb sendMessageResponse);
 

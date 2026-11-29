@@ -2320,8 +2320,7 @@ void PurpleTdClient::replaceMedia(ChatId chatId, MessageId messageId, const Plac
                           (int)use.attachment->fileId, messageId.value());
         auto     download = makeDownloadFile(use.attachment->fileId, OPEN_DOWNLOAD_PRIORITY, true);
         unsigned number   = use.attachment->number;
-        PlaceholderUse fetched = use;
-        m_transceiver.sendQuery(std::move(download), [this, chatId, messageId, number, fetched, caption]
+        m_transceiver.sendQuery(std::move(download), [this, chatId, messageId, number, fetched = use, caption]
                                                      (uint64_t, TdObjectPtr object) {
             const td::td_api::file *file = objectAs<td::td_api::file>(object);
             PastedAttachment *attachment = nullptr;
@@ -2494,9 +2493,8 @@ void PurpleTdClient::askForwardMessage(ChatId chatId, MessageId messageId,
     // TRANSLATOR: Label of the list of destinations, in the dialog asking where to forward a message to.
     PurpleRequestField      *field  = purple_request_field_list_new("to", _("To"));
     purple_request_field_list_set_multi_select(field, TRUE);
-    for (size_t i = 0; i < request->destinations.size(); i++)
-        purple_request_field_list_add(field, request->destinations[i].label.c_str(),
-                                      &request->destinations[i]);
+    for (ForwardDestination &destination: request->destinations)
+        purple_request_field_list_add(field, destination.label.c_str(), &destination);
     purple_request_field_group_add_field(group, field);
     purple_request_fields_add_group(fields, group);
     // TRANSLATOR: Title of the dialog asking where to forward a message to.

@@ -57,7 +57,7 @@ public:
     uint64_t requestId;
 
     PendingRequest(uint64_t requestId) : requestId(requestId) {}
-    virtual ~PendingRequest() {}
+    virtual ~PendingRequest() = default;
 };
 
 class GroupInfoRequest: public PendingRequest {
@@ -224,7 +224,7 @@ public:
         this->message.assign(message);
     }
     // An inline download still in progress, as at logout, leaves its temporary file behind otherwise
-    ~DownloadRequest();
+    ~DownloadRequest() override;
 };
 
 class AvatarDownloadRequest: public PendingRequest {
@@ -611,10 +611,10 @@ public:
     bool                       startStickerConversion(int32_t fileId, ChatId chatId, MessageId messageId);
     void                       endStickerConversion(int32_t fileId, int imageId,
                                                     std::vector<std::pair<ChatId, MessageId>> &waiting);
-private:
+
     TdAccountData(const TdAccountData &other) = delete;
     TdAccountData &operator=(const TdAccountData &other) = delete;
-
+private:
     struct UserInfo {
         TdUserPtr   user;
         std::string displayName;

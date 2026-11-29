@@ -127,7 +127,7 @@ void CommTest::login(std::initializer_list<object_ptr<Object>> extraUpdates, obj
     tgl.update(std::move(myId));
     for (const object_ptr<Object> &update: extraUpdates)
         tgl.update(std::move(const_cast<object_ptr<Object> &>(update))); // Take that!
-    prpl.verifyEvents2(std::move(postUpdateEvents));
+    prpl.verifyEvents2(postUpdateEvents);
 
     std::vector<const Function *> postUpdateRequests;
     for (const object_ptr<td::TlObject> &object: postUpdateRequestsAndResponses) {
@@ -165,7 +165,7 @@ void CommTest::login(std::initializer_list<object_ptr<Object>> extraUpdates, obj
             ShowAccountEvent(account)
         );
     else
-        prpl.verifyEvents2(std::move(postChatListEvents));
+        prpl.verifyEvents2(postChatListEvents);
 }
 
 void CommTest::loginWithOneContact()
