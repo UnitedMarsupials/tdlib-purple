@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **Everyone written with who is not a contact is under "Telegram: not in contacts", also those an earlier version saved as buddies.** Up to 0.9.5, anyone written with was saved in the buddy list as a contact is, in an ordinary group, and 0.9.6 left such buddies there; only those written with since went under "Telegram: not in contacts". Now, at each login, a saved buddy whom Telegram says is not a contact goes there too, no longer saved: one whose chat is in the chat list is there again after every start, as one written with since 0.9.6 is; one whose chat is not leaves the buddy list as Pidgin quits, their messages and log kept. A buddy merged by hand into one contact with other buddies stays as it is, and so do ourselves, as Saved Messages, and deleted accounts.
+
 ## 0.9.7 (2026-11-28)
 
 ### Features

@@ -384,6 +384,11 @@ GSList *purple_find_buddies(PurpleAccount *account, const char *name)
 }
 
 // Contacts are not modelled: a buddy is its own contact
+PurpleContact *purple_buddy_get_contact(PurpleBuddy *)
+{
+    return nullptr;
+}
+
 const char *purple_buddy_get_contact_alias(PurpleBuddy *buddy)
 {
     return buddy->alias ? buddy->alias : buddy->name;

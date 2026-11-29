@@ -1410,9 +1410,10 @@ void PurpleTdClient::updateSupergroupFull(SupergroupId groupId, td::td_api::obje
     m_data.updateSupergroupInfo(groupId, std::move(groupInfo));
 }
 
-// TDLib tells of users in the chats it lists; a buddy whose chat is gone, or was never loaded, is
-// asked about, so that a deletion from before is found too.
-void PurpleTdClient::checkBuddiesDeleted()
+// What Telegram says of the users of the buddies saved, now that it has told of contacts and chats;
+// a buddy whose chat is gone, or was never loaded, is asked about, so that a deletion from before is
+// found too
+void PurpleTdClient::checkSavedBuddies()
 {
     GSList *buddies = purple_find_buddies(m_account, nullptr);
     for (GSList *item = buddies; item; item = item->next) {
@@ -1421,27 +1422,39 @@ void PurpleTdClient::checkBuddiesDeleted()
         if (!userId.valid())
             continue;
         const td::td_api::user *user = m_data.getUser(userId);
-        if (user) {
-            if (isDeletedUser(*user))
-                markBuddyDeleted(m_data, *user);
-        } else {
+        if (user)
+            checkSavedBuddy(*user);
+        else {
             auto request = td::td_api::make_object<td::td_api::getUser>();
             request->user_id_ = userId.value();
             m_transceiver.sendQuery(std::move(request), [this](uint64_t, TdObjectPtr object) {
-                checkBuddyDeletedResponse(std::move(object));
+                checkSavedBuddyResponse(std::move(object));
             });
         }
     }
     g_slist_free(buddies);
 }
 
-void PurpleTdClient::checkBuddyDeletedResponse(TdObjectPtr object)
+void PurpleTdClient::checkSavedBuddyResponse(TdObjectPtr object)
 {
     if (!object || (object->get_id() != td::td_api::user::ID))
         return;
-    auto user = td::move_tl_object_as<td::td_api::user>(object);
-    if (isDeletedUser(*user))
-        markBuddyDeleted(m_data, *user);
+    checkSavedBuddy(*td::move_tl_object_as<td::td_api::user>(object));
+}
+
+// A deleted account is marked so. Someone not a contact, saved as versions before 0.9.6 saved anyone
+// written with, goes under "Telegram: not in contacts", as one written with since does
+void PurpleTdClient::checkSavedBuddy(const td::td_api::user &user)
+{
+    if (isDeletedUser(user))
+        markBuddyDeleted(m_data, user);
+    else if (!user.is_contact_ && (user.id_ != m_data.options.myUserId)) {
+        // Every buddy of theirs: the list may hold more than one, each in a contact of its own
+        GSList *buddies = purple_find_buddies(m_account, getPurpleBuddyName(user).c_str());
+        for (GSList *item = buddies; item; item = item->next)
+            unsaveBuddy(static_cast<PurpleBuddy *>(item->data));
+        g_slist_free(buddies);
+    }
 }
 
 void PurpleTdClient::onChatListReady()
@@ -1452,7 +1465,7 @@ void PurpleTdClient::onChatListReady()
     checkTempFileUploads();
     // Follows a change of translation
     getDeletedAccountsGroup(false);
-    checkBuddiesDeleted();
+    checkSavedBuddies();
     std::vector<const td::td_api::chat *> chats;
     m_data.getChats(chats);
 

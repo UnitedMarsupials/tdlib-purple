@@ -56,6 +56,7 @@ bool                isMovedOutOfTransient(PurpleBlistNode *node, PurpleGroup *gr
 // Saved from now on, wherever it is
 void                keepInBuddyList(PurpleBlistNode *node);
 void                returnToTransientGroup(PurpleBlistNode *node);
+void                unsaveBuddy(PurpleBuddy *buddy);
 // The user a name is of: an id, as the plugin names users, our own number, a phone number or a
 // @username; a display name too, if asked for, where a person types it
 std::vector<const td::td_api::user *> getUsersByPurpleName(const char *buddyName, TdAccountData &account,

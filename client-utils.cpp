@@ -641,6 +641,21 @@ void returnToTransientGroup(PurpleBlistNode *node)
         purple_blist_add_buddy(PURPLE_BUDDY(node), nullptr, getTransientGroup(getTransientBuddyGroupName()), nullptr);
 }
 
+// A buddy saved goes where one not a contact is kept, unsaved: under "Telegram: not in contacts".
+// One the user has put in a contact with other buddies stays, as arranged.
+void unsaveBuddy(PurpleBuddy *buddy)
+{
+    PurpleContact *contact = buddy ? purple_buddy_get_contact(buddy) : nullptr;
+    if (!buddy || isTransientBuddy(buddy) || (contact && (contact->totalsize > 1)))
+        return;
+    purple_debug_misc(config::pluginId, "Moving %s, not a contact, to the buddy list until the program quits\n",
+                      purple_buddy_get_name(buddy));
+    purple_blist_node_set_flags(PURPLE_BLIST_NODE(buddy),
+                                PurpleBlistNodeFlags(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) |
+                                                     PURPLE_BLIST_NODE_FLAG_NO_SAVE));
+    returnToTransientGroup(PURPLE_BLIST_NODE(buddy));
+}
+
 void keepInBuddyList(PurpleBlistNode *node)
 {
     purple_blist_node_set_flags(node, PurpleBlistNodeFlags(purple_blist_node_get_flags(node) &

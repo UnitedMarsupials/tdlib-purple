@@ -612,3 +612,15 @@ Open a public channel not joined, from a link to it, and quit Pidgin; start it a
   it is not in the buddy list.
 * Likewise "Remove" on a buddy written with, under "Telegram: not in contacts": their log's
   directory is gone, and after the next start they are not back.
+
+### G4. Buddies saved by an earlier version
+
+0.9.5 and earlier saved anyone written with as a buddy, in an ordinary group of the buddy list.
+With such buddies in `blist.xml` (a profile used with those versions has them), start Pidgin.
+
+* Once the account is connected, each who is not a contact is under "Telegram: not in contacts",
+  a "Moving id<their id>, not a contact" line in the debug log for each. Contacts stay where they
+  were, as do deleted accounts, under their group of their own.
+* A buddy merged by hand into one contact with another buddy stays in that contact.
+* `blist.xml` keeps none of those moved once Pidgin quits; after the next start, those whose chat
+  is still in the chat list are under "Telegram: not in contacts" again.
