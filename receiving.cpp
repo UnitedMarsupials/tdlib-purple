@@ -743,8 +743,8 @@ static std::string quoteMessage(const td::td_api::message *message, TdAccountDat
             break;
     }
 
-    for (unsigned i = 0; i < text.size(); i++)
-        if (text[i] == '\n') text[i] = ' ';
+    for (char &c: text)
+        if (c == '\n') c = ' ';
 
     // TRANSLATOR: In-chat notification of a reply. Arguments will be username and the original text or description thereof. Please preserve the HTML.
     return formatMessage(_("<b>&gt; {0} wrote:</b>\n&gt; {1}"),
@@ -3636,7 +3636,7 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
 }
 
 static void fetchHistoryRequest(TdAccountData &account, ChatId chatId, unsigned messagesFetched,
-                                MessageId fetchBackFrom, MessageId lastReceivedMessage);
+                                MessageId fetchBackFrom, MessageId stopAt);
 
 // Fills the tab with the newest messages, if that was asked for while the chat was busy
 static void showPendingNewest(TdAccountData &account, ChatId chatId);

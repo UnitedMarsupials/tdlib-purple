@@ -1707,7 +1707,7 @@ static void tdlibFatalErrorCallback(const char *message)
     // However, it's still possible to disable auto-login on the problematic account using
     // purple_account_set_enabled (Account -> Disable in pidgin, etc.), because it will first disable
     // auto-login, and only then disconnect the account and hang.
-    while (1) sleep(1000);
+    while (true) sleep(1000);
 }
 
 struct TdlibLogMessage {

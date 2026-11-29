@@ -87,7 +87,7 @@ std::string         getIncomingGroupchatSenderPurpleName(const td::td_api::chat 
 std::string         getForwardSource(const td::td_api::messageForwardInfo &forwardInfo,
                                      const TdAccountData &accountData);
 void                getNamesFromAlias(const char *alias, std::string &firstName, std::string &lastName);
-std::vector<PurpleChat *> findChatsByJoinString(const std::string &inviteLink);
+std::vector<PurpleChat *> findChatsByJoinString(const std::string &joinString);
 std::vector<PurpleChat *> findChatsByNewGroup(const char *name, int type);
 
 std::string getSenderDisplayName(const td::td_api::chat &chat, const TgMessageInfo &message,
@@ -193,7 +193,7 @@ public:
     static void finishAll();
 
     AccountThread(PurpleAccount *purpleAccount);
-    virtual ~AccountThread() {}
+    virtual ~AccountThread() = default;
     void startThread();
 private:
     std::thread m_thread;

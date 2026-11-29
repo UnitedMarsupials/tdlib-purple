@@ -3,11 +3,11 @@
 class TestConfig : public ::testing::Environment
 {
 public:
-    virtual void SetUp() override
+    void SetUp() override
     {
     }
 
-    virtual void TearDown() override
+    void TearDown() override
     {
     }
 };

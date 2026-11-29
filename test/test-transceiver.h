@@ -17,7 +17,7 @@ public:
     // Check that given requests, and no others, have been received, and clear the queue
     uint64_t verifyRequest(const td::td_api::Function &request);
     std::vector<uint64_t> verifyRequests(std::initializer_list<td::td_api::object_ptr<td::td_api::Function>> requests);
-    void verifyRequests(const std::vector<const td::td_api::Function *> requests);
+    void verifyRequests(std::vector<const td::td_api::Function *> requests);
     void verifyNoRequests();
     // One request among those sent, wherever it is: the others are left to be verified
     void verifyRequestAmong(const td::td_api::Function &request);

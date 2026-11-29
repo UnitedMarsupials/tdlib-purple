@@ -85,18 +85,18 @@ DEFINE_ID_CLASS(ChatId, int64_t)
 DEFINE_ID_CLASS(BasicGroupId, int64_t)
     friend BasicGroupId getId(const td::td_api::basicGroup &group);
     friend BasicGroupId getBasicGroupId(const td::td_api::updateBasicGroupFullInfo &update);
-    friend BasicGroupId getBasicGroupId(const td::td_api::chatTypeBasicGroup &update);
+    friend BasicGroupId getBasicGroupId(const td::td_api::chatTypeBasicGroup &chatType);
 };
 
 DEFINE_ID_CLASS(SupergroupId, int64_t)
     friend SupergroupId getId(const td::td_api::supergroup &group);
     friend SupergroupId getSupergroupId(const td::td_api::updateSupergroupFullInfo &update);
-    friend SupergroupId getSupergroupId(const td::td_api::chatTypeSupergroup &update);
+    friend SupergroupId getSupergroupId(const td::td_api::chatTypeSupergroup &chatType);
 };
 
 DEFINE_ID_CLASS(SecretChatId, int32_t)
     friend SecretChatId getId(const td::td_api::secretChat &secretChat);
-    friend SecretChatId getSecretChatId(const td::td_api::chatTypeSecret &update);
+    friend SecretChatId getSecretChatId(const td::td_api::chatTypeSecret &chatType);
 };
 
 DEFINE_ID_CLASS(MessageId, int64_t)
@@ -158,7 +158,7 @@ BasicGroupId getBasicGroupId(const td::td_api::chatTypeBasicGroup &chatType);
 SupergroupId getSupergroupId(const td::td_api::updateSupergroupFullInfo &update);
 SupergroupId getSupergroupId(const td::td_api::chatTypeSupergroup &chatType);
 
-SecretChatId getSecretChatId(const td::td_api::chatTypeSecret &update);
+SecretChatId getSecretChatId(const td::td_api::chatTypeSecret &chatType);
 
 MessageId    getReplyMessageId(const td::td_api::message &message);
 MessageId    getMessageId(const td::td_api::updateMessageContent &update);

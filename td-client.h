@@ -124,11 +124,11 @@ public:
     // A link to the message's file was clicked: fetches the file, if need be, and opens it, or puts it
     // on the clipboard; a variant, if given, names one of the sizes a photo or video comes in
     enum class FileUse { Open, Copy };
-    void openMessageFile(ChatId chatId, MessageId messageId, const std::string &variant = std::string(),
+    void openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant = std::string(),
                          FileUse use = FileUse::Open);
     // The file is dragged out of the conversation: fetched as for opening it, and told where it is
     // once it is here, and whether it is a picture; the path is empty if it cannot be had
-    void dragMessageFile(ChatId chatId, MessageId messageId, const std::string &variant,
+    void dragMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant,
                          std::function<void(const std::string &path, bool picture)> found);
     // The same, of a message in the conversation
     void dragConversationFile(PurpleConversation *conv, MessageId messageId,
@@ -145,7 +145,7 @@ public:
                             const std::string &emoji, bool chosen);
     void askPaidReaction(ChatId chatId, MessageId messageId);
     // What the dialogs of a message's menu do, once answered
-    void editMessage(ChatId chatId, MessageId messageId, td::td_api::object_ptr<td::td_api::formattedText> text,
+    void editMessage(ChatId chatId, MessageId messageId, td::td_api::object_ptr<td::td_api::formattedText> formatted,
                      bool isCaption);
     void deleteMessage(ChatId chatId, MessageId messageId, bool forAll);
     void cancelEntryEdit(ChatId chatId);
@@ -167,7 +167,7 @@ public:
     void askForwardMessage(ChatId chatId, MessageId messageId, std::vector<ForwardDestination> destinations);
     // Through Telegram, if the destination is this account's; otherwise through the destination's
     // account: the text as a message, the file by file transfer, where that account can send one
-    void forwardMessage(ChatId chatId, MessageId messageId, const ForwardDestination &to);
+    void forwardMessage(ChatId chatId, MessageId linkedId, const ForwardDestination &to);
     static std::vector<ForwardDestination> getForwardDestinations();
     // Labels that are the same as another's are made to differ
     static void makeForwardLabelsUnique(std::vector<ForwardDestination> &destinations);
@@ -204,7 +204,7 @@ private:
     using TdObjectPtr   = td::td_api::object_ptr<td::td_api::Object>;
     using ResponseCb    = void (PurpleTdClient::*)(uint64_t requestId, TdObjectPtr object);
 
-    void       processUpdate(td::td_api::Object &object);
+    void       processUpdate(td::td_api::Object &update);
     void       processAuthorizationState(td::td_api::AuthorizationState &authState);
 
     // Login sequence start
@@ -232,7 +232,7 @@ private:
     void       registerUser();
     static void requestCodeEntered(PurpleTdClient *self, const gchar *code);
     static void requestCodeCancelled(PurpleTdClient *self);
-    static void passwordEntered(PurpleTdClient *self, const gchar *code);
+    static void passwordEntered(PurpleTdClient *self, const gchar *password);
     static void passwordCancelled(PurpleTdClient *self);
     static void displayNameEntered(PurpleTdClient *self, const gchar *name);
     static void displayNameCancelled(PurpleTdClient *self);

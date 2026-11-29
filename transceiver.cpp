@@ -128,7 +128,7 @@ void *TdTransceiver::queueResponse(td::Client::Response &&response)
 
 void TdTransceiver::pollThreadLoop()
 {
-    while (1) {
+    while (true) {
         td::Client::Response response = m_impl->m_client->receive(1);
 
         if (response.object) {
@@ -158,7 +158,7 @@ int TdTransceiverImpl::rxCallback(gpointer user_data)
         static_cast<std::shared_ptr<TdTransceiverImpl> *>(user_data);
     std::shared_ptr<TdTransceiverImpl> &self = *ppSelf;
 
-    while (1) {
+    while (true) {
         td::Client::Response response;
         {
             std::unique_lock<std::mutex> lock(self->m_rxMutex);

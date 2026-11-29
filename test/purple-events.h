@@ -122,7 +122,7 @@ struct PurpleEvent {
     PurpleEventType type;
 
     PurpleEvent(PurpleEventType type) : type(type) {}
-    virtual ~PurpleEvent() {}
+    virtual ~PurpleEvent() = default;
     std::string toString() const;
 };
 

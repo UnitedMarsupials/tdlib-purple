@@ -344,7 +344,7 @@ void purple_blist_alias_buddy(PurpleBuddy *buddy, const char *alias)
 static char *getChatName(const PurpleChat *chat)
 {
     auto        pluginInfo  = (PurplePluginProtocolInfo *)g_plugin->info->extra_info;
-    GList      *chatInfo    = (pluginInfo)->chat_info(chat->account->gc);
+    GList      *chatInfo    = pluginInfo->chat_info(chat->account->gc);
     const char *componentId = ((proto_chat_entry *)chatInfo->data)->identifier;
     char       *name        = (char *)g_hash_table_lookup(chat->components, componentId);
 
@@ -1715,8 +1715,8 @@ char *purple_markup_strip_html(const char *str)
 {
     std::string s(str);
     size_t pos;
-    while ((pos = s.find("<")) != std::string::npos) {
-        size_t tagend = s.find(">", pos);
+    while ((pos = s.find('<')) != std::string::npos) {
+        size_t tagend = s.find('>', pos);
         if (tagend != std::string::npos)
             s.erase(pos, tagend-pos+1);
     }
@@ -1932,19 +1932,19 @@ int purple_request_fields_get_choice(const PurpleRequestFields *, const char *id
 }
 
 // The list only, telling no server
-gboolean purple_privacy_deny_add(PurpleAccount *account, const char *who, gboolean)
+gboolean purple_privacy_deny_add(PurpleAccount *account, const char *name, gboolean)
 {
     for (GSList *item = account->deny; item; item = item->next)
-        if (!strcmp(static_cast<const char *>(item->data), who))
+        if (!strcmp(static_cast<const char *>(item->data), name))
             return FALSE;
-    account->deny = g_slist_append(account->deny, g_strdup(who));
+    account->deny = g_slist_append(account->deny, g_strdup(name));
     return TRUE;
 }
 
-gboolean purple_privacy_deny_remove(PurpleAccount *account, const char *who, gboolean)
+gboolean purple_privacy_deny_remove(PurpleAccount *account, const char *name, gboolean)
 {
     for (GSList *item = account->deny; item; item = item->next)
-        if (!strcmp(static_cast<const char *>(item->data), who)) {
+        if (!strcmp(static_cast<const char *>(item->data), name)) {
             g_free(item->data);
             account->deny = g_slist_delete_link(account->deny, item);
             return TRUE;

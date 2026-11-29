@@ -15,7 +15,7 @@ class TdTransceiver;
 
 class ITransceiverBackend {
 public:
-    virtual ~ITransceiverBackend() {}
+    virtual ~ITransceiverBackend() = default;
 
     void          setOwner(TdTransceiver *owner) { m_owner = owner; }
     virtual void  send(td::Client::Request &&request) = 0;
