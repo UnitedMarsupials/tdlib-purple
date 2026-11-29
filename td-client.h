@@ -258,8 +258,9 @@ private:
     void       onChatListReady();
     void       showLoggedChats();
     void       loggedChatLookedUp(ChatId chatId, TdObjectPtr object);
-    void       checkBuddiesDeleted();
-    void       checkBuddyDeletedResponse(TdObjectPtr object);
+    void       checkSavedBuddies();
+    void       checkSavedBuddyResponse(TdObjectPtr object);
+    void       checkSavedBuddy(const td::td_api::user &user);
     // Login sequence end
 
     void       onIncomingMessage(td::td_api::object_ptr<td::td_api::message> message);

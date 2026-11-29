@@ -2104,6 +2104,44 @@ TEST_F(PrivateChatTest, DeletedAccountsFoundAtLogin)
     );
 }
 
+TEST_F(PrivateChatTest, SavedNonContactsUnsavedAtLogin)
+{
+    // Buddies saved by an earlier version, which saved anyone written with: a contact, someone not,
+    // one TDLib is yet to tell of, not a contact either, and ourselves, as Saved Messages
+    const int64_t     unknownId   = 102;
+    const std::string unknownName = "id" + std::to_string(unknownId);
+    const std::string selfName    = "id" + std::to_string(selfId);
+    const std::string alias1      = userFirstNames[1] + " " + userLastNames[1];
+    for (const std::string &name: {purpleUserName(0), purpleUserName(1), unknownName, selfName}) {
+        const std::string alias = (name == purpleUserName(1)) ? alias1 : (name == unknownName) ? "Some One" : "";
+        PurpleBuddy      *buddy = purple_buddy_new(account, name.c_str(), alias.empty() ? nullptr : alias.c_str());
+        purple_blist_add_buddy(buddy, nullptr, nullptr, nullptr);
+    }
+    PurpleGroup *transient = purple_group_new("Telegram: not in contacts");
+    purple_blist_add_group(transient, nullptr);
+    prpl.discardEvents();
+
+    // As Telegram says, the one not a contact goes where such a buddy is kept now, unsaved
+    login({standardUpdateUser(0), standardUpdateUserNoPhone(1)}, make_object<users>(), getChatsNoChatsResponse(),
+          {}, {}, {
+              std::make_unique<AddBuddyEvent>(purpleUserName(1), alias1, account, nullptr,
+                                              transient, nullptr),
+              std::make_unique<AccountSetAliasEvent>(account, selfFirstName + " " + selfLastName),
+              std::make_unique<ShowAccountEvent>(account)
+          });
+
+    // So does the other, once TDLib has told of them
+    tgl.verifyRequest(getUser(unknownId));
+    tgl.reply(makeUser(unknownId, "Some", "One", "", make_object<userStatusEmpty>()));
+    prpl.verifyEvents(AddBuddyEvent(unknownName, "Some One", account, nullptr, transient, nullptr));
+
+    for (const std::string &name: {purpleUserName(0), purpleUserName(1), unknownName, selfName}) {
+        PurpleBuddy *buddy = purple_find_buddy(account, name.c_str());
+        bool         saved = !(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) & PURPLE_BLIST_NODE_FLAG_NO_SAVE);
+        EXPECT_EQ((name == purpleUserName(0)) || (name == selfName), saved) << name;
+    }
+}
+
 TEST_F(PrivateChatTest, ContactRegistered)
 {
     constexpr int64_t messageId = 10000;

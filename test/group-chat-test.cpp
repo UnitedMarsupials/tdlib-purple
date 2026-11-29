@@ -254,10 +254,12 @@ TEST_F(GroupChatTest, ExistingBasicGroupReceiveMessageAtLogin_WithMemberList_Rem
     g_hash_table_insert(table, (char *)"id", g_strdup((groupChatPurpleName).c_str()));
     purple_blist_add_chat(purple_chat_new(account, groupChatTitle.c_str(), table), nullptr, nullptr);
 
-    // Pre-add one of two group members as a contact
+    // One of two group members saved as a buddy
     purple_blist_add_buddy(purple_buddy_new(account, purpleUserName(0).c_str(),
                                             (userFirstNames[0] + " " + userLastNames[0]).c_str()),
                            nullptr, nullptr, nullptr);
+    PurpleGroup *transient = purple_group_new("Telegram: not in contacts");
+    purple_blist_add_group(transient, nullptr);
     prpl.discardEvents();
 
     std::vector<object_ptr<chatMember>> members;
@@ -288,7 +290,8 @@ TEST_F(GroupChatTest, ExistingBasicGroupReceiveMessageAtLogin_WithMemberList_Rem
     );
     chat->positions_.push_back(make_object<chatPosition>(make_object<chatListMain>(), 1, false, nullptr));
 
-    // Neither a contact, one kept in the buddy list all the same
+    // Neither a contact: the one saved, as earlier versions saved anyone written with, goes where
+    // such a buddy is kept now, once the chats are known
     auto user0 = standardUpdateUser(0);
     auto user1 = standardUpdateUser(1);
     user0->user_->is_contact_ = false;
@@ -353,7 +356,8 @@ TEST_F(GroupChatTest, ExistingBasicGroupReceiveMessageAtLogin_WithMemberList_Rem
                 "+" + selfPhoneNumber,
                 "", PURPLE_CBFLAGS_NONE, false
             ),
-            std::make_unique<UserStatusEvent>(account, purpleUserName(0), PURPLE_STATUS_AWAY),
+            std::make_unique<AddBuddyEvent>(purpleUserName(0), userFirstNames[0] + " " + userLastNames[0],
+                                            account, nullptr, transient, nullptr),
             std::make_unique<AccountSetAliasEvent>(account, selfFirstName + " " + selfLastName),
             std::make_unique<ShowAccountEvent>(account)
         }

@@ -90,7 +90,8 @@ bool canReportAsSpam(const td::td_api::chat &chat)
 
 // A person not a contact is kept under "Telegram: not in contacts", unsaved, whether we answered or
 // reported them or not: until moved into another group, which adds them to contacts, or deleted.
-// A buddy saved for them already, by an earlier version or while they were a contact, stays put.
+// A buddy saved for them, by an earlier version or while they were a contact, is moved there once
+// the login has told of contacts (PurpleTdClient::checkSavedBuddies); until then it stays put.
 bool isChatInContactList(const TdAccountData &account, const td::td_api::chat &chat,
                          const td::td_api::user *privateChatUser)
 {
