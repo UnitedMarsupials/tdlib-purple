@@ -1584,3 +1584,30 @@ TEST_F(CheckedFileTest, NotMarked)
     }
 }
 #endif
+
+TEST_F(MessageLinkTest, ReplacedWhileFetched)
+{
+    purple_account_set_string(account, "media-size-threshold", "0.5");
+    loginWithOneContact();
+    tgl.update(make_object<updateNewMessage>(makeDocumentMessage(655360, "", false)));
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    prpl.discardEvents();
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeDocumentMessage(655360, "", false));
+    tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
+    prpl.discardEvents();
+
+    // Replaced by another file while the first comes: that one is not opened
+    tgl.update(make_object<td::td_api::updateMessageContent>(chatIds[0], messageId,
+        makeMessageDocument("other.mp4", "video/mp4", ::makeFile(fileId + 1, 655360, "", "other"), "caption")));
+    prpl.discardEvents();
+    tgl.reply(makeFile(655360, "/path/video.mp4", true));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0), "Could not open video.mp4 [video/mp4]: the file was replaced meanwhile",
+        PURPLE_MESSAGE_SYSTEM, 0
+    ));
+    // The edit's own
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+}

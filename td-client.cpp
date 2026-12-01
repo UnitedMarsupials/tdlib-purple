@@ -2797,11 +2797,19 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         statedType = "image/jpeg";
     else if (variant.empty() && getContentParts(*fullMessage.message->content_, parts) && parts.mimeType)
         statedType = *parts.mimeType;
-    MessageId   messageId = fullMessage.messageInfo.id;
-    int64_t     size      = getFileSize64(*fileInfo.file);
-    std::string origin    = getFileOrigin(*fullMessage.message, m_data);
-    fetched = [this, chatId, messageId, variant, statedType, size, origin, fetched = std::move(fetched)]
+    MessageId   messageId    = fullMessage.messageInfo.id;
+    int64_t     size         = getFileSize64(*fileInfo.file);
+    std::string origin       = getFileOrigin(*fullMessage.message, m_data);
+    unsigned    replacements = m_data.countFileReplacements(chatId, messageId);
+    fetched = [this, chatId, messageId, variant, statedType, size, origin, replacements,
+               fetched = std::move(fetched)]
               (const std::string &path, const std::string &description, bool picture, const std::string &error) {
+        // Replaced while it came, it is not what the message has any more, and not what was clicked
+        if (!path.empty() && (m_data.countFileReplacements(chatId, messageId) != replacements)) {
+            // TRANSLATOR: In-chat error message, the reason in "Could not open {0}: {1}".
+            fetched(std::string(), description, picture, _("the file was replaced meanwhile"));
+            return;
+        }
         if (!path.empty())
             checkFetchedFile(chatId, messageId, variant, path, statedType, size, origin);
         fetched(path, description, picture, error);
@@ -2832,6 +2840,10 @@ void PurpleTdClient::checkFetchedFile(ChatId chatId, MessageId messageId, const 
                                       const std::string &path, const std::string &statedType, int64_t statedSize,
                                       const std::string &origin)
 {
+    std::string error;
+    if (!markDownload(path, origin, error))
+        reportUnmarked(chatId, path, error);
+
     FileFinding        finding = inspectDownload(path, statedType, statedSize);
     const FileFinding *known   = m_data.getFileFinding(chatId, messageId, variant);
     bool               changed = known ? ((known->note != finding.note) || (known->path != finding.path))
@@ -2840,10 +2852,6 @@ void PurpleTdClient::checkFetchedFile(ChatId chatId, MessageId messageId, const 
     // Said next to its link from now on; the links to other sizes are left as they are
     if (changed && variant.empty())
         showFileFinding(m_data, chatId, messageId);
-
-    std::string error;
-    if (!markDownload(path, origin, error))
-        reportUnmarked(chatId, path, error);
 }
 
 void PurpleTdClient::reportUnmarked(ChatId chatId, const std::string &path, const std::string &error)

@@ -1222,6 +1222,13 @@ void TdAccountData::forgetFileFindings(ChatId chatId, MessageId messageId)
     while ((it != m_checkedFiles.end()) && (std::get<0>(it->first) == chatId) &&
            (std::get<1>(it->first) == messageId))
         it = m_checkedFiles.erase(it);
+    m_fileReplacements[ShownMessageKey(chatId, messageId)]++;
+}
+
+unsigned TdAccountData::countFileReplacements(ChatId chatId, MessageId messageId) const
+{
+    auto it = m_fileReplacements.find(ShownMessageKey(chatId, messageId));
+    return (it != m_fileReplacements.end()) ? it->second : 0;
 }
 
 bool TdAccountData::setMarkingFailed(ChatId chatId)

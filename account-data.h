@@ -612,8 +612,10 @@ public:
                                               const std::string &variant) const;
     // False if it was told before
     bool                       tellFileFinding(ChatId chatId, MessageId messageId, const std::string &variant);
-    // Of all its sizes, as its file is replaced
+    // Of all its sizes, as its file is replaced; a file fetched before then, as the replacements
+    // counted tell, is not what the message has any more
     void                       forgetFileFindings(ChatId chatId, MessageId messageId);
+    unsigned                   countFileReplacements(ChatId chatId, MessageId messageId) const;
     // A file of the chat could not be marked as downloaded: false if one could not before, as that
     // is told once
     bool                       setMarkingFailed(ChatId chatId);
@@ -721,6 +723,7 @@ private:
         bool        told = false;
     };
     std::map<std::tuple<ChatId, MessageId, std::string>, CheckedFile> m_checkedFiles;
+    std::map<ShownMessageKey, unsigned>     m_fileReplacements;
     std::set<ChatId>                        m_unmarkedChats;
     std::map<int32_t, int>                  m_convertedStickers;
     std::map<int32_t, std::vector<std::pair<ChatId, MessageId>>> m_stickerConversions;

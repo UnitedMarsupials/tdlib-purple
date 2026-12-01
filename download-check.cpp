@@ -126,7 +126,8 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
     std::string detected     = getKnownType(detectedMime);
     std::string stated       = getKnownType(statedType);
     bool        program      = !detected.empty() && isProgram(detected);
-    if (detected.empty()) {
+    // Windows' GIO takes anything printable for text, a script too
+    if (!program) {
         std::string programMime = findProgramStart(path);
         if (!programMime.empty()) {
             detectedMime = programMime;

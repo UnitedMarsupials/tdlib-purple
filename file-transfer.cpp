@@ -470,9 +470,10 @@ static gboolean wrapupDownload(void *data)
         purple_xfer_write_file(wrapupData->download, wrapupData->buffer.data(), bytesRead);
 
         if (last) {
+            // Before it is said to be complete, as whatever listens for that may move it
+            markSavedFile(*wrapupData);
             purple_xfer_set_completed(wrapupData->download, TRUE);
             purple_xfer_end(wrapupData->download);
-            markSavedFile(*wrapupData);
         }
     } else
         last = true;
