@@ -2841,10 +2841,16 @@ void PurpleTdClient::checkFetchedFile(ChatId chatId, MessageId messageId, const 
     if (changed && variant.empty())
         showFileFinding(m_data, chatId, messageId);
 
-    std::string             error;
+    std::string error;
+    if (!markDownload(path, origin, error))
+        reportUnmarked(chatId, path, error);
+}
+
+void PurpleTdClient::reportUnmarked(ChatId chatId, const std::string &path, const std::string &error)
+{
     const td::td_api::chat *chat = m_data.getChat(chatId);
     // Told once in a chat, as the next file is likely to fare no better
-    if (!markDownload(path, origin, error) && chat && m_data.setMarkingFailed(chatId)) {
+    if (chat && m_data.setMarkingFailed(chatId)) {
         // TRANSLATOR: In-chat warning. Arguments are the file's path and the reason, as the system gives it.
         std::string notice = formatMessage(_("Could not mark {0} as downloaded from elsewhere: {1}"), {path, error});
         showChatNotification(m_data, *chat, escapeForDisplay(notice).c_str());

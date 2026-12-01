@@ -1410,6 +1410,7 @@ TEST(RichMessageMediaTest, NumberedAlikeBothWays)
 class CheckedFileTest: public MessageLinkTest {
 protected:
     std::string path;
+    bool        marked = false; // the file system takes the marks of a file downloaded
 
     void TearDown() override
     {
@@ -1423,6 +1424,8 @@ protected:
         path = std::string(directory) + "/" + name;
         g_free(directory);
         ASSERT_TRUE(g_file_set_contents(path.c_str(), content.data(), content.size(), nullptr));
+        std::string error;
+        marked = markDownload(path, "", error);
     }
     object_ptr<message> makeFileMessage(const std::string &name, const std::string &mimeType, int32_t size)
     {
@@ -1447,6 +1450,8 @@ static const char PNG_START[] = "\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\x
 TEST_F(CheckedFileTest, OpenedOnSecondClick)
 {
     writeFile("report.pdf", std::string(PNG_START, sizeof(PNG_START) - 1));
+    if (!marked)
+        GTEST_SKIP() << "The file system here takes no attributes of the user's";
     showFileMessage("report.pdf", "application/pdf", sizeof(PNG_START) - 1);
 
     // Not what it is said to be: not opened, but told why
@@ -1470,6 +1475,8 @@ TEST_F(CheckedFileTest, OpenedOnSecondClick)
 TEST_F(CheckedFileTest, SizeDiffers)
 {
     writeFile("notes.txt", "Some text\n");
+    if (!marked)
+        GTEST_SKIP() << "The file system here takes no attributes of the user's";
     showFileMessage("notes.txt", "text/plain", 100);
 
     tgprpl_open_message_link(link().c_str());
@@ -1486,6 +1493,8 @@ TEST_F(CheckedFileTest, ProgramNeverOpened)
 {
     const std::string script = "#!/bin/sh\necho hello\n";
     writeFile("invoice.pdf", script);
+    if (!marked)
+        GTEST_SKIP() << "The file system here takes no attributes of the user's";
     showFileMessage("invoice.pdf", "application/pdf", script.size());
 
     // A program said to be something else is not opened from its link, however often it is clicked
@@ -1505,6 +1514,8 @@ TEST_F(CheckedFileTest, ProgramNeverOpened)
 TEST_F(CheckedFileTest, MatchingOpenedAndMarked)
 {
     writeFile("picture.png", std::string(PNG_START, sizeof(PNG_START) - 1));
+    if (!marked)
+        GTEST_SKIP() << "The file system here takes no attributes of the user's";
     showFileMessage("picture.png", "image/png", sizeof(PNG_START) - 1);
 
     tgprpl_open_message_link(link().c_str());

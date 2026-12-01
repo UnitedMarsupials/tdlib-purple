@@ -73,6 +73,35 @@ static bool isProgram(const std::string &type)
     return false;
 }
 
+// A program by its first bytes, where GIO tells nothing of it, as on Windows, which guesses only by
+// names: a Windows or DOS program, an ELF or Mach-O one, or a script; its MIME type, or empty
+static std::string findProgramStart(const std::string &path)
+{
+    static const struct {
+        const char *start;
+        size_t      length;
+        const char *type;
+    } PROGRAM_STARTS[] = {
+        {"MZ",               2, "application/x-msdownload"},
+        {"\x7f" "ELF",       4, "application/x-executable"},
+        {"\xfe\xed\xfa\xce", 4, "application/x-mach-binary"},
+        {"\xfe\xed\xfa\xcf", 4, "application/x-mach-binary"},
+        {"\xce\xfa\xed\xfe", 4, "application/x-mach-binary"},
+        {"\xcf\xfa\xed\xfe", 4, "application/x-mach-binary"},
+        {"#!",               2, "application/x-shellscript"},
+    };
+    char  start[4] = {};
+    FILE *file     = g_fopen(path.c_str(), "rb");
+    if (!file)
+        return "";
+    size_t length = fread(start, 1, sizeof(start), file);
+    fclose(file);
+    for (const auto &program: PROGRAM_STARTS)
+        if ((length >= program.length) && !memcmp(start, program.start, program.length))
+            return program.type;
+    return "";
+}
+
 // One of the two is a kind of the other: a word processor's document is a ZIP archive, CSV is text
 static bool isSameKind(const std::string &first, const std::string &second)
 {
@@ -96,7 +125,15 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
     std::string detectedMime = guessMimeType(path);
     std::string detected     = getKnownType(detectedMime);
     std::string stated       = getKnownType(statedType);
-    if (!detected.empty() && isProgram(detected)) {
+    bool        program      = !detected.empty() && isProgram(detected);
+    if (detected.empty()) {
+        std::string programMime = findProgramStart(path);
+        if (!programMime.empty()) {
+            detectedMime = programMime;
+            program      = true;
+        }
+    }
+    if (program) {
         if (stated.empty() || isProgram(stated))
             // TRANSLATOR: Note on a file downloaded, next to its link. Argument is a MIME type, such as application/x-executable.
             notes.push_back(formatMessage(_("a program ({}): do not open programs from strangers"), detectedMime));

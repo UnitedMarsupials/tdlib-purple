@@ -1216,6 +1216,14 @@ bool TdAccountData::tellFileFinding(ChatId chatId, MessageId messageId, const st
     return true;
 }
 
+void TdAccountData::forgetFileFindings(ChatId chatId, MessageId messageId)
+{
+    auto it = m_checkedFiles.lower_bound(std::make_tuple(chatId, messageId, std::string()));
+    while ((it != m_checkedFiles.end()) && (std::get<0>(it->first) == chatId) &&
+           (std::get<1>(it->first) == messageId))
+        it = m_checkedFiles.erase(it);
+}
+
 bool TdAccountData::setMarkingFailed(ChatId chatId)
 {
     return m_unmarkedChats.insert(chatId).second;

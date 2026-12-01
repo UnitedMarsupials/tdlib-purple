@@ -121,6 +121,8 @@ public:
 
     void createSecretChat(const char *buddyName);
 
+    // A file of the chat could not be marked as downloaded: told in it, the first time only
+    void reportUnmarked(ChatId chatId, const std::string &path, const std::string &error);
     // A link to the message's file was clicked: fetches the file, if need be, and opens it, or puts it
     // on the clipboard; a variant, if given, names one of the sizes a photo or video comes in
     enum class FileUse { Open, Copy };

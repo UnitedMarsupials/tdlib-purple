@@ -7,6 +7,7 @@
 #include "sticker.h"
 #include "purple-info.h"
 #include "download-check.h"
+#include "td-client.h"
 #include <unistd.h>
 #include <climits>
 
@@ -423,23 +424,21 @@ struct DownloadWrapup {
     FILE                *tdlibFile;
     std::string          tdlibPath;
     std::vector<uint8_t> buffer; // for each chunk
-    TdAccountData       *account;
     ChatId               chatId;
     std::string          origin;
 };
 
-// The file saved marked as downloaded; where it cannot be, that is told once in the chat
+// The file saved marked as downloaded; where it cannot be, that is told once in the chat, by the
+// account's client if it is still connected, as the copying may outlast it
 static void markSavedFile(const DownloadWrapup &wrapup)
 {
-    std::string             error;
-    const char             *path = purple_xfer_get_local_filename(wrapup.download);
-    const td::td_api::chat *chat = wrapup.account->getChat(wrapup.chatId);
-    if (path && !markDownload(path, wrapup.origin, error) && chat && wrapup.account->setMarkingFailed(wrapup.chatId)) {
-        // TRANSLATOR: In-chat warning. Arguments are the file's path and the reason, as the system gives it.
-        std::string notice = formatMessage(_("Could not mark {0} as downloaded from elsewhere: {1}"),
-                                           {std::string(path), error});
-        showChatNotification(*wrapup.account, *chat, escapeForDisplay(notice).c_str());
-    }
+    std::string     error;
+    const char     *path   = purple_xfer_get_local_filename(wrapup.download);
+    PurpleTdClient *client = nullptr;
+    if (path && !markDownload(path, wrapup.origin, error))
+        client = getTdClient(purple_xfer_get_account(wrapup.download));
+    if (client)
+        client->reportUnmarked(wrapup.chatId, path, error);
 }
 
 static gboolean wrapupDownload(void *data)
@@ -519,7 +518,6 @@ static void standardDownloadResponse(TdAccountData *account, uint64_t requestId,
             idleData->download = download;
             idleData->tdlibFile = f;
             idleData->tdlibPath = path;
-            idleData->account   = account;
             idleData->chatId    = data ? data->chatId : ChatId::invalid;
             idleData->origin    = data ? data->origin : std::string();
             purple_xfer_ref(download);

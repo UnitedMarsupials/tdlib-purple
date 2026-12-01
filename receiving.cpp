@@ -3484,6 +3484,9 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     edit.messageId   = messageId;
     edit.messageTime = shownMessage->timestamp;
     edit.captionOnly = !editedMessage.file.empty() && (editedMessage.file == shownMessage->file);
+    // What was found of a file replaced is not of the new one
+    if ((editedMessage.file != shownMessage->file) && !uploaded)
+        account.forgetFileFindings(chatId, messageId);
     edit.formattingOnly = (editedMessage.file == shownMessage->file) &&
                           (editedMessage.content == shownMessage->content);
     edit.previous    = *shownMessage;

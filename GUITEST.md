@@ -562,17 +562,16 @@ Since: every picture within the limit was downloaded, whoever sent it.
 ### F10. Files not what they are said to be
 
 From the phone, in the test group, send as files (documents, not photos): a PNG renamed
-`report.pdf`, a shell script renamed `invoice.pdf`, any file renamed `setup.exe`, and a real PDF.
-Telegram's apps take the type from the name, so the first two are said to be PDFs.
+`report.pdf`, a shell script renamed `invoice.pdf`, and a real PDF. Telegram's apps take the type
+from the name, so all three are said to be PDFs. (A name unlike the type said, such as a `.exe`
+said to be a PDF, cannot be sent so from Telegram's apps; the automated tests cover it.)
 
-* `setup.exe` has "(said to be …, but named .exe, as programs are)" next to its link before it is
-  clicked.
 * Clicking `report.pdf` opens nothing; the tab says "Not opening report.pdf …: said to be
   application/pdf, but seems like image/png. Click its link again to open it anyway.", and its
   link is followed by the same note. Clicked again, it opens.
 * Clicking `invoice.pdf` never opens it; the tab says where it is, and its link gives way to "not
   linked; it is at …".
-* The real PDF opens at once. Copying it, or dragging it out, works for all four.
+* The real PDF opens at once. Copying it, or dragging it out, works for all three.
 * `getextattr user xdg.publisher <path>` (FreeBSD) or `getfattr -n user.xdg.publisher <path>`
   (Linux) on any of them says `tdlib-purple`; `xdg.origin.url` is the sender's `https://t.me/`
   link if they have a public username, and missing otherwise.

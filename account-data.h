@@ -612,6 +612,8 @@ public:
                                               const std::string &variant) const;
     // False if it was told before
     bool                       tellFileFinding(ChatId chatId, MessageId messageId, const std::string &variant);
+    // Of all its sizes, as its file is replaced
+    void                       forgetFileFindings(ChatId chatId, MessageId messageId);
     // A file of the chat could not be marked as downloaded: false if one could not before, as that
     // is told once
     bool                       setMarkingFailed(ChatId chatId);
