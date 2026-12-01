@@ -1600,7 +1600,7 @@ TEST_F(MessageLinkTest, ReplacedWhileFetched)
     prpl.discardEvents();
 
     // Replaced by another file while the first comes: that one is not opened
-    tgl.update(make_object<td::td_api::updateMessageContent>(chatIds[0], messageId,
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
         makeMessageDocument("other.mp4", "video/mp4", ::makeFile(fileId + 1, 655360, "", "other"), "caption")));
     prpl.discardEvents();
     tgl.reply(makeFile(655360, "/path/video.mp4", true));
