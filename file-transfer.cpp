@@ -6,6 +6,7 @@
 #include "receiving.h"
 #include "sticker.h"
 #include "purple-info.h"
+#include "download-check.h"
 #include <unistd.h>
 #include <climits>
 
@@ -149,8 +150,11 @@ static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfe
 
 struct DownloadData {
     TdAccountData *account;
+    ChatId         chatId;
+    std::string    origin; // to mark the file saved with
 
-    explicit DownloadData(TdAccountData &account) : account(&account) {}
+    DownloadData(TdAccountData &account, ChatId chatId, const std::string &origin)
+    : account(&account), chatId(chatId), origin(origin) {}
 };
 
 // A download transfer's data, taken from it, to be freed
@@ -282,7 +286,7 @@ static void startInlineDownloadProgress(DownloadRequest &request, TdAccountData 
     if (!purple_xfer_is_canceled(xfer)) {
         // purple_xfer_start didn't fail to re-open the temporary file, so now really start tracking
         // the progress
-        xfer->data = new DownloadData(account);
+        xfer->data = new DownloadData(account, ChatId::invalid, std::string());
         purple_xfer_set_cancel_recv_fnc(xfer, cancelDownload);
         account.addFileTransfer(request.fileId, xfer, ChatId::invalid);
     } else
@@ -419,7 +423,24 @@ struct DownloadWrapup {
     FILE                *tdlibFile;
     std::string          tdlibPath;
     std::vector<uint8_t> buffer; // for each chunk
+    TdAccountData       *account;
+    ChatId               chatId;
+    std::string          origin;
 };
+
+// The file saved marked as downloaded; where it cannot be, that is told once in the chat
+static void markSavedFile(const DownloadWrapup &wrapup)
+{
+    std::string             error;
+    const char             *path = purple_xfer_get_local_filename(wrapup.download);
+    const td::td_api::chat *chat = wrapup.account->getChat(wrapup.chatId);
+    if (path && !markDownload(path, wrapup.origin, error) && chat && wrapup.account->setMarkingFailed(wrapup.chatId)) {
+        // TRANSLATOR: In-chat warning. Arguments are the file's path and the reason, as the system gives it.
+        std::string notice = formatMessage(_("Could not mark {0} as downloaded from elsewhere: {1}"),
+                                           {std::string(path), error});
+        showChatNotification(*wrapup.account, *chat, escapeForDisplay(notice).c_str());
+    }
+}
 
 static gboolean wrapupDownload(void *data)
 {
@@ -452,6 +473,7 @@ static gboolean wrapupDownload(void *data)
         if (last) {
             purple_xfer_set_completed(wrapupData->download, TRUE);
             purple_xfer_end(wrapupData->download);
+            markSavedFile(*wrapupData);
         }
     } else
         last = true;
@@ -497,6 +519,9 @@ static void standardDownloadResponse(TdAccountData *account, uint64_t requestId,
             idleData->download = download;
             idleData->tdlibFile = f;
             idleData->tdlibPath = path;
+            idleData->account   = account;
+            idleData->chatId    = data ? data->chatId : ChatId::invalid;
+            idleData->origin    = data ? data->origin : std::string();
             purple_xfer_ref(download);
             if (AccountThread::isSingleThread()) {
                 while (wrapupDownload(idleData) == G_SOURCE_CONTINUE) ;
@@ -542,7 +567,7 @@ static void startStandardDownload(PurpleXfer *xfer)
 }
 
 void requestStandardDownload(ChatId chatId, const TgMessageInfo &message, const std::string &fileName,
-                             const td::td_api::file &file, TdAccountData &account)
+                             const td::td_api::file &file, const std::string &origin, TdAccountData &account)
 {
     std::string who = getDownloadXferPeerName(chatId, message, account);
     PurpleXfer *xfer = purple_xfer_new (account.purpleAccount, PURPLE_XFER_RECEIVE, who.c_str());
@@ -550,7 +575,7 @@ void requestStandardDownload(ChatId chatId, const TgMessageInfo &message, const 
     purple_xfer_set_cancel_recv_fnc(xfer, cancelDownload);
     purple_xfer_set_filename(xfer, fileName.c_str());
     purple_xfer_set_size(xfer, getFileSize(file));
-    xfer->data = new DownloadData(account);
+    xfer->data = new DownloadData(account, chatId, origin);
     account.addFileTransfer(file.id_, xfer, ChatId::invalid);
     purple_xfer_request(xfer);
 }

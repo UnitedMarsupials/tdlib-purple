@@ -559,6 +559,28 @@ Open a channel not joined, with photos not fetched before.
 
 Since: every picture within the limit was downloaded, whoever sent it.
 
+### F10. Files not what they are said to be
+
+From the phone, in the test group, send as files (documents, not photos): a PNG renamed
+`report.pdf`, a shell script renamed `invoice.pdf`, any file renamed `setup.exe`, and a real PDF.
+Telegram's apps take the type from the name, so the first two are said to be PDFs.
+
+* `setup.exe` has "(said to be …, but named .exe, as programs are)" next to its link before it is
+  clicked.
+* Clicking `report.pdf` opens nothing; the tab says "Not opening report.pdf …: said to be
+  application/pdf, but seems like image/png. Click its link again to open it anyway.", and its
+  link is followed by the same note. Clicked again, it opens.
+* Clicking `invoice.pdf` never opens it; the tab says where it is, and its link gives way to "not
+  linked; it is at …".
+* The real PDF opens at once. Copying it, or dragging it out, works for all four.
+* `getextattr user xdg.publisher <path>` (FreeBSD) or `getfattr -n user.xdg.publisher <path>`
+  (Linux) on any of them says `tdlib-purple`; `xdg.origin.url` is the sender's `https://t.me/`
+  link if they have a public username, and missing otherwise.
+* With the files directory on a file system without extended attributes, opening a file says once
+  in the tab that it could not be marked, and opens it.
+
+Since: a file opened from its link went to the desktop's program for its name, whatever it was.
+
 ## Groups
 
 ### G1. A group's news

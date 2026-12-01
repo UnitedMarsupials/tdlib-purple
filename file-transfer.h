@@ -31,8 +31,9 @@ void downloadFileInline(int32_t fileId, ChatId chatId, TgMessageInfo &message,
                         TdAccountData &account);
 void updateFileTransferProgress(const td::td_api::file &file, TdAccountData &account, TdTransceiver::ResponseCb sendMessageResponse);
 
+// The file saved through a transfer of libpurple's, marked, once saved, as come from the origin
 void requestStandardDownload(ChatId chatId, const TgMessageInfo &message, const std::string &fileName,
-                             const td::td_api::file &file, TdAccountData &account);
+                             const td::td_api::file &file, const std::string &origin, TdAccountData &account);
 std::string getDownloadPath(const td::td_api::object_ptr<td::td_api::Object> &downloadResponse);
 
 // Its size, or what it is expected to be if that is not known yet

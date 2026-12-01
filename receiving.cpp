@@ -1107,7 +1107,7 @@ static void showDownloadedSticker(const td::td_api::chat &chat, TgMessageInfo &m
 static void showFileLink(const td::td_api::chat &chat, const TgMessageInfo &message,
                          const std::string &linkTarget, const char *caption,
                          const std::string &fileDescription, const std::string &preview,
-                         TdAccountData &account);
+                         TdAccountData &account, const std::string &nameNote = std::string());
 
 void showGenericFileInline(const td::td_api::chat &chat, const TgMessageInfo &message,
                            const std::string &filePath, const char *caption,
@@ -1117,11 +1117,16 @@ void showGenericFileInline(const td::td_api::chat &chat, const TgMessageInfo &me
     showFileLink(chat, message, makeFileLinkTarget(filePath), caption, fileDescription, preview, account);
 }
 
+// What was found of the file once downloaded, or else of its name, after its link; a program said
+// to be something else is not linked at all, but where it is is said instead
 static void showFileLink(const td::td_api::chat &chat, const TgMessageInfo &message,
                          const std::string &linkTarget, const char *caption,
                          const std::string &fileDescription, const std::string &preview,
-                         TdAccountData &account)
+                         TdAccountData &account, const std::string &nameNote)
 {
+    const FileFinding *finding = account.getFileFinding(getId(chat), message.id, std::string());
+    std::string        note    = finding ? finding->note : nameNote;
+    bool               linked  = !(finding && finding->disguised);
     // A video's thumbnail leads, so that the link to the video sits directly beneath the picture.
     // The picture is part of the link, although Pidgin 2.14 will only ever activate one from its
     // text: gtk_imhtml_image_add_to() renders an inline image as a widget of its own, and link
@@ -1129,10 +1134,18 @@ static void showFileLink(const td::td_api::chat &chat, const TgMessageInfo &mess
     // picture belongs to the link costs nothing meanwhile, and is what a conversation widget
     // would have to be told in order to make it clickable.
     std::string text = preview.empty() ? "" : "\n";
-    text += "<a href=\"" + escapeForDisplay(linkTarget) + "\">";
+    if (linked)
+        text += "<a href=\"" + escapeForDisplay(linkTarget) + "\">";
     if (!preview.empty())
         text += preview + "\n";
-    text += escapeForDisplay(fileDescription) + "</a>";
+    text += escapeForDisplay(fileDescription);
+    if (linked)
+        text += "</a>";
+    if (!note.empty())
+        text += " <i>(" + escapeForDisplay(note) + ")</i>";
+    if (!linked)
+        // TRANSLATOR: In-line, after a file's description and what was found of it, instead of its link. Argument is the path of the file.
+        text += " " + escapeForDisplay(formatMessage(_("not linked; it is at {}"), finding->path));
     if (!message.mediaVariantLinks.empty())
         text += "\n" + message.mediaVariantLinks;
     if (caption && *caption) {
@@ -1568,9 +1581,14 @@ static void showFileInline(const td::td_api::chat &chat, IncomingMessage &fullMe
 
     // Fetched and opened only when clicked, if it is not here by then, so it is no reason to wait
     if (linksToMessage(fullMessage)) {
+        // Named unlike what it is said to be, which can be told before it is here
+        ContentParts parts;
+        std::string  nameNote;
+        if (content && getContentParts(*content, parts) && parts.fileName && parts.mimeType)
+            nameNote = checkFileName(*parts.fileName, *parts.mimeType);
         showFileLink(chat, fullMessage.messageInfo,
                      makeMessageLink(account.purpleAccount, getId(chat), fullMessage.messageInfo.id),
-                     caption, fileDesc, preview, account);
+                     caption, fileDesc, preview, account, nameNote);
         // Fetched beforehand, within the limit, so that a click opens it at once; of a video in
         // several sizes, the one the account asks for
         const td::td_api::file *prefetch = &file;
@@ -1717,6 +1735,8 @@ static void showFileMessage(const td::td_api::chat &chat, IncomingMessage &fullM
             // Not asked for again as the message is shown again with its thumbnail
             if (!fullMessage.refreshing)
                 requestStandardDownload(getId(chat), fullMessage.messageInfo, fileName, *file,
+                                        fullMessage.message ? getFileOrigin(*fullMessage.message, account)
+                                                            : std::string(),
                                         account);
         }
     }
@@ -2890,6 +2910,34 @@ static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId
             fullMessage.messageInfo.fromHistory = true;
             queueMessage(account, *chat, std::move(fullMessage), PendingMessageQueue::Append);
         });
+}
+
+std::string getFileOrigin(const td::td_api::message &message, const TdAccountData &account)
+{
+    const td::td_api::usernames *usernames = nullptr;
+    UserId                       userId    = getSenderUserId(message);
+    const td::td_api::user      *user      = userId.valid() ? account.getUser(userId) : nullptr;
+    if (user)
+        usernames = user->usernames_.get();
+    else if (message.sender_id_ && (message.sender_id_->get_id() == td::td_api::messageSenderChat::ID)) {
+        const auto &sender = static_cast<const td::td_api::messageSenderChat &>(*message.sender_id_);
+        const td::td_api::chat       *chat    = account.getChat(getChatId(sender));
+        SupergroupId                  groupId = chat ? getSupergroupId(*chat) : SupergroupId::invalid;
+        const td::td_api::supergroup *group   = groupId.valid() ? account.getSupergroup(groupId) : nullptr;
+        if (group)
+            usernames = group->usernames_.get();
+    }
+    if (!usernames || usernames->active_usernames_.empty())
+        return "";
+    return "https://t.me/" + usernames->active_usernames_.front();
+}
+
+void showFileFinding(TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    const td::td_api::chat *chat = account.getChat(chatId);
+    // Where it cannot be written over, it is told when its file is not opened
+    if (chat && canReplaceMessage(findMessageConversation(account, *chat), messageId))
+        refreshShownMessage(account, chatId, messageId);
 }
 
 static void previewDownloadResponse(TdAccountData &account, ChatId chatId, MessageId messageId,

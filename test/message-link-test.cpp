@@ -6,6 +6,16 @@
 #include "rich-message.h"
 #include "td-client.h"
 #include "config.h"
+#include "receiving.h"
+#include "download-check.h"
+#include <glib/gstdio.h>
+#include <algorithm>
+#if defined(HAVE_EXTATTR_SET_FILE)
+#include <sys/types.h>
+#include <sys/extattr.h>
+#elif defined(HAVE_SETXATTR)
+#include <sys/xattr.h>
+#endif
 
 // Files linked to by their messages, which the plugin fetches and opens when clicked, as it does
 // where the front-end lets it handle a scheme of its own: in Pidgin
@@ -1393,5 +1403,173 @@ TEST(RichMessageMediaTest, NumberedAlikeBothWays)
     }
     std::string description;
     EXPECT_EQ(nullptr, findRichMessageMedia(*rich, count, description, nullptr, 0));
+}
+#endif
+
+// A file of the content given, where the tests run, to be found what it is; removed with the test
+class CheckedFileTest: public MessageLinkTest {
+protected:
+    std::string path;
+
+    void TearDown() override
+    {
+        if (!path.empty())
+            g_remove(path.c_str());
+        MessageLinkTest::TearDown();
+    }
+    void writeFile(const std::string &name, const std::string &content)
+    {
+        gchar *directory = g_get_current_dir();
+        path = std::string(directory) + "/" + name;
+        g_free(directory);
+        ASSERT_TRUE(g_file_set_contents(path.c_str(), content.data(), content.size(), nullptr));
+    }
+    object_ptr<message> makeFileMessage(const std::string &name, const std::string &mimeType, int32_t size)
+    {
+        return makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                           makeMessageDocument(name, mimeType, ::makeFile(fileId, size, path), ""));
+    }
+    void showFileMessage(const std::string &name, const std::string &mimeType, int32_t size)
+    {
+        loginWithOneContact();
+        tgl.update(make_object<updateNewMessage>(makeFileMessage(name, mimeType, size)));
+        tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+        prpl.verifyEvents(ServGotImEvent(
+            connection, purpleUserName(0),
+            "<a href=\"" + link() + "\">" + name + " [" + mimeType + "]</a>",
+            PURPLE_MESSAGE_RECV, date
+        ));
+    }
+};
+
+static const char PNG_START[] = "\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\x08\x06\0\0\0";
+
+TEST_F(CheckedFileTest, OpenedOnSecondClick)
+{
+    writeFile("report.pdf", std::string(PNG_START, sizeof(PNG_START) - 1));
+    showFileMessage("report.pdf", "application/pdf", sizeof(PNG_START) - 1);
+
+    // Not what it is said to be: not opened, but told why
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeFileMessage("report.pdf", "application/pdf", sizeof(PNG_START) - 1));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0),
+        "Not opening report.pdf [application/pdf]: said to be application/pdf, but seems like image/png. "
+        "Click its link again to open it anyway.",
+        PURPLE_MESSAGE_SYSTEM, 0
+    ));
+
+    // Clicked again, opened after all
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeFileMessage("report.pdf", "application/pdf", sizeof(PNG_START) - 1));
+    prpl.verifyEvents(NotifyUriEvent(makeFileUri(path)));
+}
+
+TEST_F(CheckedFileTest, SizeDiffers)
+{
+    writeFile("notes.txt", "Some text\n");
+    showFileMessage("notes.txt", "text/plain", 100);
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeFileMessage("notes.txt", "text/plain", 100));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0),
+        "Not opening notes.txt [text/plain]: said to be 100 bytes, but 10. Click its link again to open it anyway.",
+        PURPLE_MESSAGE_SYSTEM, 0
+    ));
+}
+
+TEST_F(CheckedFileTest, ProgramNeverOpened)
+{
+    const std::string script = "#!/bin/sh\necho hello\n";
+    writeFile("invoice.pdf", script);
+    showFileMessage("invoice.pdf", "application/pdf", script.size());
+
+    // A program said to be something else is not opened from its link, however often it is clicked
+    for (int i = 0; i < 2; i++) {
+        tgprpl_open_message_link(link().c_str());
+        tgl.verifyRequest(getMessage(chatIds[0], messageId));
+        tgl.reply(makeFileMessage("invoice.pdf", "application/pdf", script.size()));
+        prpl.verifyEvents(ConversationWriteEvent(
+            purpleUserName(0), purpleUserName(0),
+            "Not opening invoice.pdf [application/pdf]: said to be application/pdf, but a program "
+            "(application/x-shellscript). It is at " + path,
+            PURPLE_MESSAGE_SYSTEM, 0
+        ));
+    }
+}
+
+TEST_F(CheckedFileTest, MatchingOpenedAndMarked)
+{
+    writeFile("picture.png", std::string(PNG_START, sizeof(PNG_START) - 1));
+    showFileMessage("picture.png", "image/png", sizeof(PNG_START) - 1);
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeFileMessage("picture.png", "image/png", sizeof(PNG_START) - 1));
+    prpl.verifyEvents(NotifyUriEvent(makeFileUri(path)));
+
+    // Marked as come from elsewhere, where the system has attributes for that; the sender has no
+    // public link to say
+#if defined(HAVE_EXTATTR_SET_FILE)
+    char    value[64];
+    ssize_t length = extattr_get_file(path.c_str(), EXTATTR_NAMESPACE_USER, "xdg.publisher", value, sizeof(value));
+    ASSERT_EQ("tdlib-purple", std::string(value, std::max<ssize_t>(length, 0)));
+    EXPECT_GT(0, extattr_get_file(path.c_str(), EXTATTR_NAMESPACE_USER, "xdg.origin.url", value, sizeof(value)));
+#elif defined(HAVE_SETXATTR) && !defined(__APPLE__)
+    char    value[64];
+    ssize_t length = getxattr(path.c_str(), "user.xdg.publisher", value, sizeof(value));
+    ASSERT_EQ("tdlib-purple", std::string(value, std::max<ssize_t>(length, 0)));
+    EXPECT_GT(0, getxattr(path.c_str(), "user.xdg.origin.url", value, sizeof(value)));
+#endif
+}
+
+TEST_F(CheckedFileTest, NamedAsProgram)
+{
+    loginWithOneContact();
+
+    // Told before it is downloaded
+    tgl.update(make_object<updateNewMessage>(makeFileMessage("invoice.exe", "application/pdf", 10000)));
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, messageId), nullptr, true),
+        make_object<downloadFile>(fileId, 1, 0, 0, false)
+    });
+    prpl.verifyEvents(ServGotImEvent(
+        connection, purpleUserName(0),
+        "<a href=\"" + link() + "\">invoice.exe [application/pdf]</a> "
+        "<i>(said to be application/pdf, but named .exe, as programs are)</i>",
+        PURPLE_MESSAGE_RECV, date
+    ));
+}
+
+#if defined(HAVE_EXTATTR_SET_FILE) || (defined(HAVE_SETXATTR) && !defined(__APPLE__))
+TEST_F(CheckedFileTest, NotMarked)
+{
+    // A device takes no attributes of the user's; told once in the chat
+    std::string error;
+    ASSERT_FALSE(markDownload("/dev/null", "", error));
+    loginWithOneContact();
+    for (int64_t id = 1; id <= 2; id++) {
+        tgprpl_open_message_link(("tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                                  std::to_string(id)).c_str());
+        tgl.verifyRequest(getMessage(chatIds[0], id));
+        tgl.reply(makeMessage(id, userIds[0], chatIds[0], false, date,
+                              makeMessageDocument("null", "", ::makeFile(fileId, 0, "/dev/null"), "")));
+        if (id == 1)
+            prpl.verifyEvents(
+                NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+                ConversationWriteEvent(
+                    purpleUserName(0), purpleUserName(0),
+                    "Could not mark /dev/null as downloaded from elsewhere: " + error,
+                    PURPLE_MESSAGE_SYSTEM, 0
+                ),
+                NotifyUriEvent("file:///dev/null")
+            );
+        else
+            prpl.verifyEvents(NotifyUriEvent("file:///dev/null"));
+    }
 }
 #endif

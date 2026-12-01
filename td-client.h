@@ -445,8 +445,11 @@ private:
     void showEditRefused(ChatId chatId, const std::string &reason);
     void replaceMedia(ChatId chatId, MessageId messageId, const PlaceholderUse &use,
                       std::shared_ptr<td::td_api::formattedText> caption);
-    void finishOpeningFile(ChatId chatId, const std::string &key, FileUse use, const std::string &description,
-                           const std::string &path, bool picture, const std::string &error);
+    void finishOpeningFile(ChatId chatId, MessageId messageId, const std::string &variant, const std::string &key,
+                           FileUse use, const std::string &description, const std::string &path, bool picture,
+                           const std::string &error);
+    void checkFetchedFile(ChatId chatId, MessageId messageId, const std::string &variant, const std::string &path,
+                          const std::string &statedType, int64_t statedSize, const std::string &origin);
 };
 
 #endif

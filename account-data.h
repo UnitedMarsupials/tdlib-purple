@@ -5,6 +5,7 @@
 #include "identifiers.h"
 #include "transceiver.h"
 #include "clipboard.h"
+#include "download-check.h"
 #include <td/telegram/td_api.h>
 
 #include <deque>
@@ -602,6 +603,18 @@ public:
     void                       addStandIn(ChatId chatId, MessageId messageId, int32_t fileId);
     void                       forgetStandIns(ChatId chatId, MessageId messageId);
     std::vector<int32_t>       getStandIns(ChatId chatId, MessageId messageId) const;
+    // What a message's file, or one of its sizes, was found to be once downloaded, against what the
+    // message says; and whether that was told when it was not opened, so that a click on its link
+    // again opens it after all
+    void                       setFileFinding(ChatId chatId, MessageId messageId, const std::string &variant,
+                                              const FileFinding &finding);
+    const FileFinding         *getFileFinding(ChatId chatId, MessageId messageId,
+                                              const std::string &variant) const;
+    // False if it was told before
+    bool                       tellFileFinding(ChatId chatId, MessageId messageId, const std::string &variant);
+    // A file of the chat could not be marked as downloaded: false if one could not before, as that
+    // is told once
+    bool                       setMarkingFailed(ChatId chatId);
     // An animated sticker that could not be converted, shown by its thumbnail instead from then on
     void                       setConversionFailed(int32_t fileId);
     bool                       hasConversionFailed(int32_t fileId) const;
@@ -701,6 +714,12 @@ private:
     std::set<int32_t>                       m_unconvertedStickers;
     std::map<ShownMessageKey, guint>        m_refreshesDue;
     std::map<ShownMessageKey, std::vector<int32_t>> m_standIns;
+    struct CheckedFile {
+        FileFinding finding;
+        bool        told = false;
+    };
+    std::map<std::tuple<ChatId, MessageId, std::string>, CheckedFile> m_checkedFiles;
+    std::set<ChatId>                        m_unmarkedChats;
     std::map<int32_t, int>                  m_convertedStickers;
     std::map<int32_t, std::vector<std::pair<ChatId, MessageId>>> m_stickerConversions;
 };

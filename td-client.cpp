@@ -1540,9 +1540,9 @@ void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const st
     purple_debug_misc(config::pluginId, "%s file of message %" G_GINT64_FORMAT "\n",
                       (use == FileUse::Copy) ? "Copying" : "Opening", messageId.value());
     fetchMessageFile(chatId, messageId, variant,
-        [this, chatId, key, use](const std::string &path, const std::string &description, bool picture,
-                                 const std::string &error) {
-            finishOpeningFile(chatId, key, use, description, path, picture, error);
+        [this, chatId, messageId, variant, key, use](const std::string &path, const std::string &description,
+                                                     bool picture, const std::string &error) {
+            finishOpeningFile(chatId, messageId, variant, key, use, description, path, picture, error);
         });
 }
 
@@ -2789,6 +2789,24 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     bool hasFile, picture;
     getMessageFileKind(*fullMessage.message->content_, hasFile, picture);
 
+    // What the message says of the file, to check it against: a photo's sizes are JPEG, and of a
+    // video's other sizes nothing is said
+    ContentParts parts;
+    std::string  statedType;
+    if (fullMessage.message->content_->get_id() == td::td_api::messagePhoto::ID)
+        statedType = "image/jpeg";
+    else if (variant.empty() && getContentParts(*fullMessage.message->content_, parts) && parts.mimeType)
+        statedType = *parts.mimeType;
+    MessageId   messageId = fullMessage.messageInfo.id;
+    int64_t     size      = getFileSize64(*fileInfo.file);
+    std::string origin    = getFileOrigin(*fullMessage.message, m_data);
+    fetched = [this, chatId, messageId, variant, statedType, size, origin, fetched = std::move(fetched)]
+              (const std::string &path, const std::string &description, bool picture, const std::string &error) {
+        if (!path.empty())
+            checkFetchedFile(chatId, messageId, variant, path, statedType, size, origin);
+        fetched(path, description, picture, error);
+    };
+
     if (fileInfo.file->local_ && fileInfo.file->local_->is_downloading_completed_) {
         fetched(fileInfo.file->local_->path_, fileInfo.description, picture, std::string());
         return;
@@ -2810,11 +2828,54 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         });
 }
 
-void PurpleTdClient::finishOpeningFile(ChatId chatId, const std::string &key, FileUse use,
-                                       const std::string &description, const std::string &path, bool picture,
-                                       const std::string &error)
+void PurpleTdClient::checkFetchedFile(ChatId chatId, MessageId messageId, const std::string &variant,
+                                      const std::string &path, const std::string &statedType, int64_t statedSize,
+                                      const std::string &origin)
+{
+    FileFinding        finding = inspectDownload(path, statedType, statedSize);
+    const FileFinding *known   = m_data.getFileFinding(chatId, messageId, variant);
+    bool               changed = known ? ((known->note != finding.note) || (known->path != finding.path))
+                                       : !finding.note.empty();
+    m_data.setFileFinding(chatId, messageId, variant, finding);
+    // Said next to its link from now on; the links to other sizes are left as they are
+    if (changed && variant.empty())
+        showFileFinding(m_data, chatId, messageId);
+
+    std::string             error;
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    // Told once in a chat, as the next file is likely to fare no better
+    if (!markDownload(path, origin, error) && chat && m_data.setMarkingFailed(chatId)) {
+        // TRANSLATOR: In-chat warning. Arguments are the file's path and the reason, as the system gives it.
+        std::string notice = formatMessage(_("Could not mark {0} as downloaded from elsewhere: {1}"), {path, error});
+        showChatNotification(m_data, *chat, escapeForDisplay(notice).c_str());
+    }
+}
+
+void PurpleTdClient::finishOpeningFile(ChatId chatId, MessageId messageId, const std::string &variant,
+                                       const std::string &key, FileUse use, const std::string &description,
+                                       const std::string &path, bool picture, const std::string &error)
 {
     std::string reason = error;
+    // What was found of it keeps it from being opened, from its link: once, or for good if it is a
+    // program said to be something else; copied or dragged out, it is had all the same
+    const FileFinding *finding = path.empty() ? nullptr : m_data.getFileFinding(chatId, messageId, variant);
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (finding && (use == FileUse::Open) &&
+        (finding->disguised || m_data.tellFileFinding(chatId, messageId, variant)))
+    {
+        m_openedFiles.erase(key);
+        purple_debug_misc(config::pluginId, "Not opening %s: %s\n", path.c_str(), finding->note.c_str());
+        std::string notice = finding->disguised ?
+                             // TRANSLATOR: In-chat warning, after a file's link was clicked. Arguments are a file *type* or name, what was found of it, and where the file is.
+                             formatMessage(_("Not opening {0}: {1}. It is at {2}"),
+                                           {description, finding->note, path}) :
+                             // TRANSLATOR: In-chat warning, after a file's link was clicked. Arguments are a file *type* or name, and what was found of it.
+                             formatMessage(_("Not opening {0}: {1}. Click its link again to open it anyway."),
+                                           {description, finding->note});
+        if (chat)
+            showChatNotification(m_data, *chat, escapeForDisplay(notice).c_str());
+        return;
+    }
     if (!path.empty() && (use == FileUse::Copy)) {
         m_openedFiles.erase(key);
         purple_debug_misc(config::pluginId, "Copying %s%s\n", path.c_str(), picture ? ", a picture" : "");

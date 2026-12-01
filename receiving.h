@@ -95,6 +95,11 @@ void logSentMessage(TdAccountData &account, ChatId chatId, MessageId oldId, Mess
 // Messages come into view: those of their pictures left as stand-ins are fetched, if the chat's
 // pictures are fetched unasked by now, those that failed tried again
 void fetchViewedPictures(TdAccountData &account, PurpleConversation *conv, const std::vector<MessageId> &messageIds);
+// Where the message's file came from, for whoever looks at its marks: its sender's public link, if
+// they have one, or the public chat's that sent it; empty otherwise
+std::string getFileOrigin(const td::td_api::message &message, const TdAccountData &account);
+// The message shown again, where it can be, with what was found of its file next to its link
+void showFileFinding(TdAccountData &account, ChatId chatId, MessageId messageId);
 // An animated sticker converted, into the image store, or not (0): the messages showing it shown again
 void stickerConverted(TdAccountData &account, int32_t fileId, int imageId);
 
