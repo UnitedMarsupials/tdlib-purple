@@ -10,3 +10,16 @@
    ...
    fun:g_strerror
 }
+
+# GIO's shared-mime-info cache (xdgmime) reads its database again when five
+# seconds have passed since it last looked, which under Valgrind they do, and
+# GLib 2.90 then loses parts of the old one.  Whether a run sees it depends on
+# how long the tests take until then.
+{
+   gio-xdgmime-reload
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:*alloc
+   ...
+   fun:g_content_type_guess
+}
