@@ -2874,8 +2874,13 @@ void PurpleTdClient::openUserPhoto(UserId userId, int64_t photoId, FileUse use)
     }
     // An earlier one, by the list as it is now; gone from it if they deleted it since
     fetchProfilePhotos(userId, [this, photoId, use](const td::td_api::chatPhotos *photos) {
+        if (!photos) {
+            // TRANSLATOR: Error dialog, secondary content, after the link to one of a contact's earlier pictures was clicked.
+            finishOpeningUserPhoto(use, std::string(), _("Telegram did not tell which pictures they have."));
+            return;
+        }
         const td::td_api::file *found = nullptr;
-        for (size_t i = 0; photos && !found && (i < photos->photos_.size()); i++)
+        for (size_t i = 0; !found && (i < photos->photos_.size()); i++)
             if (photos->photos_[i] && (photos->photos_[i]->id_ == photoId))
                 found = getLargestPhoto(*photos->photos_[i]);
         openPhotoFile(found, use);
