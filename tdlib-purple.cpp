@@ -350,9 +350,10 @@ static void addReportAction(GList *&menu, PurpleBlistNode *node)
     if (!tdClient)
         return;
     ChatId chatId = getBlistNodeChatId(tdClient, node);
-    if (chatId.valid() && tdClient->canReportChat(chatId))
-        // TRANSLATOR: Contact, group and conversation menu item; it asks why, in a dialog or more.
-        menu = g_list_append(menu, purple_menu_action_new(_("Report…"), PURPLE_CALLBACK(reportBlistNode), nullptr, nullptr));
+    if (!chatId.valid() || !tdClient->canReportChat(chatId))
+        return;
+    std::string label = PurpleTdClient::getReportLabel(tdClient->getChatTitle(chatId));
+    menu = g_list_append(menu, purple_menu_action_new(label.c_str(), PURPLE_CALLBACK(reportBlistNode), nullptr, nullptr));
 }
 
 static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
@@ -1427,11 +1428,11 @@ static void bottomReached(PurpleConversation *conv)
 }
 
 // The newest messages asked for, from the menu of the tabs, in a tab that stops short of them
-static void latestAsked(PurpleConversation *conv)
+// The menu of the conversation's tab opened, in Pidgin
+static std::vector<MenuItem> tabMenuAsked(PurpleConversation *conv)
 {
     PurpleTdClient *tdClient = getTdClient(conv);
-    if (tdClient)
-        tdClient->showNewestMessages(conv);
+    return tdClient ? tdClient->getTabMenu(conv) : std::vector<MenuItem>();
 }
 
 // A tab shown or no longer shown, in Pidgin
@@ -1522,7 +1523,7 @@ static void registerMessageLinks()
     setBuddyMarkHandler(buddyMarked, UNREAD_REACTIONS_MARK);
     setTopReachedHandler(topReached);
     setBottomReachedHandler(bottomReached);
-    setLatestAskedHandler(latestAsked, _("Go to the latest message"));
+    setTabMenuHandler(tabMenuAsked);
     setReactionTipHandler(reactionTipAsked);
     setReactionClickHandler(reactionClicked);
     setShownHandler(conversationShown);
@@ -1546,7 +1547,7 @@ static void unregisterMessageLinks()
     setBuddyMarkHandler(nullptr, nullptr);
     setTopReachedHandler(nullptr);
     setBottomReachedHandler(nullptr);
-    setLatestAskedHandler(nullptr, "");
+    setTabMenuHandler(nullptr);
     setReactionTipHandler(nullptr);
     setReactionClickHandler(nullptr);
     setShownHandler(nullptr);

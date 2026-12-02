@@ -312,7 +312,7 @@ void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
 
     // The offer is what Telegram takes a report about a person by: with nothing chosen
     GList *actions = pluginInfo().blist_node_menu(&buddy->node);
-    nodeMenuAction(&buddy->node, actions, "Report…");
+    nodeMenuAction(&buddy->node, actions, ("Report " + displayName + " to Telegram…").c_str());
     g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
     tgl.verifyRequest(reportChat(chatIds[0], "", {}, ""));
     tgl.reply(make_object<reportChatResultOk>());
