@@ -241,26 +241,26 @@ msgstr "програма ({}): не відкривайте програм від
 #. TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
 #: ../download-check.cpp:144
 #, c++-format
-msgid "said to be {0}, but a program ({1})"
-msgstr "мав би бути {0}, а це програма ({1})"
+msgid "really a program ({})"
+msgstr "насправді це програма ({})"
 
 #. TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
 #: ../download-check.cpp:149
 #, c++-format
-msgid "said to be {0}, but seems like {1}"
-msgstr "мав би бути {0}, а схожий на {1}"
+msgid "seems to be {}"
+msgstr "схоже, це {}"
 
 #. TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, and the end of its name, such as ".exe".
 #: ../download-check.cpp:179
 #, c++-format
-msgid "said to be {0}, but named {1}, as programs are"
-msgstr "мав би бути {0}, а названий на {1}, як програми"
+msgid "named {}, as programs are"
+msgstr "назва на {}, як у програм"
 
 #. TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, the end of its name, such as ".zip", and the MIME type of files so named.
 #: ../download-check.cpp:182
 #, c++-format
-msgid "said to be {0}, but named {1}, as {2} is"
-msgstr "мав би бути {0}, а названий на {1}, як {2}"
+msgid "named {0}, as {1} is"
+msgstr "назва на {0}, як у {1}"
 
 #. TRANSLATOR: In-line document type. Argument will be a mime type.
 #: ../file-transfer.cpp:606

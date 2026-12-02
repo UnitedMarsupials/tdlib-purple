@@ -140,14 +140,12 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
             notes.push_back(formatMessage(_("a program ({}): do not open programs from strangers"), detectedMime));
         else {
             result.disguised = true;
-            // TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
-            notes.push_back(formatMessage(_("said to be {0}, but a program ({1})"),
-                                          {getBaseType(statedType), detectedMime}));
+            // TRANSLATOR: Note on a file downloaded, next to its link and the MIME type its sender gave. Argument is the MIME type found.
+            notes.push_back(formatMessage(_("really a program ({})"), detectedMime));
         }
     } else if (!detected.empty() && !stated.empty() && !isSameKind(stated, detected))
-        // TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
-        notes.push_back(formatMessage(_("said to be {0}, but seems like {1}"),
-                                      {getBaseType(statedType), detectedMime}));
+        // TRANSLATOR: Note on a file downloaded, next to its link and the MIME type its sender gave. Argument is the MIME type found.
+        notes.push_back(formatMessage(_("seems to be {}"), detectedMime));
 
     for (const std::string &note: notes)
         result.note += (result.note.empty() ? "" : "; ") + note;
@@ -175,12 +173,11 @@ std::string checkFileName(const std::string &name, const std::string &statedType
         return "";
 
     if (isProgram(named) && !isProgram(stated))
-        // TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, and the end of its name, such as ".exe".
-        return formatMessage(_("said to be {0}, but named {1}, as programs are"), {getBaseType(statedType), extension});
+        // TRANSLATOR: Note on a file not yet downloaded, next to its link and the MIME type its sender gave. Argument is the end of its name, such as ".exe".
+        return formatMessage(_("named {}, as programs are"), std::string(extension));
     if (!isSameKind(stated, named))
-        // TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, the end of its name, such as ".zip", and the MIME type of files so named.
-        return formatMessage(_("said to be {0}, but named {1}, as {2} is"),
-                             {getBaseType(statedType), extension, namedMime});
+        // TRANSLATOR: Note on a file not yet downloaded, next to its link and the MIME type its sender gave. Arguments are the end of its name, such as ".zip", and the MIME type of files so named.
+        return formatMessage(_("named {0}, as {1} is"), {extension, namedMime});
     return "";
 }
 
