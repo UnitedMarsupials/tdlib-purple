@@ -179,6 +179,13 @@ static void compare(const downloadFile &actual, const downloadFile &expected)
     COMPARE(synchronous_);
 }
 
+static void compare(const getUserProfilePhotos &actual, const getUserProfilePhotos &expected)
+{
+    COMPARE(user_id_);
+    COMPARE(offset_);
+    COMPARE(limit_);
+}
+
 static void compare(const object_ptr<messageSendOptions> &actual, const object_ptr<messageSendOptions> &expected)
 {
     ASSERT_EQ(nullptr, actual) << "not supported";
@@ -821,6 +828,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(viewMessages)
         C(getChatEventLog)
         C(downloadFile)
+        C(getUserProfilePhotos)
         case sendMessage::ID:
             compare(static_cast<const sendMessage &>(actual), static_cast<const sendMessage &>(expected),
                     m_inputPhotoPaths);

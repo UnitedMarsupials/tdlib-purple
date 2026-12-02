@@ -26,6 +26,9 @@ struct SentMedia {
     std::string    mimeType;
 };
 
+// The largest size of a profile photo
+const td::td_api::file *getLargestPhoto(const td::td_api::chatPhoto &photo);
+
 class PurpleTdClient {
 public:
     PurpleTdClient(PurpleAccount *acct, ITransceiverBackend *testBackend);
@@ -128,6 +131,11 @@ public:
     enum class FileUse { Open, Copy };
     void openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant = std::string(),
                          FileUse use = FileUse::Open);
+    // The user's profile photos, newest first, as Telegram keeps them; none if it would not tell
+    void fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done);
+    // One of the user's profile photos at its full size, the current if no id is given, fetched
+    // first if need be, as from its link
+    void openUserPhoto(UserId userId, int64_t photoId = 0, FileUse use = FileUse::Open);
     // The file is dragged out of the conversation: fetched as for opening it, and told where it is
     // once it is here, and whether it is a picture; the path is empty if it cannot be had
     void dragMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant,
@@ -434,6 +442,8 @@ private:
                                  const OpenMenuRef &openMenu);
     void noteUserBlocked(UserId userId, bool blocked);
     void askBlockUser(UserId userId);
+    void openPhotoFile(const td::td_api::file *photo, FileUse use);
+    void finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error);
     void reportChatResponse(ChatId chatId, const std::vector<MessageId> &messageIds, ChatId reportedFrom,
                             TdObjectPtr object);
     void showMessageMenuResponse(ChatId chatId, MessageId messageId, const MessageMenu &menu,

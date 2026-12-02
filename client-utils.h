@@ -107,6 +107,10 @@ std::string makeMessageLink(PurpleAccount *account, ChatId chatId, MessageId mes
                             const std::string &variant = std::string());
 bool        parseMessageLink(const char *link, std::string &accountName, ChatId &chatId,
                              MessageId &messageId, std::string &variant);
+// Of the same scheme, links to a user's profile photo at its full size: the current one, or one
+// of their earlier, by its id
+std::string makeUserPhotoLink(PurpleAccount *account, UserId userId, int64_t photoId = 0);
+bool        parseUserPhotoLink(const char *link, std::string &accountName, UserId &userId, int64_t &photoId);
 
 // Links that scroll Pidgin's tab to a message shown in it, as where a reply quotes it or a notice
 // tells of its edit. Where they cannot work, the markup is given back as it is.

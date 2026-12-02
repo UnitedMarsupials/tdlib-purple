@@ -1937,6 +1937,44 @@ bool parseMessageLink(const char *link, std::string &accountName, ChatId &chatId
     return parseLink(MESSAGE_LINK_SCHEME, link, accountName, chatId, messageId, variant);
 }
 
+static const char USER_PHOTO_PATH[] = "/user/";
+
+// tdlib://<account>/user/<user id>[/<photo id>], which no link to a message is, as chat ids are
+// numbers
+std::string makeUserPhotoLink(PurpleAccount *account, UserId userId, int64_t photoId)
+{
+    gchar *accountName = g_uri_escape_string(purple_account_get_username(account), nullptr, FALSE);
+    std::string result = std::string(MESSAGE_LINK_SCHEME) + accountName + USER_PHOTO_PATH +
+                         std::to_string(userId.value());
+    g_free(accountName);
+    if (photoId)
+        result += '/' + std::to_string(photoId);
+    return result;
+}
+
+bool parseUserPhotoLink(const char *link, std::string &accountName, UserId &userId, int64_t &photoId)
+{
+    size_t schemeLength = strlen(MESSAGE_LINK_SCHEME);
+    if (strncmp(link, MESSAGE_LINK_SCHEME, schemeLength))
+        return false;
+    const char *path = strstr(link + schemeLength, USER_PHOTO_PATH);
+    if (!path)
+        return false;
+    gchar *name  = g_uri_unescape_segment(link + schemeLength, path, nullptr);
+    bool   valid = (name != nullptr);
+    if (name)
+        accountName = name;
+    g_free(name);
+    gchar **ids = g_strsplit(path + strlen(USER_PHOTO_PATH), "/", -1);
+    guint   count = g_strv_length(ids);
+    userId  = (count >= 1) ? UserId::fromString(ids[0]) : UserId();
+    photoId = 0;
+    if (count == 2)
+        valid = valid && (sscanf(ids[1], "%" G_GINT64_FORMAT, &photoId) == 1) && photoId;
+    g_strfreev(ids);
+    return valid && (count >= 1) && (count <= 2) && userId.valid();
+}
+
 static bool g_jumpLinksEnabled = false;
 
 bool jumpLinksEnabled()

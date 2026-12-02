@@ -8,6 +8,7 @@
 #include "pidgin-ui.h"
 #include "receiving.h"
 #include "clipboard.h"
+#include "sticker.h"
 #include <purple.h>
 
 #include <algorithm>
@@ -625,13 +626,93 @@ static unsigned int tgprpl_send_typing (PurpleConnection *gc, const char *who, P
     return 0;
 }
 
-static void tgprpl_info_show (PurpleConnection *gc, const char *who)
+// The small picture Pidgin keeps as the buddy's icon, named in blist.xml; else TDLib's, if it has
+// it already. Read into the image store, for the info window to show.
+static int readUserIcon(PurpleAccount *account, const td::td_api::user &user)
 {
-    PurpleTdClient *tdClient = getTdClient(gc);
+    std::string  path;
+    PurpleBuddy *buddy = purple_find_buddy(account, getPurpleBuddyName(user).c_str());
+    const char  *icon  = buddy ? purple_blist_node_get_string(PURPLE_BLIST_NODE(buddy), "buddy_icon") : nullptr;
+    if (icon) {
+        gchar *iconPath = g_build_filename(purple_buddy_icons_get_cache_dir(), icon, nullptr);
+        path = iconPath;
+        g_free(iconPath);
+    }
+    const td::td_api::file *small = user.profile_photo_ ? user.profile_photo_->small_.get() : nullptr;
+    if ((path.empty() || !g_file_test(path.c_str(), G_FILE_TEST_IS_REGULAR)) &&
+        small && small->local_ && small->local_->is_downloading_completed_)
+        path = small->local_->path_;
+    gchar *data = nullptr;
+    gsize  size = 0;
+    if (path.empty() || !g_file_get_contents(path.c_str(), &data, &size, nullptr))
+        return 0;
+    return purple_imgstore_add_with_id(data, size, path.c_str());
+}
+
+// A link to a profile photo at its full size: what it is, and how much, if known
+static std::string makeUserPhotoAnchor(PurpleAccount *account, UserId userId, int64_t photoId,
+                                       const td::td_api::file *photo, const std::string &what)
+{
+    int64_t     bytes = photo ? (photo->size_ ? photo->size_ : photo->expected_size_) : 0;
+    std::string label = what;
+    if (bytes > 0) {
+        char *units = purple_str_size_to_units(bytes);
+        label += ", ";
+        label += units;
+        g_free(units);
+    }
+    return "<a href=\"" + makeUserPhotoLink(account, userId, photoId) + "\">" + escapeForDisplay(label) + "</a>";
+}
+
+// The user's profile photo, small, over a link to it at its full size, as the phone app opens it
+// when tapped; then links to their earlier ones, which it pages through, as Telegram keeps them.
+// Each is downloaded only when clicked, and not if TDLib has it still.
+static void addUserPhotos(PurpleNotifyUserInfo *info, PurpleAccount *account, const td::td_api::user &user,
+                          const td::td_api::chatPhotos *photos, std::vector<int> &imageIds)
+{
+    const td::td_api::profilePhoto *current = user.profile_photo_.get();
+    std::string html;
+    std::string link = (current && current->big_ && messageLinksEnabled()) ?
+                       makeUserPhotoLink(account, getId(user)) : std::string();
+    int         imageId = (current && canShowImages()) ? readUserIcon(account, user) : 0;
+    if (imageId) {
+        // Clicked, the picture opens at its full size, as the link under it does
+        imageIds.push_back(imageId);
+        html = makeInlineImageText(imageId, false);
+        if (!link.empty())
+            html = "<a href=\"" + link + "\">" + html + "</a>";
+    }
+    if (!link.empty())
+        html += (html.empty() ? "" : "<br>") +
+                // TRANSLATOR: Link under a contact's picture, in their information, to the picture at its full size. Its size follows, as in "Full size, 120 KiB".
+                makeUserPhotoAnchor(account, getId(user), 0, current->big_.get(), _("Full size"));
+    if (!html.empty())
+        purple_notify_user_info_add_pair(info, nullptr, html.c_str());
+
+    std::string earlier;
+    for (size_t i = 0; photos && messageLinksEnabled() && (i < photos->photos_.size()); i++) {
+        const td::td_api::chatPhoto *photo = photos->photos_[i].get();
+        if (!photo || (current && (photo->id_ == current->id_)))
+            continue;
+        time_t    added = photo->added_date_;
+        struct tm local;
+        std::string date = localtime_r(&added, &local) ? purple_date_format_long(&local) : "";
+        earlier += (earlier.empty() ? "" : "<br>") +
+                   makeUserPhotoAnchor(account, getId(user), photo->id_, getLargestPhoto(*photo), date);
+    }
+    if (!earlier.empty())
+        // TRANSLATOR: Buddy infobox, key, before links to the pictures a contact had before, by their dates.
+        purple_notify_user_info_add_pair(info, _("Earlier pictures"), earlier.c_str());
+}
+
+static void showUserInfo(PurpleTdClient &tdClient, PurpleConnection *gc, const char *who,
+                         const td::td_api::chatPhotos *photos)
+{
     std::vector<const td::td_api::user *> users;
-    tdClient->getUsers(who, users);
+    tdClient.getUsers(who, users);
 
     PurpleNotifyUserInfo *info = purple_notify_user_info_new();
+    std::vector<int>      imageIds;
     if (users.empty()) {
         // TRANSLATOR: Buddy infobox, error
         purple_notify_user_info_add_pair(info, _("User not found"), nullptr);
@@ -640,6 +721,9 @@ static void tgprpl_info_show (PurpleConnection *gc, const char *who)
     for (const td::td_api::user *user: users) {
         if (purple_notify_user_info_get_entries(info))
             purple_notify_user_info_add_section_break(info);
+        // Earlier pictures where only one user is shown, whom they were asked for
+        addUserPhotos(info, purple_connection_get_account(gc), *user, (users.size() == 1) ? photos : nullptr,
+                      imageIds);
 
         // TRANSLATOR: Buddy infobox, key
         purple_notify_user_info_add_pair(info, _("First name"), user->first_name_.c_str());
@@ -663,6 +747,31 @@ static void tgprpl_info_show (PurpleConnection *gc, const char *who)
     }
 
     purple_notify_userinfo(gc, who, info, nullptr, nullptr);
+    purple_notify_user_info_destroy(info);
+    // The window holds its own of each picture by now
+    for (int id: imageIds)
+        purple_imgstore_unref_by_id(id);
+}
+
+// Shown once Telegram has told which pictures the user had before, where links to them can be clicked
+static void tgprpl_info_show (PurpleConnection *gc, const char *who)
+{
+    PurpleTdClient *tdClient = getTdClient(gc);
+    std::vector<const td::td_api::user *> users;
+    tdClient->getUsers(who, users);
+    if ((users.size() != 1) || !messageLinksEnabled()) {
+        showUserInfo(*tdClient, gc, who, nullptr);
+        return;
+    }
+    std::string accountName = purple_account_get_username(purple_connection_get_account(gc));
+    std::string name        = who;
+    tdClient->fetchProfilePhotos(getId(*users[0]), [accountName, name](const td::td_api::chatPhotos *photos) {
+        PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
+        if (client)
+            showUserInfo(*client, purple_account_get_connection(purple_accounts_find(accountName.c_str(),
+                                                                                    config::pluginId)),
+                         name.c_str(), photos);
+    });
 }
 
 static void tgprpl_set_status (PurpleAccount *, PurpleStatus *)
@@ -1297,7 +1406,10 @@ void tgprpl_open_message_link(const char *link)
     ChatId      chatId;
     MessageId   messageId;
     std::string variant;
-    if (!parseMessageLink(link, accountName, chatId, messageId, variant)) {
+    UserId      userId;
+    int64_t     photoId   = 0;
+    bool        userPhoto = parseUserPhotoLink(link, accountName, userId, photoId);
+    if (!userPhoto && !parseMessageLink(link, accountName, chatId, messageId, variant)) {
         purple_debug_warning(config::pluginId, "Not a link to a message: %s\n", link);
         return;
     }
@@ -1310,7 +1422,10 @@ void tgprpl_open_message_link(const char *link)
         purple_notify_error(nullptr, config::pluginName, _("Cannot open the file"), reason.c_str());
         return;
     }
-    client->openMessageFile(chatId, messageId, variant);
+    if (userPhoto)
+        client->openUserPhoto(userId, photoId);
+    else
+        client->openMessageFile(chatId, messageId, variant);
 }
 
 // Pidgin's conversation window, GtkIMHtml, lets a program handle links of a scheme of its own.
@@ -1373,10 +1488,21 @@ static gboolean messageLinkContextMenu(PidginIMHtml *imhtml, PidginIMHtmlLink *l
     std::string accountName, variant;
     ChatId      chatId;
     MessageId   messageId;
+    UserId      userId;
+    int64_t     photoId = 0;
+    MenuItem    item;
+    item.label = _("Copy the file");
+    if (url && parseUserPhotoLink(url, accountName, userId, photoId)) {
+        item.action = [accountName, userId, photoId]() {
+            PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
+            if (client)
+                client->openUserPhoto(userId, photoId, PurpleTdClient::FileUse::Copy);
+        };
+        addLinkMenuItems(linkMenu, {item});
+        return TRUE;
+    }
     if (!url || !parseMessageLink(url, accountName, chatId, messageId, variant))
         return TRUE;
-    MenuItem item;
-    item.label  = _("Copy the file");
     item.action = [accountName, chatId, messageId, variant]() {
         PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
         if (client)
