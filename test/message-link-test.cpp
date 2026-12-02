@@ -1460,7 +1460,7 @@ TEST_F(CheckedFileTest, OpenedOnSecondClick)
     tgl.reply(makeFileMessage("report.pdf", "application/pdf", sizeof(PNG_START) - 1));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
-        "Not opening report.pdf [application/pdf]: said to be application/pdf, but seems like image/png. "
+        "Not opening report.pdf [application/pdf]: seems to be image/png. "
         "Click its link again to open it anyway.",
         PURPLE_MESSAGE_SYSTEM, 0
     ));
@@ -1504,8 +1504,8 @@ TEST_F(CheckedFileTest, ProgramNeverOpened)
         tgl.reply(makeFileMessage("invoice.pdf", "application/pdf", script.size()));
         prpl.verifyEvents(ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
-            "Not opening invoice.pdf [application/pdf]: said to be application/pdf, but a program "
-            "(application/x-shellscript). It is at " + path,
+            "Not opening invoice.pdf [application/pdf]: really a program (application/x-shellscript). "
+            "It is at " + path,
             PURPLE_MESSAGE_SYSTEM, 0
         ));
     }
@@ -1551,7 +1551,7 @@ TEST_F(CheckedFileTest, NamedAsProgram)
     prpl.verifyEvents(ServGotImEvent(
         connection, purpleUserName(0),
         "<a href=\"" + link() + "\">invoice.exe [application/pdf]</a> "
-        "<i>(said to be application/pdf, but named .exe, as programs are)</i>",
+        "<i>(named .exe, as programs are)</i>",
         PURPLE_MESSAGE_RECV, date
     ));
 }

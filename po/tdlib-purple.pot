@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
-"POT-Creation-Date: 2026-12-01 17:32-0500\n"
+"POT-Creation-Date: 2026-12-01 23:22-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -233,28 +233,28 @@ msgstr ""
 msgid "a program ({}): do not open programs from strangers"
 msgstr ""
 
-#. TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
+#. TRANSLATOR: Note on a file downloaded, next to its link and the MIME type its sender gave. Argument is the MIME type found.
 #: ../download-check.cpp:144
 #, c++-format
-msgid "said to be {0}, but a program ({1})"
+msgid "really a program ({})"
 msgstr ""
 
-#. TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
-#: ../download-check.cpp:149
+#. TRANSLATOR: Note on a file downloaded, next to its link and the MIME type its sender gave. Argument is the MIME type found.
+#: ../download-check.cpp:148
 #, c++-format
-msgid "said to be {0}, but seems like {1}"
+msgid "seems to be {}"
 msgstr ""
 
-#. TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, and the end of its name, such as ".exe".
-#: ../download-check.cpp:179
+#. TRANSLATOR: Note on a file not yet downloaded, next to its link and the MIME type its sender gave. Argument is the end of its name, such as ".exe".
+#: ../download-check.cpp:177
 #, c++-format
-msgid "said to be {0}, but named {1}, as programs are"
+msgid "named {}, as programs are"
 msgstr ""
 
-#. TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, the end of its name, such as ".zip", and the MIME type of files so named.
-#: ../download-check.cpp:182
+#. TRANSLATOR: Note on a file not yet downloaded, next to its link and the MIME type its sender gave. Arguments are the end of its name, such as ".zip", and the MIME type of files so named.
+#: ../download-check.cpp:180
 #, c++-format
-msgid "said to be {0}, but named {1}, as {2} is"
+msgid "named {0}, as {1} is"
 msgstr ""
 
 #. TRANSLATOR: In-line document type. Argument will be a mime type.
