@@ -231,7 +231,7 @@ video or picture, where it has one.
 
 * The link's own "Copy the file" is on top, then a separator, then the
   message's items in the order its text's menu and its picture's have them:
-  reactions, "Forward…", "Report the message…" and the rest, with no second
+  reactions, "Forward…", "Report the message to Telegram…" and the rest, with no second
   "Copy the file" of the same file. A photo's keeps its "Copy the image".
 
 ### M4. Giving up an edit
@@ -246,7 +246,8 @@ Escape. Do it again, and send the edit this time.
 
 Right-click a member's message in a group, then one in a private chat and a channel's post.
 
-* In the group, the menu has "Report" and the member's name, besides "Report the message…";
+* In the group, the menu has "Report <the member's name> to Telegram…", besides "Report the
+  message to Telegram…";
   in the channel it does not, nor in a private chat with a contact, as Telegram takes no report
   about them; a stranger's chat that offers to report them has it (below).
 
@@ -258,7 +259,8 @@ Choose it only for someone who deserves it: it does report them. Then:
 When a stranger writes first, as spammers do, right-click their message, and their buddy, under
 "Telegram: not in contacts".
 
-* The message's menu has "Report" and their name; the buddy's, "Report…".
+* The message's menu, the buddy's, the conversation's "More" and its tab's (right-click the tab's
+  title) all have "Report <their name> to Telegram…"; another account's tab has nothing of ours.
 * Chosen, it asks nothing: the tab says "Reported to Telegram's moderators.", and the buddy
   stays under "Telegram: not in contacts", also after a restart, and after we answer them.
 * Before reporting, restart Pidgin: the buddy is under "Telegram: not in contacts" again, and
