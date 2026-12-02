@@ -2836,13 +2836,19 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         });
 }
 
+static constexpr unsigned PROFILE_PHOTOS_WAIT_SECONDS = 10;
+
 void PurpleTdClient::fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done)
 {
+    auto request = td::td_api::make_object<td::td_api::getUserProfilePhotos>();
+    request->user_id_ = userId.value();
+    request->offset_  = 0;
     // As many as the phone app pages through
-    auto request = td::td_api::make_object<td::td_api::getUserProfilePhotos>(userId.value(), 0, 100);
-    m_transceiver.sendQuery(std::move(request), [done](uint64_t, TdObjectPtr object) {
+    request->limit_   = 100;
+    // Not waited for longer, as what is known already is shown only then; none if it comes late
+    m_transceiver.sendQueryWithTimeout(std::move(request), [done](uint64_t, TdObjectPtr object) {
         done(objectAs<td::td_api::chatPhotos>(object));
-    });
+    }, PROFILE_PHOTOS_WAIT_SECONDS);
 }
 
 // The largest size of a profile photo

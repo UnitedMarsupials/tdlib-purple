@@ -1626,8 +1626,8 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     loginWithOneContact();
 
     auto update = standardUpdateUser(0);
-    update->user_->profile_photo_ = make_object<profilePhoto>(currentId, ::makeFile(smallId, 1000, iconPath),
-                                                              ::makeFile(bigId, 100000), nullptr, false, false);
+    update->user_->profile_photo_ = makeProfilePhoto(currentId, ::makeFile(smallId, 1000, iconPath),
+                                                     ::makeFile(bigId, 100000));
     tgl.update(std::move(update));
     gchar *data = nullptr;
     gsize  size = 0;
@@ -1639,20 +1639,19 @@ TEST_F(MessageLinkTest, ProfilePhotos)
         std::vector<object_ptr<chatPhoto>> photos;
         for (int64_t id: {currentId, earlierId}) {
             std::vector<object_ptr<photoSize>> sizes;
-            sizes.push_back(make_object<photoSize>("a", ::makeFile(id == currentId ? smallId : oldId - 10, 1000),
-                                                   160, 160, std::vector<int32_t>()));
-            sizes.push_back(make_object<photoSize>("c", ::makeFile(id == currentId ? bigId : oldId, 80000),
-                                                   640, 640, std::vector<int32_t>()));
-            photos.push_back(make_object<chatPhoto>(id, added, nullptr, std::move(sizes), nullptr, nullptr, nullptr));
+            sizes.push_back(makePhotoSize(::makeFile(id == currentId ? smallId : oldId - 10, 1000), 160, 160));
+            sizes.push_back(makePhotoSize(::makeFile(id == currentId ? bigId : oldId, 80000), 640, 640));
+            photos.push_back(makeChatPhoto(id, added, std::move(sizes)));
         }
-        return make_object<chatPhotos>(2, std::move(photos));
+        return makeChatPhotos(std::move(photos));
     };
     pluginInfo().get_info(connection, purpleUserName(0).c_str());
-    tgl.verifyRequest(getUserProfilePhotos(userIds[0], 0, 100));
+    tgl.verifyRequest(*makeGetUserProfilePhotos(userIds[0], 0, 100));
     tgl.reply(makePhotos());
 
-    const std::string photoLink   = "tdlib://%2B" + selfPhoneNumber + "/user/" + std::to_string(userIds[0]);
-    const std::string earlierLink = photoLink + "/" + std::to_string(earlierId);
+    const std::string userLink    = "tdlib://%2B" + selfPhoneNumber + "/user/" + std::to_string(userIds[0]);
+    const std::string photoLink   = userLink + "/" + std::to_string(currentId);
+    const std::string earlierLink = userLink + "/" + std::to_string(earlierId);
     time_t    addedTime = added;
     struct tm local;
     ASSERT_NE(nullptr, localtime_r(&addedTime, &local));
@@ -1681,15 +1680,15 @@ TEST_F(MessageLinkTest, ProfilePhotos)
 
     // An earlier one, found in the list as it is now; TDLib has it already
     tgprpl_open_message_link(earlierLink.c_str());
-    tgl.verifyRequest(getUserProfilePhotos(userIds[0], 0, 100));
+    tgl.verifyRequest(*makeGetUserProfilePhotos(userIds[0], 0, 100));
     auto photos = makePhotos();
     photos->photos_[1]->sizes_[1]->photo_ = ::makeFile(oldId, 80000, "/path/old.jpg");
     tgl.reply(std::move(photos));
     prpl.verifyEvents(NotifyUriEvent("file:///path/old.jpg"));
 
     // One they no longer have: nothing opened, nor downloaded
-    tgprpl_open_message_link((photoLink + "/599").c_str());
-    tgl.verifyRequest(getUserProfilePhotos(userIds[0], 0, 100));
+    tgprpl_open_message_link((userLink + "/599").c_str());
+    tgl.verifyRequest(*makeGetUserProfilePhotos(userIds[0], 0, 100));
     tgl.reply(makePhotos());
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();

@@ -672,8 +672,9 @@ static void addUserPhotos(PurpleNotifyUserInfo *info, PurpleAccount *account, co
 {
     const td::td_api::profilePhoto *current = user.profile_photo_.get();
     std::string html;
+    // The one shown, even if they change it while the window is open
     std::string link = (current && current->big_ && messageLinksEnabled()) ?
-                       makeUserPhotoLink(account, getId(user)) : std::string();
+                       makeUserPhotoLink(account, getId(user), current->id_) : std::string();
     int         imageId = (current && canShowImages()) ? readUserIcon(account, user) : 0;
     if (imageId) {
         // Clicked, the picture opens at its full size, as the link under it does
@@ -685,7 +686,7 @@ static void addUserPhotos(PurpleNotifyUserInfo *info, PurpleAccount *account, co
     if (!link.empty())
         html += (html.empty() ? "" : "<br>") +
                 // TRANSLATOR: Link under a contact's picture, in their information, to the picture at its full size. Its size follows, as in "Full size, 120 KiB".
-                makeUserPhotoAnchor(account, getId(user), 0, current->big_.get(), _("Full size"));
+                makeUserPhotoAnchor(account, getId(user), current->id_, current->big_.get(), _("Full size"));
     if (!html.empty())
         purple_notify_user_info_add_pair(info, nullptr, html.c_str());
 

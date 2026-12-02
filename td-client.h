@@ -131,7 +131,8 @@ public:
     enum class FileUse { Open, Copy };
     void openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant = std::string(),
                          FileUse use = FileUse::Open);
-    // The user's profile photos, newest first, as Telegram keeps them; none if it would not tell
+    // The user's profile photos, newest first, as Telegram keeps them; none if it would not tell, or
+    // took too long
     void fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done);
     // One of the user's profile photos at its full size, the current if no id is given, fetched
     // first if need be, as from its link
