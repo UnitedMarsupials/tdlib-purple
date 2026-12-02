@@ -1462,7 +1462,7 @@ TEST_F(CheckedFileTest, OpenedOnSecondClick)
         purpleUserName(0), purpleUserName(0),
         "Not opening report.pdf [application/pdf]: seems to be image/png. "
         "Click its link again to open it anyway.",
-        PURPLE_MESSAGE_SYSTEM, 0
+        PURPLE_MESSAGE_NO_LOG, 0
     ));
 
     // Clicked again, opened after all
@@ -1485,7 +1485,7 @@ TEST_F(CheckedFileTest, SizeDiffers)
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         "Not opening notes.txt [text/plain]: said to be 100 bytes, but 10. Click its link again to open it anyway.",
-        PURPLE_MESSAGE_SYSTEM, 0
+        PURPLE_MESSAGE_NO_LOG, 0
     ));
 }
 
@@ -1506,7 +1506,7 @@ TEST_F(CheckedFileTest, ProgramNeverOpened)
             purpleUserName(0), purpleUserName(0),
             "Not opening invoice.pdf [application/pdf]: really a program (application/x-shellscript). "
             "It is at " + path,
-            PURPLE_MESSAGE_SYSTEM, 0
+            PURPLE_MESSAGE_NO_LOG, 0
         ));
     }
 }

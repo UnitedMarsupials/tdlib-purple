@@ -566,9 +566,10 @@ From the phone, in the test group, send as files (documents, not photos): a PNG 
 from the name, so all three are said to be PDFs. (A name unlike the type said, such as a `.exe`
 said to be a PDF, cannot be sent so from Telegram's apps; the automated tests cover it.)
 
-* Clicking `report.pdf` opens nothing; the tab says "Not opening report.pdf
-  [application/pdf]: seems to be image/png. Click its link again to open it anyway.", with the
-  type said only once, and its link is followed by the same note. Clicked again, it opens.
+* Clicking `report.pdf` opens nothing; the tab says, in grey with no timestamp, and not in the
+  log, "Not opening report.pdf [application/pdf]: seems to be image/png. Click its link again to
+  open it anyway.", with the type said only once, and its link is followed by the same note.
+  Clicked again, it opens.
 * Clicking `invoice.pdf` never opens it; the tab says where it is, and its link gives way to "not
   linked; it is at …".
 * The real PDF opens at once. Copying it, or dragging it out, works for all three.

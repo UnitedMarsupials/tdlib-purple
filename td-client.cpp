@@ -2886,8 +2886,10 @@ void PurpleTdClient::finishOpeningFile(ChatId chatId, MessageId messageId, const
                              // TRANSLATOR: In-chat warning, after a file's link was clicked. Arguments are a file *type* or name, and what was found of it.
                              formatMessage(_("Not opening {0}: {1}. Click its link again to open it anyway."),
                                            {description, finding->note});
+        // An answer to the click, like a button's: no timestamp, nor a place in the log, where the
+        // note next to the link stays
         if (chat)
-            showChatNotification(m_data, *chat, escapeForDisplay(notice).c_str());
+            showChatNotification(m_data, *chat, escapeForDisplay(notice).c_str(), PURPLE_MESSAGE_NO_LOG);
         return;
     }
     if (!path.empty() && (use == FileUse::Copy)) {
