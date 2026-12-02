@@ -1713,6 +1713,8 @@ protected:
 
 TEST_F(ConversationInfoTest, FromMenu)
 {
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
     loginWithOneContact();
     PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
     ASSERT_NE(nullptr, buddy);
