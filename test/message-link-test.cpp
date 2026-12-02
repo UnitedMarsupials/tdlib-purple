@@ -1692,6 +1692,14 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     tgl.reply(makePhotos());
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+
+    // Telegram not answering in time: nothing opened either, and the late answer let be
+    tgprpl_open_message_link(earlierLink.c_str());
+    tgl.verifyRequest(*makeGetUserProfilePhotos(userIds[0], 0, 100));
+    runTimeouts();
+    tgl.reply(makePhotos());
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
 }
 
 // The window of what is known of a conversation and of its messages of each kind, as Pidgin shows it

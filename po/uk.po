@@ -12,7 +12,7 @@ msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/"
 "issues/new \n"
-"POT-Creation-Date: 2026-12-02 16:21-0500\n"
+"POT-Creation-Date: 2026-12-02 18:35-0500\n"
 "PO-Revision-Date: 2026-11-16 19:00-0500\n"
 "Last-Translator: Claude Opus 5.5 (effort medium), 2026\n"
 "Language-Team: Ukrainian\n"
@@ -76,7 +76,7 @@ msgstr "{} хоче вам зателефонувати."
 #. TRANSLATOR: Database password dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
 #: ../call.cpp:227 ../td-client.cpp:750 ../td-client.cpp:1017
 #: ../td-client.cpp:1085 ../td-client.cpp:1120 ../td-client.cpp:2110
-#: ../td-client.cpp:2236 ../td-client.cpp:5253 ../tdlib-purple.cpp:789
+#: ../td-client.cpp:2236 ../td-client.cpp:5270 ../tdlib-purple.cpp:789
 #: ../tdlib-purple.cpp:1974 ../tdlib-purple.cpp:2065
 msgid "_OK"
 msgstr "_Гаразд"
@@ -101,8 +101,8 @@ msgstr "_Гаразд"
 #: ../call.cpp:229 ../td-client.cpp:752 ../td-client.cpp:1019
 #: ../td-client.cpp:1087 ../td-client.cpp:1122 ../td-client.cpp:2112
 #: ../td-client.cpp:2238 ../td-client.cpp:2522 ../td-client.cpp:2733
-#: ../td-client.cpp:5255 ../td-client.cpp:5566 ../td-client.cpp:5696
-#: ../td-client.cpp:5717 ../tdlib-purple.cpp:174 ../tdlib-purple.cpp:791
+#: ../td-client.cpp:5272 ../td-client.cpp:5583 ../td-client.cpp:5713
+#: ../td-client.cpp:5734 ../tdlib-purple.cpp:174 ../tdlib-purple.cpp:791
 #: ../tdlib-purple.cpp:1976 ../tdlib-purple.cpp:2067
 msgid "_Cancel"
 msgstr "_Скасувати"
@@ -216,7 +216,7 @@ msgstr "Повідомлення не надіслано: {0} зник з {1}."
 
 #. TRANSLATOR: In-chat error message, argument will be text.
 #. TRANSLATOR: In-chat error message, argument will be a user-sent message
-#: ../client-utils.cpp:2209 ../td-client.cpp:3784
+#: ../client-utils.cpp:2209 ../td-client.cpp:3801
 #, c++-format
 msgid "Failed to send message: {}"
 msgstr "Не вдалося надіслати повідомлення: {}"
@@ -760,7 +760,7 @@ msgid "Fetching messages from Telegram: {}"
 msgstr "Отримання повідомлень із Telegram: {}"
 
 #. TRANSLATOR: Error dialog, title, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../receiving.cpp:4103 ../td-client.cpp:4794 ../tdlib-purple.cpp:1639
+#: ../receiving.cpp:4103 ../td-client.cpp:4811 ../tdlib-purple.cpp:1639
 msgid "Cannot follow the link"
 msgstr "Посилання не вдається відкрити"
 
@@ -1481,268 +1481,273 @@ msgid "Information"
 msgstr "Відомості"
 
 #. TRANSLATOR: Title of a tab of a conversation's window of information. Arguments are what it lists, as "Files", and how many there are.
-#: ../td-client.cpp:2905
+#: ../td-client.cpp:2907
 #, c++-format
 msgid "{0} ({1})"
 msgstr "{0} ({1})"
 
 #. TRANSLATOR: Content of a tab of a conversation's window of information, until Telegram tells what is in it.
-#: ../td-client.cpp:2919
+#: ../td-client.cpp:2921
 msgid "Asking Telegram…"
 msgstr "Питаю Telegram…"
 
 #. TRANSLATOR: In a channel's window of information. Argument is a number.
-#: ../td-client.cpp:2982
+#: ../td-client.cpp:2988
 #, c++-format
 msgid "Subscribers: {}"
 msgstr "Підписників: {}"
 
 #. TRANSLATOR: In a group's window of information. Argument is a number.
-#: ../td-client.cpp:2984
+#: ../td-client.cpp:2990
 #, c++-format
 msgid "Members: {}"
 msgstr "Учасників: {}"
 
 #. TRANSLATOR: Content of a tab of a conversation's window of information, which has nothing of its kind.
-#: ../td-client.cpp:3052
+#: ../td-client.cpp:3058
 msgid "None."
 msgstr "Немає."
 
 #. TRANSLATOR: At the end of a tab of a conversation's window of information. Arguments are numbers: how many are listed, and how many there are.
-#: ../td-client.cpp:3055
+#: ../td-client.cpp:3061
 #, c++-format
 msgid "The newest {0} of {1}."
 msgstr "Найновіші {0} з {1}."
 
+#. TRANSLATOR: Error dialog, secondary content, after the link to one of a contact's earlier pictures was clicked.
+#: ../td-client.cpp:3097
+msgid "Telegram did not tell which pictures they have."
+msgstr "Telegram не сказав, які зображення в них є."
+
 #. TRANSLATOR: Error dialog, secondary content, after the link to a contact's picture was clicked.
-#: ../td-client.cpp:3096
+#: ../td-client.cpp:3113
 msgid "They have no such picture now."
 msgstr "Такого зображення в них уже немає."
 
 #. TRANSLATOR: In-chat error message, the reason in "Could not copy {0}: {1}".
-#: ../td-client.cpp:3119 ../td-client.cpp:3197
+#: ../td-client.cpp:3136 ../td-client.cpp:3214
 msgid "there is no clipboard to put it on"
 msgstr "немає буфера обміну, куди його покласти"
 
 #. TRANSLATOR: Error dialog, primary content, after "Copy the file" was chosen on the link to a contact's picture.
-#: ../td-client.cpp:3129
+#: ../td-client.cpp:3146
 msgid "Cannot copy the picture"
 msgstr "Не вдалося скопіювати зображення"
 
 #. TRANSLATOR: Error dialog, primary content, after the link to a contact's picture was clicked.
-#: ../td-client.cpp:3131
+#: ../td-client.cpp:3148
 msgid "Cannot open the picture"
 msgstr "Не вдалося відкрити зображення"
 
 #. TRANSLATOR: In-chat warning. Arguments are the file's path and the reason, as the system gives it.
-#: ../td-client.cpp:3159
+#: ../td-client.cpp:3176
 #, c++-format
 msgid "Could not mark {0} as downloaded from elsewhere: {1}"
 msgstr "Не вдалося позначити {0} як отриманий ззовні: {1}"
 
 #. TRANSLATOR: In-chat warning, after a file's link was clicked. Arguments are a file *type* or name, what was found of it, and where the file is.
-#: ../td-client.cpp:3180
+#: ../td-client.cpp:3197
 #, c++-format
 msgid "Not opening {0}: {1}. It is at {2}"
 msgstr "Не відкриваю {0}: {1}. Файл лежить тут: {2}"
 
 #. TRANSLATOR: In-chat warning, after a file's link was clicked. Arguments are a file *type* or name, and what was found of it.
-#: ../td-client.cpp:3183
+#: ../td-client.cpp:3200
 #, c++-format
 msgid "Not opening {0}: {1}. Click its link again to open it anyway."
 msgstr "Не відкриваю {0}: {1}. Клацніть посилання ще раз, щоб таки відкрити."
 
 #. TRANSLATOR: In-chat error message, after "Copy the file" was picked, or the file was dragged out of the conversation. Arguments are a file *type* or name, and the reason.
-#: ../td-client.cpp:3222
+#: ../td-client.cpp:3239
 #, c++-format
 msgid "Could not copy {0}: {1}"
 msgstr "Не вдалося скопіювати {0}: {1}"
 
 #. TRANSLATOR: In-chat error message. Arguments are a file *type* or name, and the reason.
-#: ../td-client.cpp:3224
+#: ../td-client.cpp:3241
 #, c++-format
 msgid "Could not open {0}: {1}"
 msgstr "Не вдалося відкрити {0}: {1}"
 
-#: ../td-client.cpp:3225
+#: ../td-client.cpp:3242
 msgid "the file"
 msgstr "файл"
 
 #. TRANSLATOR: In-chat error message, after a message's button was clicked; the reason follows.
-#: ../td-client.cpp:3370
+#: ../td-client.cpp:3387
 msgid "Cannot open the chat"
 msgstr "Не вдається відкрити чат"
 
 #. TRANSLATOR: In-chat error message, after a message's button was clicked; the reason follows.
-#: ../td-client.cpp:3386
+#: ../td-client.cpp:3403
 msgid "The bot did not answer"
 msgstr "Бот не відповів"
 
 #. Payments, games, web apps, a password asked for, or inline queries
 #. TRANSLATOR: In-chat notification, not logged, after a message's button was clicked. Argument is the button's text.
-#: ../td-client.cpp:3403
+#: ../td-client.cpp:3420
 #, c++-format
 msgid "\"{}\" works only in Telegram's own apps."
 msgstr "\"{}\" працює лише в застосунках самого Telegram."
 
-#: ../td-client.cpp:3586
+#: ../td-client.cpp:3603
 #, c++-format
 msgid "Telegram has no chat with this user: {}"
 msgstr "Telegram не має чату з цим користувачем: {}"
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:4097
+#: ../td-client.cpp:4114
 #, c++-format
 msgid "Failed to add contact: {}"
 msgstr "Не вдалося додати контакт: {}"
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:4099
+#: ../td-client.cpp:4116
 msgid "Failed to add contact"
 msgstr "Не вдалося додати контакт"
 
 #. TRANSLATOR: Error dialog, secondary content, argument is a user's id (a number)
-#: ../td-client.cpp:4129 ../td-client.cpp:4847
+#: ../td-client.cpp:4146 ../td-client.cpp:4864
 #, c++-format
 msgid "No known user with id {}"
 msgstr "Немає відомого користувача з ідентифікатором {}"
 
 #. TRANSLATOR: Buddy-window error message, title (no content), argument will be a phone number.
-#: ../td-client.cpp:4274
+#: ../td-client.cpp:4291
 #, c++-format
 msgid "No user found with phone number '{}'"
 msgstr "Не знайдено користувача з номером телефону «{}»"
 
 #. TRANSLATOR: Dialog, title
-#: ../td-client.cpp:4488
+#: ../td-client.cpp:4505
 msgid "Asked to join the chat"
 msgstr "Надіслано запит на приєднання до розмови"
 
 #. TRANSLATOR: Dialog, content
-#: ../td-client.cpp:4490
+#: ../td-client.cpp:4507
 msgid "The chat's administrators have to approve it."
 msgstr "Його мають схвалити адміністратори розмови."
 
 #. TRANSLATOR: Error dialog, content, after "Failed to join chat: "
-#: ../td-client.cpp:4495
+#: ../td-client.cpp:4512
 msgid "a bot has to approve it, in Telegram's own app"
 msgstr "його має схвалити бот, у застосунку самого Telegram"
 
 #. TRANSLATOR: Error dialog, content, after "Failed to join chat: "
-#: ../td-client.cpp:4498
+#: ../td-client.cpp:4515
 msgid "declined by the chat's bot"
 msgstr "відхилено ботом розмови"
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:4540
+#: ../td-client.cpp:4557
 #, c++-format
 msgid "Failed to join chat: {}"
 msgstr "Не вдалося приєднатися до розмови: {}"
 
 #. TRANSLATOR: Error dialog, title
 #. TRANSLATOR: Join error dialog, title
-#: ../td-client.cpp:4543 ../td-client.cpp:4630 ../td-client.cpp:4650
-#: ../td-client.cpp:4818 ../td-client.cpp:4825 ../tdlib-purple.cpp:820
+#: ../td-client.cpp:4560 ../td-client.cpp:4647 ../td-client.cpp:4667
+#: ../td-client.cpp:4835 ../td-client.cpp:4842 ../tdlib-purple.cpp:820
 #: ../tdlib-purple.cpp:839
 msgid "Failed to join chat"
 msgstr "Не вдалося приєднатися до розмови"
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:4632
+#: ../td-client.cpp:4649
 msgid "You are no longer a member of this group or channel"
 msgstr "Ви більше не учасник цієї групи чи каналу"
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:4652
+#: ../td-client.cpp:4669
 msgid "Telegram does not know this group or channel"
 msgstr "Telegram не знає цієї групи чи каналу"
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:4711
+#: ../td-client.cpp:4728
 msgid "Only links to chats and to their messages can be followed here."
 msgstr "Тут можна відкривати лише посилання на чати та їхні повідомлення."
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:4762
+#: ../td-client.cpp:4779
 msgid "The chat's messages were still being fetched. Try the link again later."
 msgstr "Повідомлення чату ще отримуються. Спробуйте посилання пізніше."
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:4766
+#: ../td-client.cpp:4783
 msgid "The chat cannot be shown in a conversation."
 msgstr "Цей чат не можна показати в розмові."
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:4780
+#: ../td-client.cpp:4797
 msgid "The chat of the message is not accessible."
 msgstr "Чат цього повідомлення недоступний."
 
-#: ../td-client.cpp:4787
+#: ../td-client.cpp:4804
 msgid "The message is not found: it may have been deleted."
 msgstr "Повідомлення не знайдено: можливо, його видалено."
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:4820
+#: ../td-client.cpp:4837
 msgid "The name belongs to a user, not a group"
 msgstr "Це ім'я належить користувачеві, а не групі"
 
 #. TRANSLATOR: Error dialog, content, argument is a reason (text)
-#: ../td-client.cpp:4823
+#: ../td-client.cpp:4840
 #, c++-format
 msgid "Could not find group: {}"
 msgstr "Не вдалося знайти групу: {}"
 
 #. TRANSLATOR: Error dialog, secondary content
-#: ../td-client.cpp:4841
+#: ../td-client.cpp:4858
 msgid "Cannot create basic group without additional members"
 msgstr "Неможливо створити звичайну групу без інших учасників"
 
 #. TRANSLATOR: Error dialog, secondary content, argument is a username
-#: ../td-client.cpp:4856
+#: ../td-client.cpp:4873
 #, c++-format
 msgid "No known user by the name '{}'"
 msgstr "Немає відомого користувача з ім'ям «{}»"
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:4868
+#: ../td-client.cpp:4885
 msgid "Failed to create group"
 msgstr "Не вдалося створити групу"
 
 #. TRANSLATOR: Error dialog, primary content
-#: ../td-client.cpp:4870
+#: ../td-client.cpp:4887
 msgid "Invalid group members"
 msgstr "Неприпустимі учасники групи"
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:4955
+#: ../td-client.cpp:4972
 msgid "Failed to delete group or channel"
 msgstr "Не вдалося видалити групу або канал"
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:4982
+#: ../td-client.cpp:4999
 msgid "Failed to set group description"
 msgstr "Не вдалося задати опис групи"
 
 #. TRANSLATOR: In-chat error message, argument is a reason (text)
-#: ../td-client.cpp:5001 ../td-client.cpp:5038
+#: ../td-client.cpp:5018 ../td-client.cpp:5055
 #, c++-format
 msgid "Cannot kick user: {}"
 msgstr "Неможливо вилучити користувача: {}"
 
 #. TRANSLATOR: In-chat error message, argument is a reason (text)
-#: ../td-client.cpp:5042 ../td-client.cpp:5072
+#: ../td-client.cpp:5059 ../td-client.cpp:5089
 #, c++-format
 msgid "Cannot add user to group: {}"
 msgstr "Неможливо додати користувача до групи: {}"
 
 #. TRANSLATOR: In-chat error message, argument is a reason (text)
-#: ../td-client.cpp:5046
+#: ../td-client.cpp:5063
 #, c++-format
 msgid "Cannot generate invite link: {}"
 msgstr "Неможливо створити посилання-запрошення: {}"
 
 #. TRANSLATOR: In-chat error message, after "Show invite link" was chosen for a chat that has none
-#: ../td-client.cpp:5136
+#: ../td-client.cpp:5153
 msgid ""
 "This chat has no public link or invite link, and only its administrators can "
 "create one"
@@ -1752,12 +1757,12 @@ msgstr ""
 
 #. "description" is hard-coded in bitlbee as possible field for chat topic
 #. TRANSLATOR: Groupchat infobox key
-#: ../td-client.cpp:5156
+#: ../td-client.cpp:5173
 msgid "Description"
 msgstr "Опис"
 
 #. TRANSLATOR: 2FA setup confirmation dialog, secondary content, argument is an e-mail description (address and code length)
-#: ../td-client.cpp:5242
+#: ../td-client.cpp:5259
 #, c++-format
 msgid ""
 "Password will be changed after new e-mail is confirmed\n"
@@ -1770,156 +1775,156 @@ msgstr ""
 #. TRANSLATOR: 2FA success notification, title
 #. TRANSLATOR: 2FA failure notification, title
 #. TRANSLATOR: 2FA settings, title
-#: ../td-client.cpp:5245 ../td-client.cpp:5265 ../td-client.cpp:5291
-#: ../td-client.cpp:5314 ../td-client.cpp:5318 ../tdlib-purple.cpp:1972
+#: ../td-client.cpp:5262 ../td-client.cpp:5282 ../td-client.cpp:5308
+#: ../td-client.cpp:5331 ../td-client.cpp:5335 ../tdlib-purple.cpp:1972
 msgid "Two-factor authentication"
 msgstr "Двофакторна автентифікація"
 
 #. TRANSLATOR: 2FA setup confirmation dialog, primary content
-#: ../td-client.cpp:5247
+#: ../td-client.cpp:5264
 msgid "Enter verification code received in the e-mail"
 msgstr "Введіть код підтвердження з електронного листа"
 
 #. TRANSLATOR: 2FA success notification, primary content
-#: ../td-client.cpp:5267
+#: ../td-client.cpp:5284
 msgid "Password set"
 msgstr "Пароль встановлено"
 
 #. TRANSLATOR: 2FA success notification, primary content
-#: ../td-client.cpp:5269
+#: ../td-client.cpp:5286
 msgid "Password cleared"
 msgstr "Пароль вилучено"
 
 #. TRANSLATOR: 2FA success notification, secondary content
-#: ../td-client.cpp:5271
+#: ../td-client.cpp:5288
 msgid "Recovery e-mail is configured"
 msgstr "Адресу для відновлення налаштовано"
 
 #. TRANSLATOR: 2FA success notification, secondary content
-#: ../td-client.cpp:5273
+#: ../td-client.cpp:5290
 msgid "No recovery e-mail configured"
 msgstr "Адресу для відновлення не налаштовано"
 
 #. TRANSLATOR: 2FA setup confirmation dialog, e-mail description
-#: ../td-client.cpp:5282
+#: ../td-client.cpp:5299
 #, c++-format
 msgid "Code sent to {0} (length: {1})"
 msgstr "Код надіслано на {0} (довжина: {1})"
 
 #. TRANSLATOR: 2FA failure notification, primary content
-#: ../td-client.cpp:5293
+#: ../td-client.cpp:5310
 msgid "Failed to set password"
 msgstr "Не вдалося встановити пароль"
 
 #. TRANSLATOR: 2FA failure notification, content
-#: ../td-client.cpp:5320
+#: ../td-client.cpp:5337
 msgid "Looks like the code was wrong"
 msgstr "Схоже, код був неправильний"
 
 #. TRANSLATOR: In-chat error message
-#: ../td-client.cpp:5406
+#: ../td-client.cpp:5423
 msgid "Unable to send message: The message is too large."
 msgstr "Неможливо надіслати повідомлення: воно надто велике."
 
 #. TRANSLATOR: In-chat error message
-#: ../td-client.cpp:5409
+#: ../td-client.cpp:5426
 msgid "Unable to send message."
 msgstr "Неможливо надіслати повідомлення."
 
 #. TRANSLATOR: In-chat(?) error message, argument is an error description (text)
-#: ../td-client.cpp:5413
+#: ../td-client.cpp:5430
 #, c++-format
 msgid "Failed to open chat: {}"
 msgstr "Не вдалося відкрити розмову: {}"
 
 #. TRANSLATOR: Failure notification, content; the argument is why, such as that the user is not found.
-#: ../td-client.cpp:5486
+#: ../td-client.cpp:5503
 #, c++-format
 msgid "Cannot create secret chat: {}"
 msgstr "Не вдалося створити секретну розмову: {}"
 
 #. TRANSLATOR: Failure notification, title
-#: ../td-client.cpp:5489
+#: ../td-client.cpp:5506
 msgid "Failed to create secret chat"
 msgstr "Не вдалося створити секретну розмову"
 
 #. TRANSLATOR: Error dialog, primary content. Argument is a user's name.
-#: ../td-client.cpp:5516
+#: ../td-client.cpp:5533
 #, c++-format
 msgid "Cannot block {}"
 msgstr "Не вдається заблокувати {}"
 
 #. TRANSLATOR: Error dialog, primary content. Argument is a user's name.
-#: ../td-client.cpp:5518
+#: ../td-client.cpp:5535
 #, c++-format
 msgid "Cannot unblock {}"
 msgstr "Не вдається розблокувати {}"
 
 #. TRANSLATOR: Block dialog, primary content. Argument is a user's name.
-#: ../td-client.cpp:5553
+#: ../td-client.cpp:5570
 #, c++-format
 msgid "Block {}?"
 msgstr "Заблокувати {}?"
 
 #. TRANSLATOR: Block dialog, title
-#: ../td-client.cpp:5555
+#: ../td-client.cpp:5572
 msgid "Block user"
 msgstr "Заблокувати користувача"
 
 #. TRANSLATOR: Block dialog, secondary content
-#: ../td-client.cpp:5557
+#: ../td-client.cpp:5574
 msgid "They will not be able to write to you or call you."
 msgstr "Ця людина не зможе вам писати чи телефонувати."
 
 #. TRANSLATOR: Block dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:5564
+#: ../td-client.cpp:5581
 msgid "_Block"
 msgstr "_Заблокувати"
 
 #. TRANSLATOR: In-chat error, after a message's sender was to be reported; followed by the reason.
 #. TRANSLATOR: In-chat error, after a report; followed by the reason.
-#: ../td-client.cpp:5606 ../td-client.cpp:5731
+#: ../td-client.cpp:5623 ../td-client.cpp:5748
 msgid "Cannot send the report"
 msgstr "Не вдається надіслати скаргу"
 
 #. TRANSLATOR: In-chat notification, not logged, after a message's sender was to be reported. Argument is their name.
-#: ../td-client.cpp:5615
+#: ../td-client.cpp:5632
 #, c++-format
 msgid "Telegram takes no report about {} from here."
 msgstr "Telegram не приймає звідси скарг на {}."
 
 #. TRANSLATOR: In-chat notification, after a report was sent.
-#: ../td-client.cpp:5677
+#: ../td-client.cpp:5694
 msgid "Reported to Telegram's moderators."
 msgstr "Скаргу надіслано модераторам Telegram."
 
 #. TRANSLATOR: Report dialog, title
-#: ../td-client.cpp:5692 ../td-client.cpp:5704
+#: ../td-client.cpp:5709 ../td-client.cpp:5721
 msgid "Report"
 msgstr "Скарга"
 
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:5694
+#: ../td-client.cpp:5711
 msgid "_Next"
 msgstr "_Далі"
 
 #. TRANSLATOR: Report dialog, primary content
-#: ../td-client.cpp:5706
+#: ../td-client.cpp:5723
 msgid "Tell Telegram's moderators more"
 msgstr "Розкажіть модераторам Telegram докладніше"
 
 #. TRANSLATOR: Report dialog, secondary content, when the details may be left out.
-#: ../td-client.cpp:5709
+#: ../td-client.cpp:5726
 msgid "This may be left empty."
 msgstr "Можна залишити порожнім."
 
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:5715
+#: ../td-client.cpp:5732
 msgid "_Report"
 msgstr "_Надіслати"
 
 #. TRANSLATOR: In-chat notification, not logged, after a chat was reported as a whole.
-#: ../td-client.cpp:5725
+#: ../td-client.cpp:5742
 msgid ""
 "Telegram wants messages to go with this report: report one from its menu "
 "instead, by right-clicking it."
@@ -1928,7 +1933,7 @@ msgstr ""
 "одне з них з його меню, клацнувши правою кнопкою."
 
 #. TRANSLATOR: Buddy infobox, key
-#: ../tdlib-purple.cpp:46 ../user-info.cpp:141
+#: ../tdlib-purple.cpp:46 ../user-info.cpp:142
 msgid "Last online"
 msgstr "Востаннє в мережі"
 
@@ -2435,32 +2440,32 @@ msgid "last month"
 msgstr "протягом місяця"
 
 #. TRANSLATOR: Link under a contact's picture, in their information, to the picture at its full size. Its size follows, as in "Full size, 120 KiB".
-#: ../user-info.cpp:104
+#: ../user-info.cpp:105
 msgid "Full size"
 msgstr "Повний розмір"
 
 #. TRANSLATOR: Buddy infobox, key, before links to the pictures a contact had before, by their dates.
-#: ../user-info.cpp:121
+#: ../user-info.cpp:122
 msgid "Earlier pictures"
 msgstr "Попередні зображення"
 
 #. TRANSLATOR: Buddy infobox, key
-#: ../user-info.cpp:129
+#: ../user-info.cpp:130
 msgid "First name"
 msgstr "Ім'я"
 
 #. TRANSLATOR: Buddy infobox, key
-#: ../user-info.cpp:131
+#: ../user-info.cpp:132
 msgid "Last name"
 msgstr "Прізвище"
 
 #. TRANSLATOR: Buddy infobox, key
-#: ../user-info.cpp:135
+#: ../user-info.cpp:136
 msgid "Phone number"
 msgstr "Номер телефону"
 
 #. TRANSLATOR: Buddy infobox, key
-#: ../user-info.cpp:146
+#: ../user-info.cpp:147
 msgid "Internal id"
 msgstr "Внутрішній ідентифікатор"
 
