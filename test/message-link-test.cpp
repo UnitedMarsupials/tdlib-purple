@@ -1694,3 +1694,90 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 }
+
+// The window of what is known of a conversation and of its messages of each kind, as Pidgin shows it
+class ConversationInfoTest: public MessageLinkTest {
+protected:
+    void SetUp() override
+    {
+        MessageLinkTest::SetUp();
+        setInfoWindowsUnseen(true);
+    }
+    void TearDown() override
+    {
+        closeInfoWindow(windowKey());
+        setInfoWindowsUnseen(false);
+        MessageLinkTest::TearDown();
+    }
+    std::string windowKey() { return "+" + selfPhoneNumber + "/" + std::to_string(chatIds[0]); }
+};
+
+TEST_F(ConversationInfoTest, FromMenu)
+{
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    GList *actions = pluginInfo().blist_node_menu(&buddy->node);
+    nodeMenuAction(&buddy->node, actions, "Media, files and links…");
+    g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+
+    // The first tab at once, with their earlier pictures; how many there are of each kind
+    std::vector<uint64_t> requestIds = tgl.verifyRequests({
+        make_object<getUserProfilePhotos>(userIds[0], 0, 100),
+        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterPhotoAndVideo>(), false),
+        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterDocument>(), false),
+        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterUrl>(), false),
+        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterAudio>(), false),
+        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterVoiceAndVideoNote>(),
+                                         false),
+        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterAnimation>(), false)
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    EXPECT_EQ("Asking Telegram…", getInfoTabText(window, 0));
+    tgl.reply(requestIds[0], make_object<chatPhotos>(0, std::vector<object_ptr<chatPhoto>>()));
+    time_t    epoch = 0;
+    struct tm local;
+    ASSERT_NE(nullptr, localtime_r(&epoch, &local));
+    EXPECT_EQ("First name: " + userFirstNames[0] + "<br>Last name: " + userLastNames[0] + "<br>"
+              "Phone number: " + userPhones[0] + "<br>Last online: " + purple_date_format_long(&local) + "<br>"
+              "Internal id: " + purpleUserName(0) + "<br>",
+              getInfoTabText(window, 0));
+    tgl.reply(requestIds[2], make_object<count>(2));
+    EXPECT_EQ("Files (2)", getInfoTabTitle(window, 2));
+    EXPECT_EQ("Photos and videos", getInfoTabTitle(window, 1));
+
+    // A tab filled when chosen: the newest of its kind, linked to as in the conversation
+    chooseInfoTab(window, 2);
+    tgl.verifyRequest(searchChatMessages(chatIds[0], nullptr, "", nullptr, 0, 0, 100,
+                                         make_object<searchMessagesFilterDocument>()));
+    std::vector<object_ptr<message>> found;
+    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                makeMessageDocument("notes.txt", "text/plain", ::makeFile(fileId, 10), "")));
+    tgl.reply(make_object<foundChatMessages>(2, std::move(found), 0));
+    time_t sent = date;
+    ASSERT_NE(nullptr, localtime_r(&sent, &local));
+    EXPECT_EQ("<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
+              userLastNames[0] + ": <a href=\"" + link() + "\">notes.txt [text/plain]</a><br>"
+              "<br><i>The newest 1 of 2.</i>",
+              getInfoTabText(window, 2));
+
+    // The links in its messages
+    chooseInfoTab(window, 3);
+    tgl.verifyRequest(searchChatMessages(chatIds[0], nullptr, "", nullptr, 0, 0, 100,
+                                         make_object<searchMessagesFilterUrl>()));
+    auto text = makeFormattedText("see https://example.org");
+    text->entities_.push_back(make_object<textEntity>(4, 19, make_object<textEntityTypeUrl>()));
+    found.clear();
+    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                make_object<messageText>(std::move(text), nullptr, nullptr)));
+    tgl.reply(make_object<foundChatMessages>(1, std::move(found), 0));
+    EXPECT_EQ("<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
+              userLastNames[0] + ": <a href=\"https://example.org\">https://example.org</a><br>",
+              getInfoTabText(window, 3));
+
+    // Asked for again, as by "Get Info", the window is brought up rather than opened anew
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+}

@@ -97,6 +97,7 @@ add_library(telegram-tdlib SHARED
     clipboard.cpp
     thumbnail.cpp
     rich-message.cpp
+    user-info.cpp
 )
 
 #target_compile_options(telegram-tdlib PRIVATE -Wmissing-declarations)

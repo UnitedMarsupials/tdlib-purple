@@ -595,6 +595,25 @@ Open "Get Info" of a contact who has a picture, and has changed it at least once
 
 Since: the window showed no picture at all.
 
+### F12. A conversation's media, files and links
+
+In the buddy list, right-click a contact, then the test group, and choose "Media, files and
+links…"; then "Get Info" of the contact.
+
+* A window opens, titled with the conversation's name, with tabs: "Information", "Photos and
+  videos", "Files", "Links", "Music", "Voice messages", "GIFs". Each but the first soon shows how
+  many there are, as "Files (5)".
+* "Information" of the contact is what F11 describes; of the group, its name, its members, its
+  public link and description, if it has them.
+* Choosing a tab says "Asking Telegram…", then lists the newest 100 of its kind, newest first,
+  each with its date and sender; with more, it ends saying how many there are.
+* A file's or a picture's link opens it as in the conversation, F10's checks and all; a link in
+  "Links" opens in the browser.
+* "Get Info" of the contact, with the window open, brings it up rather than opening another.
+  Closing the window, and then choosing a tab's link in Pidgin's other windows, works as before.
+
+Since: none of this was there; only the phone app had it.
+
 ## Groups
 
 ### G1. A group's news

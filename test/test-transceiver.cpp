@@ -179,6 +179,30 @@ static void compare(const downloadFile &actual, const downloadFile &expected)
     COMPARE(synchronous_);
 }
 
+static void compare(const getChatMessageCount &actual, const getChatMessageCount &expected)
+{
+    COMPARE(chat_id_);
+    ASSERT_EQ(nullptr, actual.topic_id_);
+    ASSERT_NE(nullptr, actual.filter_);
+    ASSERT_NE(nullptr, expected.filter_);
+    COMPARE(filter_->get_id());
+    COMPARE(return_local_);
+}
+
+static void compare(const searchChatMessages &actual, const searchChatMessages &expected)
+{
+    COMPARE(chat_id_);
+    ASSERT_EQ(nullptr, actual.topic_id_);
+    COMPARE(query_);
+    ASSERT_EQ(nullptr, actual.sender_id_);
+    COMPARE(from_message_id_);
+    COMPARE(offset_);
+    COMPARE(limit_);
+    ASSERT_NE(nullptr, actual.filter_);
+    ASSERT_NE(nullptr, expected.filter_);
+    COMPARE(filter_->get_id());
+}
+
 static void compare(const getUserProfilePhotos &actual, const getUserProfilePhotos &expected)
 {
     COMPARE(user_id_);
@@ -829,6 +853,8 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(getChatEventLog)
         C(downloadFile)
         C(getUserProfilePhotos)
+        C(getChatMessageCount)
+        C(searchChatMessages)
         case sendMessage::ID:
             compare(static_cast<const sendMessage &>(actual), static_cast<const sendMessage &>(expected),
                     m_inputPhotoPaths);

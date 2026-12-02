@@ -20,3 +20,4 @@ td-client.cpp
 tdlib-purple.cpp
 thumbnail.cpp
 transceiver.cpp
+user-info.cpp
