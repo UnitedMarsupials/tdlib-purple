@@ -1,0 +1,232 @@
+#include "download-check.h"
+#include "buildopt.h"
+#include "clipboard.h"
+#include "config.h"
+#include "format.h"
+#include "translate.h"
+#include <purple.h>
+#include <gio/gio.h>
+#include <glib/gstdio.h>
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <algorithm>
+#include <set>
+#include <vector>
+#if defined(__APPLE__) || (!defined(HAVE_EXTATTR_SET_FILE) && defined(HAVE_SETXATTR))
+#include <sys/xattr.h>
+#elif defined(HAVE_EXTATTR_SET_FILE)
+#include <sys/types.h>
+#include <sys/extattr.h>
+#endif
+
+// Shared-mime-info's types of programs, and of what starts one: a file of one of these, or of a kind
+// of one, as scripts are kinds of executables
+static const char *const PROGRAM_TYPES[] = {
+    "application/x-executable", "application/x-sharedlib", "application/x-pie-executable",
+    "application/x-desktop", "application/x-ms-shortcut", "application/x-msi",
+    "application/vnd.android.package-archive", "application/x-java-archive",
+};
+
+// What publishes the files marked
+static const char MARK_PUBLISHER[] = "tdlib-purple";
+
+// A MIME type without its parameters, such as a charset, which say nothing of what the file is
+static std::string getBaseType(const std::string &mimeType)
+{
+    std::string base = mimeType.substr(0, mimeType.find(';'));
+    base.erase(0, base.find_first_not_of(" \t"));
+    base.erase(base.find_last_not_of(" \t") + 1);
+    std::transform(base.begin(), base.end(), base.begin(), [](char c) { return g_ascii_tolower(c); });
+    return base;
+}
+
+// The MIME type as GIO's content type, if shared-mime-info knows it, aliases resolved; empty if it
+// does not, or the type says nothing, as such cannot be compared
+static std::string getKnownType(const std::string &mimeType)
+{
+    static std::set<std::string> registered;
+    if (registered.empty()) {
+        GList *types = g_content_types_get_registered();
+        for (GList *item = types; item; item = item->next)
+            registered.insert(static_cast<const char *>(item->data));
+        g_list_free_full(types, g_free);
+    }
+
+    std::string base = getBaseType(mimeType);
+    if (base.empty() || (base == "application/octet-stream"))
+        return "";
+    gchar      *type   = g_content_type_from_mime_type(base.c_str());
+    std::string result = (type && registered.count(type)) ? type : "";
+    g_free(type);
+    return result;
+}
+
+static bool isProgram(const std::string &type)
+{
+    for (const char *program: PROGRAM_TYPES) {
+        std::string known = getKnownType(program);
+        if (!known.empty() && g_content_type_is_a(type.c_str(), known.c_str()))
+            return true;
+    }
+    return false;
+}
+
+// A program by its first bytes, where GIO tells nothing of it, as on Windows, which guesses only by
+// names: a Windows or DOS program, an ELF or Mach-O one, or a script; its MIME type, or empty
+static std::string findProgramStart(const std::string &path)
+{
+    static const struct {
+        const char *start;
+        size_t      length;
+        const char *type;
+    } PROGRAM_STARTS[] = {
+        {"MZ",               2, "application/x-msdownload"},
+        {"\x7f" "ELF",       4, "application/x-executable"},
+        {"\xfe\xed\xfa\xce", 4, "application/x-mach-binary"},
+        {"\xfe\xed\xfa\xcf", 4, "application/x-mach-binary"},
+        {"\xce\xfa\xed\xfe", 4, "application/x-mach-binary"},
+        {"\xcf\xfa\xed\xfe", 4, "application/x-mach-binary"},
+        {"#!",               2, "application/x-shellscript"},
+    };
+    char  start[4] = {};
+    FILE *file     = g_fopen(path.c_str(), "rb");
+    if (!file)
+        return "";
+    size_t length = fread(start, 1, sizeof(start), file);
+    fclose(file);
+    for (const auto &program: PROGRAM_STARTS)
+        if ((length >= program.length) && !memcmp(start, program.start, program.length))
+            return program.type;
+    return "";
+}
+
+// One of the two is a kind of the other: a word processor's document is a ZIP archive, CSV is text
+static bool isSameKind(const std::string &first, const std::string &second)
+{
+    return g_content_type_is_a(first.c_str(), second.c_str()) ||
+           g_content_type_is_a(second.c_str(), first.c_str());
+}
+
+FileFinding inspectDownload(const std::string &path, const std::string &statedType, int64_t statedSize)
+{
+    FileFinding              result;
+    std::vector<std::string> notes;
+    result.path = path;
+
+    GStatBuf status;
+    if ((statedSize > 0) && (g_stat(path.c_str(), &status) == 0) && (status.st_size != statedSize))
+        // TRANSLATOR: Note on a file downloaded, next to its link. Arguments are the sizes in bytes.
+        notes.push_back(formatMessage(_("said to be {0} bytes, but {1}"),
+                                      {std::to_string(statedSize), std::to_string(status.st_size)}));
+
+    // By its first bytes alone, as shared-mime-info knows them
+    std::string detectedMime = guessMimeType(path);
+    std::string detected     = getKnownType(detectedMime);
+    std::string stated       = getKnownType(statedType);
+    bool        program      = !detected.empty() && isProgram(detected);
+    // Windows' GIO takes anything printable for text, a script too
+    if (!program) {
+        std::string programMime = findProgramStart(path);
+        if (!programMime.empty()) {
+            detectedMime = programMime;
+            program      = true;
+        }
+    }
+    if (program) {
+        if (stated.empty() || isProgram(stated))
+            // TRANSLATOR: Note on a file downloaded, next to its link. Argument is a MIME type, such as application/x-executable.
+            notes.push_back(formatMessage(_("a program ({}): do not open programs from strangers"), detectedMime));
+        else {
+            result.disguised = true;
+            // TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
+            notes.push_back(formatMessage(_("said to be {0}, but a program ({1})"),
+                                          {getBaseType(statedType), detectedMime}));
+        }
+    } else if (!detected.empty() && !stated.empty() && !isSameKind(stated, detected))
+        // TRANSLATOR: Note on a file downloaded, next to its link. Arguments are MIME types: the one its sender gave, and the one found.
+        notes.push_back(formatMessage(_("said to be {0}, but seems like {1}"),
+                                      {getBaseType(statedType), detectedMime}));
+
+    for (const std::string &note: notes)
+        result.note += (result.note.empty() ? "" : "; ") + note;
+    if (!result.note.empty())
+        purple_debug_warning(config::pluginId, "%s: %s\n", path.c_str(), result.note.c_str());
+    return result;
+}
+
+std::string checkFileName(const std::string &name, const std::string &statedType)
+{
+    std::string stated    = getKnownType(statedType);
+    const char *extension = strrchr(name.c_str(), '.');
+    if (stated.empty() || !extension)
+        return "";
+
+    // What the name says is all that is asked here, although GIO, without the content, may not be
+    // sure of it: it is so for programs
+    gchar      *guessed   = g_content_type_guess(name.c_str(), nullptr, 0, nullptr);
+    gchar      *mime      = guessed ? g_content_type_get_mime_type(guessed) : nullptr;
+    std::string named     = mime ? getKnownType(mime) : "";
+    std::string namedMime = mime ? mime : "";
+    g_free(mime);
+    g_free(guessed);
+    if (named.empty())
+        return "";
+
+    if (isProgram(named) && !isProgram(stated))
+        // TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, and the end of its name, such as ".exe".
+        return formatMessage(_("said to be {0}, but named {1}, as programs are"), {getBaseType(statedType), extension});
+    if (!isSameKind(stated, named))
+        // TRANSLATOR: Note on a file not yet downloaded, next to its link. Arguments are the MIME type its sender gave, the end of its name, such as ".zip", and the MIME type of files so named.
+        return formatMessage(_("said to be {0}, but named {1}, as {2} is"),
+                             {getBaseType(statedType), extension, namedMime});
+    return "";
+}
+
+#if !defined(_WIN32) && !defined(__APPLE__) && (defined(HAVE_EXTATTR_SET_FILE) || defined(HAVE_SETXATTR))
+// One of freedesktop.org's common attributes, in the user's namespace
+static bool setUserAttribute(const std::string &path, const char *name, const std::string &value)
+{
+#if defined(HAVE_EXTATTR_SET_FILE)
+    return extattr_set_file(path.c_str(), EXTATTR_NAMESPACE_USER, name, value.data(), value.size()) >= 0;
+#else
+    std::string fullName = std::string("user.") + name;
+    return setxattr(path.c_str(), fullName.c_str(), value.data(), value.size(), 0) == 0;
+#endif
+}
+#endif
+
+bool markDownload(const std::string &path, [[maybe_unused]] const std::string &origin, std::string &error)
+{
+    if (!g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
+        return true;
+    bool marked = true;
+#if defined(_WIN32)
+    // The Mark of the Web, as browsers set it: a stream of the file's own, of the Internet zone, which
+    // Explorer, SmartScreen and Office warn of
+    std::string zone = "[ZoneTransfer]\r\nZoneId=3\r\n";
+    if (!origin.empty())
+        zone += "ReferrerUrl=" + origin + "\r\n";
+    FILE *stream = g_fopen((path + ":Zone.Identifier").c_str(), "wb");
+    marked = stream && (fwrite(zone.data(), 1, zone.size(), stream) == zone.size());
+    if (stream && (fclose(stream) != 0))
+        marked = false;
+#elif defined(__APPLE__)
+    // The quarantine, as browsers and Mail set it, which Gatekeeper asks about before a program is
+    // opened: downloaded, when, and by what
+    char value[64];
+    snprintf(value, sizeof(value), "0081;%08lx;%s;", static_cast<unsigned long>(time(nullptr)), MARK_PUBLISHER);
+    marked = setxattr(path.c_str(), "com.apple.quarantine", value, strlen(value), 0, 0) == 0;
+#elif defined(HAVE_EXTATTR_SET_FILE) || defined(HAVE_SETXATTR)
+    // Nothing heeds them yet, but they are where a file's origin is looked for
+    marked = (origin.empty() || setUserAttribute(path, "xdg.origin.url", origin)) &&
+             setUserAttribute(path, "xdg.publisher", MARK_PUBLISHER);
+#endif
+    if (!marked) {
+        error = g_strerror(errno);
+        purple_debug_warning(config::pluginId, "Could not mark %s as downloaded: %s\n", path.c_str(),
+                             error.c_str());
+    }
+    return marked;
+}

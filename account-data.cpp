@@ -1190,6 +1190,52 @@ std::vector<int32_t> TdAccountData::getStandIns(ChatId chatId, MessageId message
     return (it != m_standIns.end()) ? it->second : std::vector<int32_t>();
 }
 
+void TdAccountData::setFileFinding(ChatId chatId, MessageId messageId, const std::string &variant,
+                                   const FileFinding &finding)
+{
+    auto key = std::make_tuple(chatId, messageId, variant);
+    if (finding.note.empty())
+        m_checkedFiles.erase(key);
+    else if ((m_checkedFiles[key].finding.note != finding.note) || (m_checkedFiles[key].finding.path != finding.path))
+        m_checkedFiles[key] = CheckedFile{finding, false};
+}
+
+const FileFinding *TdAccountData::getFileFinding(ChatId chatId, MessageId messageId,
+                                                 const std::string &variant) const
+{
+    auto it = m_checkedFiles.find(std::make_tuple(chatId, messageId, variant));
+    return (it != m_checkedFiles.end()) ? &it->second.finding : nullptr;
+}
+
+bool TdAccountData::tellFileFinding(ChatId chatId, MessageId messageId, const std::string &variant)
+{
+    auto it = m_checkedFiles.find(std::make_tuple(chatId, messageId, variant));
+    if ((it == m_checkedFiles.end()) || it->second.told)
+        return false;
+    it->second.told = true;
+    return true;
+}
+
+void TdAccountData::forgetFileFindings(ChatId chatId, MessageId messageId)
+{
+    auto it = m_checkedFiles.lower_bound(std::make_tuple(chatId, messageId, std::string()));
+    while ((it != m_checkedFiles.end()) && (std::get<0>(it->first) == chatId) &&
+           (std::get<1>(it->first) == messageId))
+        it = m_checkedFiles.erase(it);
+    m_fileReplacements[ShownMessageKey(chatId, messageId)]++;
+}
+
+unsigned TdAccountData::countFileReplacements(ChatId chatId, MessageId messageId) const
+{
+    auto it = m_fileReplacements.find(ShownMessageKey(chatId, messageId));
+    return (it != m_fileReplacements.end()) ? it->second : 0;
+}
+
+bool TdAccountData::setMarkingFailed(ChatId chatId)
+{
+    return m_unmarkedChats.insert(chatId).second;
+}
+
 void TdAccountData::setConversionFailed(int32_t fileId)
 {
     m_unconvertedStickers.insert(fileId);

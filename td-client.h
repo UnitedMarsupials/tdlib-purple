@@ -121,6 +121,8 @@ public:
 
     void createSecretChat(const char *buddyName);
 
+    // A file of the chat could not be marked as downloaded: told in it, the first time only
+    void reportUnmarked(ChatId chatId, const std::string &path, const std::string &error);
     // A link to the message's file was clicked: fetches the file, if need be, and opens it, or puts it
     // on the clipboard; a variant, if given, names one of the sizes a photo or video comes in
     enum class FileUse { Open, Copy };
@@ -445,8 +447,11 @@ private:
     void showEditRefused(ChatId chatId, const std::string &reason);
     void replaceMedia(ChatId chatId, MessageId messageId, const PlaceholderUse &use,
                       std::shared_ptr<td::td_api::formattedText> caption);
-    void finishOpeningFile(ChatId chatId, const std::string &key, FileUse use, const std::string &description,
-                           const std::string &path, bool picture, const std::string &error);
+    void finishOpeningFile(ChatId chatId, MessageId messageId, const std::string &variant, const std::string &key,
+                           FileUse use, const std::string &description, const std::string &path, bool picture,
+                           const std::string &error);
+    void checkFetchedFile(ChatId chatId, MessageId messageId, const std::string &variant, const std::string &path,
+                          const std::string &statedType, int64_t statedSize, const std::string &origin);
 };
 
 #endif

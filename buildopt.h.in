@@ -45,4 +45,8 @@
 
 #cmakedefine NoPidgin
 
+// The user's extended attributes, as the BSDs set them, or as Linux does
+#cmakedefine HAVE_EXTATTR_SET_FILE
+#cmakedefine HAVE_SETXATTR
+
 #endif

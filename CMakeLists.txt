@@ -66,6 +66,11 @@ else (IS_ABSOLUTE "${SHARE_INSTALL_PREFIX}")
     set(LOCALE_DIR "${CMAKE_INSTALL_PREFIX}/${SHARE_INSTALL_PREFIX}/locale")
 endif (IS_ABSOLUTE "${SHARE_INSTALL_PREFIX}")
 
+# Extended attributes of the user's, to mark files downloaded with: the BSDs' or Linux's
+include(CheckSymbolExists)
+check_symbol_exists(extattr_set_file "sys/types.h;sys/extattr.h" HAVE_EXTATTR_SET_FILE)
+check_symbol_exists(setxattr "sys/types.h;sys/xattr.h" HAVE_SETXATTR)
+
 configure_file(buildopt.h.in buildopt.h)
 configure_file(config.cpp.in config.cpp)
 
@@ -83,6 +88,7 @@ add_library(telegram-tdlib SHARED
     custom-emoji.cpp
     media-variants.cpp
     file-transfer.cpp
+    download-check.cpp
     call.cpp
     identifiers.cpp
     secret-chat.cpp

@@ -6,6 +6,8 @@
 #include "receiving.h"
 #include "sticker.h"
 #include "purple-info.h"
+#include "download-check.h"
+#include "td-client.h"
 #include <unistd.h>
 #include <climits>
 
@@ -149,8 +151,11 @@ static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfe
 
 struct DownloadData {
     TdAccountData *account;
+    ChatId         chatId;
+    std::string    origin; // to mark the file saved with
 
-    explicit DownloadData(TdAccountData &account) : account(&account) {}
+    DownloadData(TdAccountData &account, ChatId chatId, const std::string &origin)
+    : account(&account), chatId(chatId), origin(origin) {}
 };
 
 // A download transfer's data, taken from it, to be freed
@@ -282,7 +287,7 @@ static void startInlineDownloadProgress(DownloadRequest &request, TdAccountData 
     if (!purple_xfer_is_canceled(xfer)) {
         // purple_xfer_start didn't fail to re-open the temporary file, so now really start tracking
         // the progress
-        xfer->data = new DownloadData(account);
+        xfer->data = new DownloadData(account, ChatId::invalid, std::string());
         purple_xfer_set_cancel_recv_fnc(xfer, cancelDownload);
         account.addFileTransfer(request.fileId, xfer, ChatId::invalid);
     } else
@@ -419,7 +424,22 @@ struct DownloadWrapup {
     FILE                *tdlibFile;
     std::string          tdlibPath;
     std::vector<uint8_t> buffer; // for each chunk
+    ChatId               chatId;
+    std::string          origin;
 };
+
+// The file saved marked as downloaded; where it cannot be, that is told once in the chat, by the
+// account's client if it is still connected, as the copying may outlast it
+static void markSavedFile(const DownloadWrapup &wrapup)
+{
+    std::string     error;
+    const char     *path   = purple_xfer_get_local_filename(wrapup.download);
+    PurpleTdClient *client = nullptr;
+    if (path && !markDownload(path, wrapup.origin, error))
+        client = getTdClient(purple_xfer_get_account(wrapup.download));
+    if (client)
+        client->reportUnmarked(wrapup.chatId, path, error);
+}
 
 static gboolean wrapupDownload(void *data)
 {
@@ -450,6 +470,8 @@ static gboolean wrapupDownload(void *data)
         purple_xfer_write_file(wrapupData->download, wrapupData->buffer.data(), bytesRead);
 
         if (last) {
+            // Before it is said to be complete, as whatever listens for that may move it
+            markSavedFile(*wrapupData);
             purple_xfer_set_completed(wrapupData->download, TRUE);
             purple_xfer_end(wrapupData->download);
         }
@@ -497,6 +519,8 @@ static void standardDownloadResponse(TdAccountData *account, uint64_t requestId,
             idleData->download = download;
             idleData->tdlibFile = f;
             idleData->tdlibPath = path;
+            idleData->chatId    = data ? data->chatId : ChatId::invalid;
+            idleData->origin    = data ? data->origin : std::string();
             purple_xfer_ref(download);
             if (AccountThread::isSingleThread()) {
                 while (wrapupDownload(idleData) == G_SOURCE_CONTINUE) ;
@@ -542,7 +566,7 @@ static void startStandardDownload(PurpleXfer *xfer)
 }
 
 void requestStandardDownload(ChatId chatId, const TgMessageInfo &message, const std::string &fileName,
-                             const td::td_api::file &file, TdAccountData &account)
+                             const td::td_api::file &file, const std::string &origin, TdAccountData &account)
 {
     std::string who = getDownloadXferPeerName(chatId, message, account);
     PurpleXfer *xfer = purple_xfer_new (account.purpleAccount, PURPLE_XFER_RECEIVE, who.c_str());
@@ -550,7 +574,7 @@ void requestStandardDownload(ChatId chatId, const TgMessageInfo &message, const 
     purple_xfer_set_cancel_recv_fnc(xfer, cancelDownload);
     purple_xfer_set_filename(xfer, fileName.c_str());
     purple_xfer_set_size(xfer, getFileSize(file));
-    xfer->data = new DownloadData(account);
+    xfer->data = new DownloadData(account, chatId, origin);
     account.addFileTransfer(file.id_, xfer, ChatId::invalid);
     purple_xfer_request(xfer);
 }

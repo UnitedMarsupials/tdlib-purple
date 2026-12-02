@@ -43,6 +43,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../custom-emoji.cpp
     ../media-variants.cpp
     ../file-transfer.cpp
+    ../download-check.cpp
     ../call.cpp
     ../identifiers.cpp
     ../secret-chat.cpp
