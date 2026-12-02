@@ -1626,8 +1626,8 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     loginWithOneContact();
 
     auto update = standardUpdateUser(0);
-    update->user_->profile_photo_ = make_object<profilePhoto>(currentId, ::makeFile(smallId, 1000, iconPath),
-                                                              ::makeFile(bigId, 100000), nullptr, false, false);
+    update->user_->profile_photo_ = makeProfilePhoto(currentId, ::makeFile(smallId, 1000, iconPath),
+                                                     ::makeFile(bigId, 100000));
     tgl.update(std::move(update));
     gchar *data = nullptr;
     gsize  size = 0;
@@ -1639,20 +1639,19 @@ TEST_F(MessageLinkTest, ProfilePhotos)
         std::vector<object_ptr<chatPhoto>> photos;
         for (int64_t id: {currentId, earlierId}) {
             std::vector<object_ptr<photoSize>> sizes;
-            sizes.push_back(make_object<photoSize>("a", ::makeFile(id == currentId ? smallId : oldId - 10, 1000),
-                                                   160, 160, std::vector<int32_t>()));
-            sizes.push_back(make_object<photoSize>("c", ::makeFile(id == currentId ? bigId : oldId, 80000),
-                                                   640, 640, std::vector<int32_t>()));
-            photos.push_back(make_object<chatPhoto>(id, added, nullptr, std::move(sizes), nullptr, nullptr, nullptr));
+            sizes.push_back(makePhotoSize(::makeFile(id == currentId ? smallId : oldId - 10, 1000), 160, 160));
+            sizes.push_back(makePhotoSize(::makeFile(id == currentId ? bigId : oldId, 80000), 640, 640));
+            photos.push_back(makeChatPhoto(id, added, std::move(sizes)));
         }
-        return make_object<chatPhotos>(2, std::move(photos));
+        return makeChatPhotos(std::move(photos));
     };
     pluginInfo().get_info(connection, purpleUserName(0).c_str());
-    tgl.verifyRequest(getUserProfilePhotos(userIds[0], 0, 100));
+    tgl.verifyRequest(*makeGetUserProfilePhotos(userIds[0], 0, 100));
     tgl.reply(makePhotos());
 
-    const std::string photoLink   = "tdlib://%2B" + selfPhoneNumber + "/user/" + std::to_string(userIds[0]);
-    const std::string earlierLink = photoLink + "/" + std::to_string(earlierId);
+    const std::string userLink    = "tdlib://%2B" + selfPhoneNumber + "/user/" + std::to_string(userIds[0]);
+    const std::string photoLink   = userLink + "/" + std::to_string(currentId);
+    const std::string earlierLink = userLink + "/" + std::to_string(earlierId);
     time_t    addedTime = added;
     struct tm local;
     ASSERT_NE(nullptr, localtime_r(&addedTime, &local));
@@ -1681,15 +1680,15 @@ TEST_F(MessageLinkTest, ProfilePhotos)
 
     // An earlier one, found in the list as it is now; TDLib has it already
     tgprpl_open_message_link(earlierLink.c_str());
-    tgl.verifyRequest(getUserProfilePhotos(userIds[0], 0, 100));
+    tgl.verifyRequest(*makeGetUserProfilePhotos(userIds[0], 0, 100));
     auto photos = makePhotos();
     photos->photos_[1]->sizes_[1]->photo_ = ::makeFile(oldId, 80000, "/path/old.jpg");
     tgl.reply(std::move(photos));
     prpl.verifyEvents(NotifyUriEvent("file:///path/old.jpg"));
 
     // One they no longer have: nothing opened, nor downloaded
-    tgprpl_open_message_link((photoLink + "/599").c_str());
-    tgl.verifyRequest(getUserProfilePhotos(userIds[0], 0, 100));
+    tgprpl_open_message_link((userLink + "/599").c_str());
+    tgl.verifyRequest(*makeGetUserProfilePhotos(userIds[0], 0, 100));
     tgl.reply(makePhotos());
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
@@ -1723,19 +1722,18 @@ TEST_F(ConversationInfoTest, FromMenu)
 
     // The first tab at once, with their earlier pictures; how many there are of each kind
     std::vector<uint64_t> requestIds = tgl.verifyRequests({
-        make_object<getUserProfilePhotos>(userIds[0], 0, 100),
-        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterPhotoAndVideo>(), false),
-        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterDocument>(), false),
-        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterUrl>(), false),
-        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterAudio>(), false),
-        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterVoiceAndVideoNote>(),
-                                         false),
-        make_object<getChatMessageCount>(chatIds[0], nullptr, make_object<searchMessagesFilterAnimation>(), false)
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
     });
     InfoWindowRef window = findInfoWindow(windowKey());
     ASSERT_NE(nullptr, window);
     EXPECT_EQ("Asking Telegram…", getInfoTabText(window, 0));
-    tgl.reply(requestIds[0], make_object<chatPhotos>(0, std::vector<object_ptr<chatPhoto>>()));
+    tgl.reply(requestIds[0], makeChatPhotos({}));
     time_t    epoch = 0;
     struct tm local;
     ASSERT_NE(nullptr, localtime_r(&epoch, &local));
@@ -1749,12 +1747,11 @@ TEST_F(ConversationInfoTest, FromMenu)
 
     // A tab filled when chosen: the newest of its kind, linked to as in the conversation
     chooseInfoTab(window, 2);
-    tgl.verifyRequest(searchChatMessages(chatIds[0], nullptr, "", nullptr, 0, 0, 100,
-                                         make_object<searchMessagesFilterDocument>()));
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
     std::vector<object_ptr<message>> found;
     found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
                                 makeMessageDocument("notes.txt", "text/plain", ::makeFile(fileId, 10), "")));
-    tgl.reply(make_object<foundChatMessages>(2, std::move(found), 0));
+    tgl.reply(makeFoundChatMessages(2, std::move(found)));
     time_t sent = date;
     ASSERT_NE(nullptr, localtime_r(&sent, &local));
     EXPECT_EQ("<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
@@ -1764,14 +1761,12 @@ TEST_F(ConversationInfoTest, FromMenu)
 
     // The links in its messages
     chooseInfoTab(window, 3);
-    tgl.verifyRequest(searchChatMessages(chatIds[0], nullptr, "", nullptr, 0, 0, 100,
-                                         make_object<searchMessagesFilterUrl>()));
-    auto text = makeFormattedText("see https://example.org");
-    text->entities_.push_back(make_object<textEntity>(4, 19, make_object<textEntityTypeUrl>()));
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterUrl>()));
+    auto text = makeTextMessage("see https://example.org");
+    text->text_->entities_.push_back(makeTextEntity(4, 19, make_object<textEntityTypeUrl>()));
     found.clear();
-    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
-                                make_object<messageText>(std::move(text), nullptr, nullptr)));
-    tgl.reply(make_object<foundChatMessages>(1, std::move(found), 0));
+    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date, std::move(text)));
+    tgl.reply(makeFoundChatMessages(1, std::move(found)));
     EXPECT_EQ("<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
               userLastNames[0] + ": <a href=\"https://example.org\">https://example.org</a><br>",
               getInfoTabText(window, 3));

@@ -146,6 +146,14 @@ object_ptr<file> makeFile(std::int32_t id, std::int64_t size, const std::string 
                           const std::string &uniqueId = "bleh");
 object_ptr<formattedText> makeFormattedText(const std::string &text);
 object_ptr<photo> makePhotoWithSizes(std::vector<object_ptr<photoSize>> &&sizes);
+object_ptr<profilePhoto> makeProfilePhoto(std::int64_t id, object_ptr<file> &&small, object_ptr<file> &&big);
+object_ptr<chatPhoto> makeChatPhoto(std::int64_t id, std::int32_t addedDate, std::vector<object_ptr<photoSize>> &&sizes);
+object_ptr<chatPhotos> makeChatPhotos(std::vector<object_ptr<chatPhoto>> &&photos);
+object_ptr<getUserProfilePhotos> makeGetUserProfilePhotos(std::int64_t userId, std::int32_t offset, std::int32_t limit);
+object_ptr<getChatMessageCount> makeGetChatMessageCount(std::int64_t chatId, object_ptr<SearchMessagesFilter> &&filter);
+object_ptr<searchChatMessages> makeSearchChatMessages(std::int64_t chatId, std::int32_t limit,
+                                                      object_ptr<SearchMessagesFilter> &&filter);
+object_ptr<foundChatMessages> makeFoundChatMessages(std::int32_t totalCount, std::vector<object_ptr<message>> &&messages);
 object_ptr<messageDocument> makeMessageDocument(const std::string &fileName, const std::string &mimeType,
                                                 object_ptr<file> &&document, const std::string &caption);
 object_ptr<updateMessageContent> makeUpdateMessageContent(std::int64_t chatId, std::int64_t messageId,

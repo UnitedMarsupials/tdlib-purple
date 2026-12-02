@@ -2896,8 +2896,10 @@ bool PurpleTdClient::showChatInfo(ChatId chatId)
         });
     // How many there are of each, in the tabs' titles, as the phone app has them
     for (int kind = 0; window && (kind < int(MessageKind::Count)); kind++) {
-        auto request = td::td_api::make_object<td::td_api::getChatMessageCount>(
-            chatId.value(), nullptr, makeKindFilter(MessageKind(kind)), false);
+        auto request = td::td_api::make_object<td::td_api::getChatMessageCount>();
+        request->chat_id_      = chatId.value();
+        request->filter_       = makeKindFilter(MessageKind(kind));
+        request->return_local_ = false;
         m_transceiver.sendQuery(std::move(request), [window, kind](uint64_t, TdObjectPtr object) {
             const td::td_api::count *count = objectAs<td::td_api::count>(object);
             if (count)
@@ -2937,8 +2939,12 @@ void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window,
         return;
     }
     MessageKind kind    = MessageKind(tab - 1);
-    auto        request = td::td_api::make_object<td::td_api::searchChatMessages>(
-        chatId.value(), nullptr, std::string(), nullptr, 0, 0, INFO_TAB_MESSAGES, makeKindFilter(kind));
+    auto        request = td::td_api::make_object<td::td_api::searchChatMessages>();
+    request->chat_id_         = chatId.value();
+    request->from_message_id_ = 0;
+    request->offset_          = 0;
+    request->limit_           = INFO_TAB_MESSAGES;
+    request->filter_          = makeKindFilter(kind);
     m_transceiver.sendQuery(std::move(request), [accountName, chatId, window, tab, kind](uint64_t, TdObjectPtr object) {
         PurpleTdClient *client = findConnected(accountName.c_str());
         if (!client)
@@ -3058,13 +3064,19 @@ std::string PurpleTdClient::makeFoundMessagesText(ChatId chatId, bool links, td:
     return html;
 }
 
+static constexpr unsigned PROFILE_PHOTOS_WAIT_SECONDS = 10;
+
 void PurpleTdClient::fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done)
 {
+    auto request = td::td_api::make_object<td::td_api::getUserProfilePhotos>();
+    request->user_id_ = userId.value();
+    request->offset_  = 0;
     // As many as the phone app pages through
-    auto request = td::td_api::make_object<td::td_api::getUserProfilePhotos>(userId.value(), 0, 100);
-    m_transceiver.sendQuery(std::move(request), [done](uint64_t, TdObjectPtr object) {
+    request->limit_   = 100;
+    // Not waited for longer, as what is known already is shown only then; none if it comes late
+    m_transceiver.sendQueryWithTimeout(std::move(request), [done](uint64_t, TdObjectPtr object) {
         done(objectAs<td::td_api::chatPhotos>(object));
-    });
+    }, PROFILE_PHOTOS_WAIT_SECONDS);
 }
 
 void PurpleTdClient::openUserPhoto(UserId userId, int64_t photoId, FileUse use)
