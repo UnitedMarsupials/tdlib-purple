@@ -65,9 +65,11 @@ static int readUserIcon(PurpleAccount *account, const td::td_api::user &user)
     return purple_imgstore_add_with_id(data, size, path.c_str());
 }
 
-// A link to a profile photo at its full size: what it is, and how much, if known
+// A link to a profile photo at its full size: what it is, and how much, if known, after the
+// markup given, if any, which the link covers too
 static std::string makeUserPhotoAnchor(PurpleAccount *account, UserId userId, int64_t photoId,
-                                       const td::td_api::file *photo, const std::string &what)
+                                       const td::td_api::file *photo, const std::string &what,
+                                       const std::string &before = std::string())
 {
     int64_t     bytes = photo ? (photo->size_ ? photo->size_ : photo->expected_size_) : 0;
     std::string label = what;
@@ -77,7 +79,8 @@ static std::string makeUserPhotoAnchor(PurpleAccount *account, UserId userId, in
         label += units;
         g_free(units);
     }
-    return "<a href=\"" + makeUserPhotoLink(account, userId, photoId) + "\">" + escapeForDisplay(label) + "</a>";
+    return "<a href=\"" + makeUserPhotoLink(account, userId, photoId) + "\">" + before + escapeForDisplay(label) +
+           "</a>";
 }
 
 // The user's profile photo, small, over a link to it at its full size, as the phone app opens it
@@ -88,21 +91,16 @@ static void addUserPhotos(PurpleNotifyUserInfo *info, PurpleAccount *account, co
 {
     const td::td_api::profilePhoto *current = user.profile_photo_.get();
     std::string html;
-    // The one shown, even if they change it while the window is open
-    std::string link = (current && current->big_ && messageLinksEnabled()) ?
-                       makeUserPhotoLink(account, getId(user), current->id_) : std::string();
     int         imageId = (current && canShowImages()) ? readUserIcon(account, user) : 0;
     if (imageId) {
-        // Clicked, the picture opens at its full size, as the link under it does
         imageIds.push_back(imageId);
-        html = makeInlineImageText(imageId, false);
-        if (!link.empty())
-            html = "<a href=\"" + link + "\">" + html + "</a>";
+        html = makeInlineImageText(imageId, false) + "<br>";
     }
-    if (!link.empty())
-        html += (html.empty() ? "" : "<br>") +
-                // TRANSLATOR: Link under a contact's picture, in their information, to the picture at its full size. Its size follows, as in "Full size, 120 KiB".
-                makeUserPhotoAnchor(account, getId(user), current->id_, current->big_.get(), _("Full size"));
+    // The picture and the words under it one link, as a video's cover and its link are in a
+    // conversation, to the one shown, even if they change it while the window is open
+    if (current && current->big_ && messageLinksEnabled())
+        // TRANSLATOR: Link under a contact's picture, in their information, to the picture at its full size. Its size follows, as in "Full size, 120 KiB".
+        html = makeUserPhotoAnchor(account, getId(user), current->id_, current->big_.get(), _("Full size"), html);
     if (!html.empty())
         purple_notify_user_info_add_pair(info, nullptr, html.c_str());
 

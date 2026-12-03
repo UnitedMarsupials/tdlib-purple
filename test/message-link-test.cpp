@@ -1662,8 +1662,8 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     std::string lastOnline = purple_date_format_long(&local);
     prpl.verifyEvents(NotifyUserInfoEvent(
         purpleUserName(0),
-        "<a href=\"" + photoLink + "\"><img id=\"" + std::to_string(getLastImgstoreId()) + "\"></a><br>"
-        "<a href=\"" + photoLink + "\">Full size, purple_str_size_to_units</a>\n"
+        "<a href=\"" + photoLink + "\"><img id=\"" + std::to_string(getLastImgstoreId()) + "\"><br>"
+        "Full size, purple_str_size_to_units</a>\n"
         "Earlier pictures: <a href=\"" + earlierLink + "\">" + date + ", purple_str_size_to_units</a>\n"
         "First name: " + userFirstNames[0] + "\n"
         "Last name: " + userLastNames[0] + "\n"
