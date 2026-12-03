@@ -2516,11 +2516,13 @@ static std::string getMembersText(const TdAccountData &account, const td::td_api
     return formatMessage(_("{0} and {1} more"), {text, std::to_string(more)});
 }
 
-// Whether entering the account's chat only opens its window, as on WhatsApp, Google Chat and
-// Telegram, where one is a member already: on IRC or XMPP it joins the room before everyone, and stays in it
+// Whether entering the account's chat only opens its window, as on WhatsApp, Google Chat, Discord
+// and Telegram, where one is a member already: on IRC or XMPP it joins the room before everyone,
+// and stays in it
 static bool entersLocally(PurpleAccount *account)
 {
-    static const char *const local[] = {config::pluginId, "prpl-hehoe-whatsmeow", "prpl-googlechat"};
+    static const char *const local[] = {config::pluginId, "prpl-hehoe-whatsmeow", "prpl-googlechat",
+                                         "prpl-hangouts", "prpl-eionrobb-discord", "prpl-facebook"};
     for (const char *id: local)
         if (!strcmp(purple_account_get_protocol_id(account), id))
             return true;
