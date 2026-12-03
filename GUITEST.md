@@ -583,6 +583,20 @@ said to be a PDF, cannot be sent so from Telegram's apps; the automated tests co
 
 Since: a file opened from its link went to the desktop's program for its name, whatever it was.
 
+### F11. A contact's pictures
+
+Open "Get Info" of a contact who has a picture, and has changed it at least once.
+
+* The window shows their picture, small, as their buddy's icon; under it, "Full size" and its
+  size; then "Earlier pictures", a link for each, with its date and time and size.
+* Clicking the picture, or "Full size", opens it as large as the phone app does; each earlier
+  one opens too. Opened again, it opens at once, not downloaded again.
+* Right-clicking any of these links offers "Copy the file", which copies the picture.
+* A contact without a picture shows neither; one who hides earlier ones from us shows only the
+  current.
+
+Since: the window showed no picture at all.
+
 ## Groups
 
 ### G1. A group's news

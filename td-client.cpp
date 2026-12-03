@@ -2835,6 +2835,101 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         });
 }
 
+static constexpr unsigned PROFILE_PHOTOS_WAIT_SECONDS = 10;
+
+void PurpleTdClient::fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done)
+{
+    auto request = td::td_api::make_object<td::td_api::getUserProfilePhotos>();
+    request->user_id_ = userId.value();
+    request->offset_  = 0;
+    // As many as the phone app pages through
+    request->limit_   = 100;
+    // Not waited for longer, as what is known already is shown only then; none if it comes late
+    m_transceiver.sendQueryWithTimeout(std::move(request), [done](uint64_t, TdObjectPtr object) {
+        done(objectAs<td::td_api::chatPhotos>(object));
+    }, PROFILE_PHOTOS_WAIT_SECONDS);
+}
+
+// The largest size of a profile photo
+const td::td_api::file *getLargestPhoto(const td::td_api::chatPhoto &photo)
+{
+    const td::td_api::photoSize *largest = nullptr;
+    for (const auto &size: photo.sizes_)
+        if (size && size->photo_ && (!largest || (size->width_ > largest->width_)))
+            largest = size.get();
+    return largest ? largest->photo_.get() : nullptr;
+}
+
+void PurpleTdClient::openUserPhoto(UserId userId, int64_t photoId, FileUse use)
+{
+    const td::td_api::user *user = m_data.getUser(userId);
+    if (user && user->profile_photo_ && (!photoId || (photoId == user->profile_photo_->id_))) {
+        openPhotoFile(user->profile_photo_->big_.get(), use);
+        return;
+    }
+    if (!photoId) {
+        openPhotoFile(nullptr, use);
+        return;
+    }
+    // An earlier one, by the list as it is now; gone from it if they deleted it since
+    fetchProfilePhotos(userId, [this, photoId, use](const td::td_api::chatPhotos *photos) {
+        if (!photos) {
+            // TRANSLATOR: Error dialog, secondary content, after the link to one of a contact's earlier pictures was clicked.
+            finishOpeningUserPhoto(use, std::string(), _("Telegram did not tell which pictures they have."));
+            return;
+        }
+        const td::td_api::file *found = nullptr;
+        for (size_t i = 0; !found && (i < photos->photos_.size()); i++)
+            if (photos->photos_[i] && (photos->photos_[i]->id_ == photoId))
+                found = getLargestPhoto(*photos->photos_[i]);
+        openPhotoFile(found, use);
+    });
+}
+
+// TDLib's copy, if it has one still, rather than another download
+void PurpleTdClient::openPhotoFile(const td::td_api::file *photo, FileUse use)
+{
+    if (!photo) {
+        // TRANSLATOR: Error dialog, secondary content, after the link to a contact's picture was clicked.
+        finishOpeningUserPhoto(use, std::string(), _("They have no such picture now."));
+        return;
+    }
+    if (photo->local_ && photo->local_->is_downloading_completed_) {
+        finishOpeningUserPhoto(use, photo->local_->path_, std::string());
+        return;
+    }
+    m_transceiver.sendQuery(makeDownloadFile(photo->id_, OPEN_DOWNLOAD_PRIORITY, true),
+        [this, use](uint64_t, TdObjectPtr object) {
+            const td::td_api::file *file = objectAs<td::td_api::file>(object);
+            if (file && file->local_ && file->local_->is_downloading_completed_)
+                finishOpeningUserPhoto(use, file->local_->path_, std::string());
+            else
+                finishOpeningUserPhoto(use, std::string(), getDisplayedError(object));
+        });
+}
+
+void PurpleTdClient::finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error)
+{
+    std::string reason = error;
+    if (!path.empty() && (use == FileUse::Copy)) {
+        if (copyFileToClipboard(path, true))
+            return;
+        reason = _("there is no clipboard to put it on");
+    } else if (!path.empty()) {
+        std::string uri = makeFileUri(path);
+        purple_debug_misc(config::pluginId, "Opening %s\n", uri.c_str());
+        purple_notify_uri(purple_account_get_connection(m_account), uri.c_str());
+        return;
+    }
+    purple_notify_error(purple_account_get_connection(m_account), config::pluginName,
+                        (use == FileUse::Copy) ?
+                        // TRANSLATOR: Error dialog, primary content, after "Copy the file" was chosen on the link to a contact's picture.
+                        _("Cannot copy the picture") :
+                        // TRANSLATOR: Error dialog, primary content, after the link to a contact's picture was clicked.
+                        _("Cannot open the picture"),
+                        reason.c_str());
+}
+
 void PurpleTdClient::checkFetchedFile(ChatId chatId, MessageId messageId, const std::string &variant,
                                       const std::string &path, const std::string &statedType, int64_t statedSize,
                                       const std::string &origin)

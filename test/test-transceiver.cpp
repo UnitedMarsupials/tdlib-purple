@@ -179,6 +179,13 @@ static void compare(const downloadFile &actual, const downloadFile &expected)
     COMPARE(synchronous_);
 }
 
+static void compare(const getUserProfilePhotos &actual, const getUserProfilePhotos &expected)
+{
+    COMPARE(user_id_);
+    COMPARE(offset_);
+    COMPARE(limit_);
+}
+
 static void compare(const object_ptr<messageSendOptions> &actual, const object_ptr<messageSendOptions> &expected)
 {
     ASSERT_EQ(nullptr, actual) << "not supported";
@@ -821,6 +828,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(viewMessages)
         C(getChatEventLog)
         C(downloadFile)
+        C(getUserProfilePhotos)
         case sendMessage::ID:
             compare(static_cast<const sendMessage &>(actual), static_cast<const sendMessage &>(expected),
                     m_inputPhotoPaths);
@@ -1121,6 +1129,41 @@ object_ptr<photoSize> makePhotoSize(object_ptr<file> &&photo, unsigned width, un
     result->width_  = width;
     result->height_ = height;
 
+    return result;
+}
+
+object_ptr<profilePhoto> makeProfilePhoto(std::int64_t id, object_ptr<file> &&small, object_ptr<file> &&big)
+{
+    auto result = make_object<profilePhoto>();
+    result->id_    = id;
+    result->small_ = std::move(small);
+    result->big_   = std::move(big);
+    return result;
+}
+
+object_ptr<chatPhoto> makeChatPhoto(std::int64_t id, std::int32_t addedDate, std::vector<object_ptr<photoSize>> &&sizes)
+{
+    auto result = make_object<chatPhoto>();
+    result->id_         = id;
+    result->added_date_ = addedDate;
+    result->sizes_      = std::move(sizes);
+    return result;
+}
+
+object_ptr<chatPhotos> makeChatPhotos(std::vector<object_ptr<chatPhoto>> &&photos)
+{
+    auto result = make_object<chatPhotos>();
+    result->total_count_ = photos.size();
+    result->photos_      = std::move(photos);
+    return result;
+}
+
+object_ptr<getUserProfilePhotos> makeGetUserProfilePhotos(std::int64_t userId, std::int32_t offset, std::int32_t limit)
+{
+    auto result = make_object<getUserProfilePhotos>();
+    result->user_id_ = userId;
+    result->offset_  = offset;
+    result->limit_   = limit;
     return result;
 }
 

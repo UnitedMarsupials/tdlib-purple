@@ -991,9 +991,23 @@ void *purple_notify_uri(void *, const char *uri)
     return nullptr;
 }
 
+struct _PurpleNotifyUserInfo {
+    std::string text;
+};
+
 PurpleNotifyUserInfo *purple_notify_user_info_new(void)
 {
-    return nullptr;
+    return new PurpleNotifyUserInfo;
+}
+
+const char *purple_buddy_icons_get_cache_dir(void)
+{
+    return "/nonexistent";
+}
+
+void purple_notify_user_info_destroy(PurpleNotifyUserInfo *user_info)
+{
+    delete user_info;
 }
 
 GList *purple_notify_user_info_get_entries(PurpleNotifyUserInfo *)
@@ -1005,14 +1019,16 @@ void purple_notify_user_info_add_section_break(PurpleNotifyUserInfo *)
 {
 }
 
-void purple_notify_user_info_add_pair(PurpleNotifyUserInfo *, const char *, const char *)
+void purple_notify_user_info_add_pair(PurpleNotifyUserInfo *user_info, const char *label, const char *value)
 {
+    user_info->text += std::string(label ? label : "") + (label ? ": " : "") + (value ? value : "") + "\n";
 }
 
-void *purple_notify_userinfo(PurpleConnection *, const char *,
-						   PurpleNotifyUserInfo *, PurpleNotifyCloseCallback,
+void *purple_notify_userinfo(PurpleConnection *, const char *who,
+						   PurpleNotifyUserInfo *user_info, PurpleNotifyCloseCallback,
 						   gpointer)
 {
+    EVENT(NotifyUserInfoEvent, who, user_info->text);
     return nullptr;
 }
 

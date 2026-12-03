@@ -86,6 +86,7 @@ enum class PurpleEventType: uint8_t {
     ConvSetTitle,
     NotifyMessage,
     NotifyUri,
+    NotifyUserInfo,
     CustomSmileyAdd,
     CustomSmileyWrite,
     CustomSmileyClose,
@@ -277,6 +278,15 @@ struct NotifyUriEvent: PurpleEvent {
 
     NotifyUriEvent(const std::string &uri)
     : PurpleEvent(PurpleEventType::NotifyUri), uri(uri) {}
+};
+
+// The information shown, a line of "label: value", or of only a value, for each entry
+struct NotifyUserInfoEvent: PurpleEvent {
+    std::string who;
+    std::string text;
+
+    NotifyUserInfoEvent(const std::string &who, const std::string &text)
+    : PurpleEvent(PurpleEventType::NotifyUserInfo), who(who), text(text) {}
 };
 
 struct CustomSmileyAddEvent: PurpleEvent {
