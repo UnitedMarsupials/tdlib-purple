@@ -655,9 +655,16 @@ static void tgprpl_info_show (PurpleConnection *gc, const char *who)
     PurpleTdClient *tdClient = getTdClient(gc);
     std::vector<const td::td_api::user *> users;
     tdClient->getUsers(who, users);
-    // In Pidgin, the window that lists their files and the rest too
-    if ((users.size() == 1) && tdClient->showChatInfo(tdClient->getPrivateChatId(getId(*users[0]))))
+    // In Pidgin, the window that lists their files and the rest too. Pidgin has already opened its
+    // own, saying "Retrieving...", which would stay so: told of nothing, it is handed back and closed.
+    if ((users.size() == 1) && tdClient->showChatInfo(tdClient->getPrivateChatId(getId(*users[0])))) {
+        PurpleNotifyUserInfo *info   = purple_notify_user_info_new();
+        void                 *window = purple_notify_userinfo(gc, who, info, nullptr, nullptr);
+        purple_notify_user_info_destroy(info);
+        if (window)
+            purple_notify_close(PURPLE_NOTIFY_USERINFO, window);
         return;
+    }
     if ((users.size() != 1) || !messageLinksEnabled()) {
         showUserInfo(*tdClient, gc, who, nullptr);
         return;

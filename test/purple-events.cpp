@@ -154,6 +154,11 @@ static void compare(const NotifyUserInfoEvent &actual, const NotifyUserInfoEvent
     COMPARE(text);
 }
 
+static void compare(const NotifyCloseEvent &actual, const NotifyCloseEvent &expected)
+{
+    COMPARE(type);
+}
+
 static void compare(const NotifyMessageEvent &actual, const NotifyMessageEvent &expected)
 {
     COMPARE(handle);
@@ -391,6 +396,7 @@ static void compareEvents(const PurpleEvent &actual, const PurpleEvent &expected
         C(NotifyMessage)
         C(NotifyUri)
         C(NotifyUserInfo)
+        C(NotifyClose)
         C(CustomSmileyAdd)
         C(CustomSmileyWrite)
         C(CustomSmileyClose)
@@ -546,6 +552,7 @@ std::string PurpleEvent::toString() const
     C(NotifyMessage)
     C(NotifyUri)
     C(NotifyUserInfo)
+    C(NotifyClose)
     C(CustomSmileyAdd)
     C(CustomSmileyWrite)
     C(CustomSmileyClose)

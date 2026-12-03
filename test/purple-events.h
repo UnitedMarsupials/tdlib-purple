@@ -87,6 +87,7 @@ enum class PurpleEventType: uint8_t {
     NotifyMessage,
     NotifyUri,
     NotifyUserInfo,
+    NotifyClose,
     CustomSmileyAdd,
     CustomSmileyWrite,
     CustomSmileyClose,
@@ -287,6 +288,13 @@ struct NotifyUserInfoEvent: PurpleEvent {
 
     NotifyUserInfoEvent(const std::string &who, const std::string &text)
     : PurpleEvent(PurpleEventType::NotifyUserInfo), who(who), text(text) {}
+};
+
+struct NotifyCloseEvent: PurpleEvent {
+    PurpleNotifyType type;
+
+    NotifyCloseEvent(PurpleNotifyType type)
+    : PurpleEvent(PurpleEventType::NotifyClose), type(type) {}
 };
 
 struct CustomSmileyAddEvent: PurpleEvent {
