@@ -1824,4 +1824,22 @@ TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
     setInfoTabText(window, 2, "");
     chooseInfoTab(window, 2);
     EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 2));
+
+    // Connected again, choosing it asks Telegram
+    tgl.restartRequestIds();
+    login(
+        {standardUpdateUser(0), standardPrivateChat(0), makeUpdateChatListMain(chatIds[0])},
+        make_object<users>(1, std::vector<int64_t>(1, userIds[0])),
+        make_object<chats>(1, std::vector<int64_t>(1, chatIds[0])),
+        {}, {}, // the contact is in the list still
+        {
+            std::make_unique<UserStatusEvent>(account, purpleUserName(0), PURPLE_STATUS_AWAY),
+            std::make_unique<AccountSetAliasEvent>(account, selfFirstName + " " + selfLastName),
+            std::make_unique<ShowAccountEvent>(account)
+        }
+    );
+    chooseInfoTab(window, 2);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
+    tgl.reply(makeFoundChatMessages(0, {}));
+    EXPECT_EQ("None.", getInfoTabText(window, 2));
 }

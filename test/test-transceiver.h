@@ -21,6 +21,8 @@ public:
     void verifyNoRequests();
     // One request among those sent, wherever it is: the others are left to be verified
     void verifyRequestAmong(const td::td_api::Function &request);
+    // A client made anew, as on logging in again, numbers its requests from the first
+    void restartRequestIds() { expectedRequestId = 1; }
 
     void update(td::td_api::object_ptr<td::td_api::Object> object);
 
