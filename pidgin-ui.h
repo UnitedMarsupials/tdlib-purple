@@ -313,8 +313,9 @@ struct InfoWindow;
 using InfoWindowRef = std::shared_ptr<InfoWindow>;
 using InfoTabChosen = std::function<void(const InfoWindowRef &window, size_t tab)>;
 bool          canShowInfoWindows();
+// iconPath: a picture of the person or group, for the window's icon, if any
 InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, const std::vector<std::string> &tabs,
-                             InfoTabChosen chosen);
+                             InfoTabChosen chosen, const std::string &iconPath = std::string());
 // Not once the user closed it, which may be before Telegram answers
 bool          isInfoWindowOpen(const InfoWindowRef &window);
 void          setInfoTabTitle(const InfoWindowRef &window, size_t tab, const std::string &title);

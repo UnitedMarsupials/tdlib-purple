@@ -604,9 +604,9 @@ Since: the window showed no picture at all.
 In the buddy list, right-click a contact, then the test group, and choose "Media, files and
 links…"; then "Get Info" of the contact.
 
-* A window opens, titled with the conversation's name, with tabs: "Information", "Photos and
-  videos", "Files", "Links", "Music", "Voice messages", "GIFs". Each but the first soon shows how
-  many there are, as "Files (5)".
+* A window opens, titled with the conversation's name, its picture the window's icon, with tabs:
+  "Information", "Photos and videos", "Files", "Links", "Music", "Voice messages", "GIFs". Each
+  but the first soon shows how many there are, as "Files (5)".
 * "Information" of the contact is what F11 describes; of the group, its name, its members, its
   public link and description, if it has them.
 * Choosing a tab says "Asking Telegram…", then lists the newest 100 of its kind, newest first,
