@@ -2348,8 +2348,9 @@ void emitChatJoined(PurpleConversation *conv)
 
 static std::vector<std::map<std::string, std::string>> g_joinChatRequests;
 
-void serv_join_chat(PurpleConnection *, GHashTable *components)
+void serv_join_chat(PurpleConnection *, GHashTable *data)
 {
+    GHashTable *components = data;
     std::map<std::string, std::string> copy;
     GHashTableIter iter;
     gpointer       key, value;

@@ -557,9 +557,23 @@ static const AccountSignal AccountSignals[] = {
     {purple_blist_get_handle,         "blist-node-added",      PURPLE_CALLBACK(blistNodeAdded),          true},
 };
 
+// The conversations' signals are registered only after protocols are loaded: "chat-joined" is
+// connected at the first login, for forwards to other accounts' chats entered first
+static PurplePlugin *g_plugin           = nullptr;
+static bool          g_chatJoinedHooked = false;
+
+static void hookChatJoined()
+{
+    if (g_chatJoinedHooked || !g_plugin)
+        return;
+    g_chatJoinedHooked = purple_signal_connect(purple_conversations_get_handle(), "chat-joined", g_plugin,
+                                               PURPLE_CALLBACK(PurpleTdClient::chatJoined), nullptr) != 0;
+}
+
 static void tgprpl_login (PurpleAccount *acct)
 {
     purple_debug_misc(config::pluginId, "version %s\n", config::versionString);
+    hookChatJoined();
     PurpleConnection *gc       = purple_account_get_connection (acct);
     PurpleTdClient   *tdClient = new PurpleTdClient(acct, g_testBackend);
 
@@ -1649,6 +1663,9 @@ static gboolean tgprpl_unload (PurplePlugin *)
 {
     unregisterMessageLinks();
     PurpleTdClient::forgetEnteringChats();
+    // Disconnected with the plugin
+    g_chatJoinedHooked = false;
+    g_plugin           = nullptr;
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;
@@ -1663,8 +1680,8 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
-    purple_signal_connect(purple_conversations_get_handle(), "chat-joined", plugin,
-                          PURPLE_CALLBACK(PurpleTdClient::chatJoined), nullptr);
+    g_plugin           = plugin;
+    g_chatJoinedHooked = false;
 
     purple_cmd_register("kick", "s", PURPLE_CMD_P_PLUGIN,
                         (PurpleCmdFlag)(PURPLE_CMD_FLAG_CHAT | PURPLE_CMD_FLAG_PRPL_ONLY),
