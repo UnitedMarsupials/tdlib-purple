@@ -34,7 +34,13 @@ protected:
     {
         setMessageLinksEnabled(false);
         CommTest::TearDown();
+        // After this one's, as the buddy list is checked empty then
+        if (otherAccount)
+            purple_account_destroy(otherAccount);
+        otherAccount = nullptr;
     }
+    // Another account, of another protocol, which the test case makes
+    PurpleAccount *otherAccount = nullptr;
 
     object_ptr<message> makeDocumentMessage(int32_t size, const std::string &path, bool downloaded);
     std::string         link() { return "tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) +
@@ -1176,7 +1182,7 @@ TEST_F(MessageLinkTest, ForwardToClosedChat)
     const ChatId    chat    = ChatId::fromString(std::to_string(chatIds[0]).c_str());
     const MessageId message = MessageId::fromString("1");
 
-    PurpleAccount   *other = purple_account_new("elsewhere", "prpl-other");
+    PurpleAccount   *other = otherAccount = purple_account_new("elsewhere", "prpl-other");
     PurpleConnection otherConnection;
     otherConnection.state   = PURPLE_CONNECTED;
     otherConnection.account = other;
