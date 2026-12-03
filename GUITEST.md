@@ -247,7 +247,8 @@ Escape. Do it again, and send the edit this time.
 Right-click a member's message in a group, then one in a private chat and a channel's post.
 
 * In the group, the menu has "Report <the member's name> to Telegram…", besides "Report the
-  message to Telegram…";
+  message to Telegram…" where Telegram takes reports of its messages (not in a small group of
+  our own);
   in the channel it does not, nor in a private chat with a contact, as Telegram takes no report
   about them; a stranger's chat that offers to report them has it (below).
 
