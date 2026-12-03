@@ -289,6 +289,13 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
         break;
     }
 
+    case td::td_api::updateChatPermissions::ID: {
+        // What members may post, which decides whether a group is offered to forward to
+        auto &permissionsUpdate = static_cast<td::td_api::updateChatPermissions &>(update);
+        m_data.updateChatPermissions(getChatId(permissionsUpdate), std::move(permissionsUpdate.permissions_));
+        break;
+    }
+
     case td::td_api::updateChatActionBar::ID: {
         auto &actionBarUpdate = static_cast<td::td_api::updateChatActionBar &>(update);
         purple_debug_misc(config::pluginId, "Incoming update: update chat action bar for chat %" G_GINT64_FORMAT "\n",
@@ -2393,10 +2400,107 @@ void PurpleTdClient::replaceMedia(ChatId chatId, MessageId messageId, const Plac
     });
 }
 
-std::vector<PurpleTdClient::ForwardDestination> PurpleTdClient::getForwardDestinations()
+// Our own standing in a group, if it is one
+static const td::td_api::ChatMemberStatus *getOwnStatus(const TdAccountData &account, const td::td_api::chat &chat,
+                                                        bool &isChannel)
+{
+    isChannel = false;
+    if (getBasicGroupId(chat).valid()) {
+        const td::td_api::basicGroup *group = account.getBasicGroup(getBasicGroupId(chat));
+        return group ? group->status_.get() : nullptr;
+    }
+    if (getSupergroupId(chat).valid()) {
+        const td::td_api::supergroup *group = account.getSupergroup(getSupergroupId(chat));
+        isChannel = group && group->is_channel_;
+        return group ? group->status_.get() : nullptr;
+    }
+    return nullptr;
+}
+
+// Whether we may post in the chat: not in others' channels, nor in groups we have left or may not
+// write in; where it is not known, it is offered, and Telegram is left to say
+static bool canPostTo(const TdAccountData &account, const td::td_api::chat &chat)
+{
+    bool isChannel;
+    const td::td_api::ChatMemberStatus *status = getOwnStatus(account, chat, isChannel);
+    if (!status)
+        return true;
+    switch (status->get_id()) {
+    case td::td_api::chatMemberStatusCreator::ID:
+        return true;
+    case td::td_api::chatMemberStatusAdministrator::ID: {
+        const auto &admin = static_cast<const td::td_api::chatMemberStatusAdministrator &>(*status);
+        return !isChannel || (admin.rights_ && admin.rights_->can_post_messages_);
+    }
+    case td::td_api::chatMemberStatusRestricted::ID: {
+        const auto &restricted = static_cast<const td::td_api::chatMemberStatusRestricted &>(*status);
+        return restricted.is_member_ && restricted.permissions_ && restricted.permissions_->can_send_basic_messages_;
+    }
+    case td::td_api::chatMemberStatusMember::ID:
+        return !isChannel && (!chat.permissions_ || chat.permissions_->can_send_basic_messages_);
+    default:
+        return false;
+    }
+}
+
+// A group's members, as the phone app shows them under its name: the first few by name, ourselves
+// last, and how many more; nothing for channels, whose readers are not shown
+static std::string getMembersText(const TdAccountData &account, const td::td_api::chat &chat, const char *ownPhone)
+{
+    const std::vector<td::td_api::object_ptr<td::td_api::chatMember>> *members = nullptr;
+    int32_t count = 0;
+    if (getBasicGroupId(chat).valid()) {
+        const td::td_api::basicGroupFullInfo *info = account.getBasicGroupInfo(getBasicGroupId(chat));
+        const td::td_api::basicGroup *group = account.getBasicGroup(getBasicGroupId(chat));
+        members = info ? &info->members_ : nullptr;
+        count   = group ? group->member_count_ : 0;
+    } else if (getSupergroupId(chat).valid()) {
+        const td::td_api::supergroup *group = account.getSupergroup(getSupergroupId(chat));
+        if (!group || group->is_channel_)
+            return std::string();
+        const td::td_api::chatMembers *known = account.getSupergroupMembers(getSupergroupId(chat));
+        members = known ? &known->members_ : nullptr;
+        count   = group->member_count_;
+    } else
+        return std::string();
+
+    const size_t             MAX_NAMED = 5;
+    std::vector<std::string> names;
+    size_t                   listed = 0;
+    bool                     self   = false;
+    for (size_t i = 0; members && (i < members->size()); i++) {
+        const auto &member = (*members)[i];
+        if (!member || !isGroupMember(member->status_))
+            continue;
+        const td::td_api::user *user = account.getUser(getUserId(*member));
+        if (!user || (user->type_ && (user->type_->get_id() == td::td_api::userTypeDeleted::ID)))
+            continue;
+        listed++;
+        if (ownPhone && !strcmp(getCanonicalPhoneNumber(user->phone_number_.c_str()), ownPhone))
+            self = true;
+        else if (names.size() < MAX_NAMED)
+            names.push_back(account.getDisplayName(*user));
+    }
+    if (self)
+        // TRANSLATOR: Ourselves, last among a group's members, as listed under its name in the dialog asking where to forward a message to.
+        names.push_back(_("You"));
+    size_t more = std::max(size_t(std::max(count, 0)), listed) - names.size();
+    std::string text;
+    for (const std::string &name: names)
+        text += (text.empty() ? "" : ", ") + name;
+    if (more == 0)
+        return text;
+    if (text.empty())
+        // TRANSLATOR: Under a group's name in the dialog asking where to forward a message to, when its members are not known by name. Argument: how many there are.
+        return formatMessage(_("Members: {}"), std::to_string(more));
+    // TRANSLATOR: Under a group's name in the dialog asking where to forward a message to. Arguments: some of its members by name, and how many others there are.
+    return formatMessage(_("{0} and {1} more"), {text, std::to_string(more)});
+}
+
+std::vector<PurpleTdClient::ForwardDestination> PurpleTdClient::getForwardDestinations(PurpleAccount *from)
 {
     std::vector<ForwardDestination> result;
-    auto add = [&result](PurpleAccount *account, bool isChat, const char *name, const char *alias) {
+    auto add = [&result, from](PurpleAccount *account, bool isChat, const char *name, const char *alias) {
         if (!account || !purple_account_is_connected(account) || !name || !*name)
             return;
         ForwardDestination to;
@@ -2404,8 +2508,19 @@ std::vector<PurpleTdClient::ForwardDestination> PurpleTdClient::getForwardDestin
         to.protocolId  = purple_account_get_protocol_id(account);
         to.isChat      = isChat;
         to.name        = name;
-        // TRANSLATOR: A destination a message may be forwarded to. Arguments: the buddy's or chat's name, and the account's.
-        to.label       = formatMessage(_("{} ({})"), {std::string((alias && *alias) ? alias : name), to.accountName});
+        to.label       = (alias && *alias) ? alias : name;
+        if (account != from)
+            // TRANSLATOR: A destination a message may be forwarded to, of another account. Arguments: the buddy's or chat's name, and the account's.
+            to.label = formatMessage(_("{} ({})"), {to.label, to.accountName});
+        // Telegram's chats are told by what Telegram has of them: left out where we cannot post,
+        // groups shown with their members
+        PurpleTdClient *client = isChat && isOurAccount(account) ? findConnected(to.accountName.c_str()) : nullptr;
+        const td::td_api::chat *chat = client ? client->m_data.getChat(getTdlibChatId(name)) : nullptr;
+        if (chat) {
+            if (!canPostTo(client->m_data, *chat))
+                return;
+            to.details = getMembersText(client->m_data, *chat, getCanonicalPhoneNumber(to.accountName.c_str()));
+        }
         result.push_back(std::move(to));
     };
 
@@ -2488,7 +2603,7 @@ struct ForwardRequest {
 
 void PurpleTdClient::askForwardMessage(ChatId chatId, MessageId messageId)
 {
-    askForwardMessage(chatId, messageId, getForwardDestinations());
+    askForwardMessage(chatId, messageId, getForwardDestinations(m_account));
 }
 
 void PurpleTdClient::askForwardMessage(ChatId chatId, MessageId messageId,
@@ -2504,13 +2619,15 @@ void PurpleTdClient::askForwardMessage(ChatId chatId, MessageId messageId,
     std::string accountName = purple_account_get_username(m_data.purpleAccount);
 
     // Pidgin's dialog searches the list; elsewhere, the list is as libpurple shows it
-    std::vector<std::string> labels;
-    for (const ForwardDestination &to: destinations)
+    std::vector<std::string> labels, details;
+    for (const ForwardDestination &to: destinations) {
         labels.push_back(to.label);
+        details.push_back(to.details);
+    }
     // TRANSLATOR: Title of the dialog asking where to forward a message to.
     if (chooseFromList(_("Forward the message"),
                        // TRANSLATOR: Prompt of the dialog asking where to forward a message to; typing in its field searches the list, and ticking several forwards it to each.
-                       _("To whom, or to which chats? Tick several to forward it to each."), labels,
+                       _("To whom, or to which chats? Tick several to forward it to each."), labels, details,
                        [accountName, chatId, messageId, destinations](const std::vector<int> &indices) {
                            PurpleTdClient *client = findConnected(accountName.c_str());
                            for (int index: indices)

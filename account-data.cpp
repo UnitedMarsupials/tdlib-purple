@@ -508,6 +508,14 @@ void TdAccountData::updateChatTitle(ChatId chatId, const std::string &title)
         it->second.chat->title_ = title;
 }
 
+void TdAccountData::updateChatPermissions(ChatId chatId,
+                                          td::td_api::object_ptr<td::td_api::chatPermissions> permissions)
+{
+    auto it = m_chatInfo.find(chatId);
+    if (it != m_chatInfo.end())
+        it->second.chat->permissions_ = std::move(permissions);
+}
+
 void TdAccountData::updateChatReadInbox(ChatId chatId, MessageId lastRead, int32_t unreadCount)
 {
     auto it = m_chatInfo.find(chatId);

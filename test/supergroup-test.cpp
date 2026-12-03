@@ -1,5 +1,6 @@
 #include "buildopt.h"
 #include "supergroup-test.h"
+#include "td-client.h"
 #include <ctime>
 #include <glib/gstrfuncs.h>
 
@@ -1595,4 +1596,41 @@ TEST_F(SupergroupTest, MessageDeletedNotAdministrator)
     prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, NotificationWho,
         "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at " + deletedMessageTime(date) +
         " has been deleted", PURPLE_MESSAGE_SYSTEM, 0));
+}
+
+TEST_F(SupergroupTest, ForwardDestinationWithMembers)
+{
+    auto members = make_object<chatMembers>();
+    for (int64_t userId: {userIds[0], selfId, userIds[1]})
+        members->members_.push_back(makeChatMember(userId, userIds[1], 0, make_object<chatMemberStatusMember>(),
+                                                   nullptr));
+    loginWithSupergroup(nullptr, std::move(members));
+    auto findGroup = [this](PurpleTdClient::ForwardDestination &found) {
+        for (const auto &to: PurpleTdClient::getForwardDestinations(account))
+            if (to.name == groupChatPurpleName) {
+                found = to;
+                return true;
+            }
+        return false;
+    };
+
+    // Not offered while its members may not post
+    PurpleTdClient::ForwardDestination group;
+    EXPECT_FALSE(findGroup(group));
+    auto permissions = make_object<chatPermissions>();
+    permissions->can_send_basic_messages_ = true;
+    tgl.update(make_object<updateChatPermissions>(groupChatId, std::move(permissions)));
+
+    // Then without the account's name, as it is ours; told by its members, ourselves last
+    ASSERT_TRUE(findGroup(group));
+    EXPECT_EQ(groupChatTitle, group.label);
+    EXPECT_EQ(userFirstNames[0] + " " + userLastNames[0] + ", " + userFirstNames[1] + " " + userLastNames[1] +
+              ", You", group.details);
+
+    // A channel we only read is not offered
+    auto channel = makeSupergroup(groupId, make_object<chatMemberStatusMember>(), 3);
+    channel->is_channel_ = true;
+    tgl.update(make_object<updateSupergroup>(std::move(channel)));
+    prpl.discardEvents();
+    EXPECT_FALSE(findGroup(group));
 }
