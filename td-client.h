@@ -57,6 +57,8 @@ public:
     void showEarlierMessages(PurpleConversation *conv, double filling = 0);
     void showLaterMessages(PurpleConversation *conv);
     void showNewestMessages(PurpleConversation *conv);
+    // Our items in the menu of the conversation's tab, in Pidgin
+    std::vector<MenuItem> getTabMenu(PurpleConversation *conv);
     bool getReactionTip(PurpleConversation *conv, MessageId messageId, const std::string &key, std::string &tip);
     // A reaction on a message's line clicked: ours taken back, or given if not; the paid one asked
     // for, as from the message's menu
@@ -187,6 +189,9 @@ public:
     void setUserBlocked(UserId userId, bool blocked);
     // Whether Telegram takes a report about the chat as a whole, not about its messages
     bool canReportChat(ChatId chatId);
+    // What an item reporting the person, group or channel of that name is called
+    static std::string getReportLabel(const std::string &name);
+    std::string getChatTitle(ChatId chatId);
     // The private chat with the user, if there is one
     ChatId getPrivateChatId(UserId userId);
     // Reports the chat, or messages in it, to Telegram's moderators: the reason is asked for, in as

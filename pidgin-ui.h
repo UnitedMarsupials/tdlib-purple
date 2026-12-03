@@ -208,10 +208,6 @@ void keepViewLater(PurpleConversation *conv);
 // no more than fits, for later messages to be shown
 using BottomReachedHandler = void (*)(PurpleConversation *conv);
 void setBottomReachedHandler(BottomReachedHandler handler);
-// Told when the menu of a window's tabs, opened on a tab that stops short of its chat's newest
-// message, has the item of that label chosen, for the tab to be filled with the newest
-using LatestAskedHandler = void (*)(PurpleConversation *conv);
-void setLatestAskedHandler(LatestAskedHandler handler, const std::string &label);
 
 // The conversation shows no messages as unseen any more, as when its tab is looked at: its tab,
 // and Pidgin's counts of unread messages, in the buddy list's menu and the tray. False if it showed none.
@@ -249,6 +245,10 @@ struct MenuItem {
     std::vector<MenuItem>  submenu;
     bool                   copiesFile = false; // the message's, which a link to it has on top already
 };
+
+// Asked for the items of ours in the menu of a window's tabs, as it opens on the conversation's tab
+using TabMenuHandler = std::vector<MenuItem> (*)(PurpleConversation *conv);
+void setTabMenuHandler(TabMenuHandler handler);
 
 // The menu GTK opens on a tab's text, right-clicked within a message: a placeholder at its end
 // waits for the message's items, which are added only if the menu is still there by then

@@ -138,7 +138,6 @@ FRONT_END_FUNCTION(gtk_text_buffer_get_iter_at_line);
 FRONT_END_FUNCTION(gtk_text_mark_get_deleted);
 FRONT_END_FUNCTION(gtk_text_iter_get_line);
 FRONT_END_FUNCTION(gtk_text_iter_is_end);
-FRONT_END_FUNCTION(gtk_widget_hide);
 FRONT_END_FUNCTION(pidgin_conv_windows_get_list);
 FRONT_END_FUNCTION(pidgin_conv_get_tab_at_xy);
 FRONT_END_FUNCTION(pidgin_conv_window_get_gtkconv_at_index);
@@ -1306,7 +1305,8 @@ void setPlaceholderHandler(PlaceholderHandler handler)
     g_placeholderHandler = handler;
 }
 
-static void addMenuItems(GtkWidget *menu, const std::vector<MenuItem> &items, unsigned columns);
+static void addMenuItems(GtkWidget *menu, const std::vector<MenuItem> &items, unsigned columns,
+                         std::vector<GtkWidget *> *added = nullptr);
 
 static GtkTextChildAnchor *getThumbnailAt(const GtkTextIter &iter)
 {
@@ -2229,7 +2229,8 @@ static void deleteAction(gpointer data, GClosure *)
 // In a grid of the given number of columns, if any, where an item with a submenu takes a row
 static GtkWidget *makeMenu(const std::vector<MenuItem> &items, unsigned columns);
 
-static void addMenuItems(GtkWidget *menu, const std::vector<MenuItem> &items, unsigned columns)
+static void addMenuItems(GtkWidget *menu, const std::vector<MenuItem> &items, unsigned columns,
+                         std::vector<GtkWidget *> *added)
 {
     unsigned column = 0, row = 0;
     for (const MenuItem &item: items) {
@@ -2253,6 +2254,8 @@ static void addMenuItems(GtkWidget *menu, const std::vector<MenuItem> &items, un
                                     new std::function<void()>(item.action), deleteAction, GConnectFlags(0));
         else
             p_gtk_widget_set_sensitive(widget, FALSE);
+        if (added)
+            added->push_back(widget);
 
         if (!columns)
             p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), widget);
@@ -3381,28 +3384,20 @@ void setBottomReachedHandler(BottomReachedHandler handler)
     g_bottomReachedHandler = handler;
 }
 
-// An item of ours in the menu of a window's tabs, which Pidgin puts its own in, and the separator
-// before it; shown for a tab that stops short of its chat's newest message
-static LatestAskedHandler g_latestAskedHandler = nullptr;
-static std::string        g_latestLabel;
-static EmissionHook       g_pressHook;
-static const char         LATEST_ITEM_KEY[]      = "tdlib-purple-latest-item";
-static const char         LATEST_SEPARATOR_KEY[] = "tdlib-purple-latest-separator";
+// Items of ours in the menu of a window's tabs, which Pidgin puts its own in, after a separator:
+// made anew each time it opens, for the tab it is opened on
+static TabMenuHandler g_tabMenuHandler = nullptr;
+static EmissionHook   g_pressHook;
+static const char     TAB_ITEMS_KEY[] = "tdlib-purple-tab-items";
 
-void setLatestAskedHandler(LatestAskedHandler handler, const std::string &label)
+void setTabMenuHandler(TabMenuHandler handler)
 {
-    g_latestAskedHandler = handler;
-    g_latestLabel        = label;
+    g_tabMenuHandler = handler;
 }
 
-// The tab Pidgin says the menu was opened on, as it does for its own items
-static void latestChosen(GtkWidget *, gpointer menu)
+static void deleteTabItems(gpointer data)
 {
-    PidginConversation *gtkconv = static_cast<PidginConversation *>(
-        p_g_object_get_data(static_cast<GObject *>(menu), "clicked_tab"));
-    if (gtkconv && gtkconv->active_conv && g_latestAskedHandler &&
-        g_list_find(purple_get_conversations(), gtkconv->active_conv))
-        g_latestAskedHandler(gtkconv->active_conv);
+    delete static_cast<std::vector<GtkWidget *> *>(data);
 }
 
 // The right button pressed on a window's tabs: ahead of Pidgin and of GTK, which opens the menu
@@ -3410,7 +3405,7 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
 {
     GtkWidget      *widget = (paramCount > 1) ? static_cast<GtkWidget *>(p_g_value_get_object(&params[0])) : nullptr;
     GdkEventButton *event  = widget ? static_cast<GdkEventButton *>(p_g_value_get_boxed(&params[1])) : nullptr;
-    if (!event || (event->type != GDK_BUTTON_PRESS) || (event->button != 3) || !g_latestAskedHandler)
+    if (!event || (event->type != GDK_BUTTON_PRESS) || (event->button != 3) || !g_tabMenuHandler)
         return TRUE;
     for (GList *item = p_pidgin_conv_windows_get_list(); item; item = item->next) {
         PidginWindow *win = static_cast<PidginWindow *>(item->data);
@@ -3419,26 +3414,29 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
         GtkWidget *menu = reinterpret_cast<GtkNotebook *>(win->notebook)->menu;
         if (!menu)
             break;
+        auto *ours = static_cast<std::vector<GtkWidget *> *>(p_g_object_get_data(G_OBJECT(menu), TAB_ITEMS_KEY));
+        if (!ours) {
+            ours = new std::vector<GtkWidget *>;
+            p_g_object_set_data_full(G_OBJECT(menu), TAB_ITEMS_KEY, ours, deleteTabItems);
+        }
+        for (GtkWidget *menuItem: *ours)
+            p_gtk_widget_destroy(menuItem);
+        ours->clear();
+
         PidginConversation *gtkconv = p_pidgin_conv_window_get_gtkconv_at_index(
             win, p_pidgin_conv_get_tab_at_xy(win, event->x_root, event->y_root, nullptr));
         PurpleConversation *conv    = gtkconv ? gtkconv->active_conv : nullptr;
-        bool show = isOurConversation(conv) && getTabEnd(conv).valid();
-        GtkWidget *latest    = static_cast<GtkWidget *>(p_g_object_get_data(G_OBJECT(menu), LATEST_ITEM_KEY));
-        GtkWidget *separator = static_cast<GtkWidget *>(p_g_object_get_data(G_OBJECT(menu), LATEST_SEPARATOR_KEY));
-        if (!latest && show) {
-            separator = p_gtk_separator_menu_item_new();
+        std::vector<MenuItem> items;
+        if (isOurConversation(conv))
+            items = g_tabMenuHandler(conv);
+        if (!items.empty()) {
+            GtkWidget *separator = p_gtk_separator_menu_item_new();
             p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), separator);
-            latest = p_gtk_menu_item_new_with_label(g_latestLabel.c_str());
-            p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), latest);
-            p_g_signal_connect_data(latest, "activate", G_CALLBACK(latestChosen), menu, nullptr, GConnectFlags(0));
-            p_g_object_set_data(G_OBJECT(menu), LATEST_ITEM_KEY, latest);
-            p_g_object_set_data(G_OBJECT(menu), LATEST_SEPARATOR_KEY, separator);
+            ours->push_back(separator);
+            addMenuItems(menu, items, 0, ours);
+            for (GtkWidget *menuItem: *ours)
+                p_gtk_widget_show_all(menuItem);
         }
-        for (GtkWidget *menuItem: {separator, latest})
-            if (menuItem && show)
-                p_gtk_widget_show(menuItem);
-            else if (menuItem)
-                p_gtk_widget_hide(menuItem);
         break;
     }
     return TRUE;
@@ -3448,7 +3446,6 @@ static void connectTabMenu()
 {
     if (!LOOK_UP(pidgin_conv_windows_get_list) || !LOOK_UP(pidgin_conv_get_tab_at_xy) ||
         !LOOK_UP(pidgin_conv_window_get_gtkconv_at_index) || !LOOK_UP(gtk_separator_menu_item_new) ||
-        !LOOK_UP(gtk_widget_show) || !LOOK_UP(gtk_widget_hide) || !LOOK_UP(g_object_set_data) ||
         !lookUpHookFunctions() || !LOOK_UP(g_value_get_object) ||
         !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed))
     {
@@ -4755,7 +4752,7 @@ void setBottomReachedHandler(BottomReachedHandler)
 {
 }
 
-void setLatestAskedHandler(LatestAskedHandler, const std::string &)
+void setTabMenuHandler(TabMenuHandler)
 {
 }
 

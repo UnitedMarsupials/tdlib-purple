@@ -1956,7 +1956,7 @@ void PurpleTdClient::showMessageMenuResponse(ChatId chatId, MessageId messageId,
     if (menu.canReport) {
         MenuItem item;
         // TRANSLATOR: Item of a message's menu; it asks why, in a dialog or more.
-        item.label  = _("Report the message…");
+        item.label  = _("Report the message to Telegram…");
         item.action = onClient(accountName, [chatId, messageId](PurpleTdClient &client) {
             client.reportChat(chatId, {messageId});
         });
@@ -1971,15 +1971,14 @@ void PurpleTdClient::showMessageMenuResponse(ChatId chatId, MessageId messageId,
     if (menu.sender.valid() && reportedIn && !channel && isGroupChat(*reportedIn)) {
         MenuItem item;
         UserId   userId = menu.sender;
-        // TRANSLATOR: Item of a message's menu in a group; it asks why, in a dialog or more. Argument is the name of the message's sender.
-        item.label  = formatMessage(_("Report {}…"), m_data.getDisplayName(userId));
+        item.label  = getReportLabel(m_data.getDisplayName(userId));
         item.action = onClient(accountName, [chatId, userId](PurpleTdClient &client) {
             client.reportSender(chatId, userId);
         });
         items.push_back(std::move(item));
     } else if (menu.sender.valid() && reportedIn && isPrivateChat(*reportedIn) && canReportChat(chatId)) {
         MenuItem item;
-        item.label  = formatMessage(_("Report {}…"), m_data.getDisplayName(menu.sender));
+        item.label  = getReportLabel(m_data.getDisplayName(menu.sender));
         item.action = onClient(accountName, [chatId](PurpleTdClient &client) {
             client.reportChat(chatId, {});
         });
@@ -3349,6 +3348,34 @@ void PurpleTdClient::showNewestMessages(PurpleConversation *conv)
     const td::td_api::chat *chat = findConversationChat(m_data, conv);
     if (chat)
         ::showNewestMessages(m_data, getId(*chat));
+}
+
+std::vector<MenuItem> PurpleTdClient::getTabMenu(PurpleConversation *conv)
+{
+    std::vector<MenuItem>   items;
+    const td::td_api::chat *chat = findConversationChat(m_data, conv);
+    if (!chat)
+        return items;
+    // Picking one finds the account again, as it may be gone by then
+    std::string accountName = purple_account_get_username(m_data.purpleAccount);
+    ChatId      chatId      = getId(*chat);
+    if (getTabEnd(conv).valid()) {
+        MenuItem item;
+        item.label  = _("Go to the latest message");
+        item.action = onClient(accountName, [chatId](PurpleTdClient &client) {
+            ::showNewestMessages(client.m_data, chatId);
+        });
+        items.push_back(std::move(item));
+    }
+    if (canReportChat(chatId)) {
+        MenuItem item;
+        item.label  = getReportLabel(chat->title_);
+        item.action = onClient(accountName, [chatId](PurpleTdClient &client) {
+            client.reportChat(chatId, {});
+        });
+        items.push_back(std::move(item));
+    }
+    return items;
 }
 
 bool PurpleTdClient::getReactionTip(PurpleConversation *conv, MessageId messageId, const std::string &key,
@@ -5620,6 +5647,18 @@ ChatId PurpleTdClient::getPrivateChatId(UserId userId)
 {
     const td::td_api::chat *chat = userId.valid() ? m_data.getPrivateChatByUserId(userId) : nullptr;
     return chat ? getId(*chat) : ChatId();
+}
+
+std::string PurpleTdClient::getReportLabel(const std::string &name)
+{
+    // TRANSLATOR: Item of the menus of a contact, a group, a conversation's tab and a message; it asks why, in a dialog or more. Argument is the name of the person, group or channel reported.
+    return formatMessage(_("Report {} to Telegram…"), name);
+}
+
+std::string PurpleTdClient::getChatTitle(ChatId chatId)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    return chat ? chat->title_ : std::string();
 }
 
 bool PurpleTdClient::canReportChat(ChatId chatId)
