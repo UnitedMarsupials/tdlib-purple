@@ -474,6 +474,7 @@ private:
     void enterChat(ChatId chatId, MessageId messageId, const ForwardDestination &to, PurpleAccount *account,
                    TdObjectPtr object);
     static gboolean enteringTimedOut(gpointer data);
+    static gboolean enteredChat(gpointer data);
     void showForwardFailure(ChatId chatId, const std::string &label, const std::string &reason);
     static void forwardDestinationChosen(void *data, PurpleRequestFields *fields);
     static void forwardDestinationCancelled(void *data, PurpleRequestFields *fields);

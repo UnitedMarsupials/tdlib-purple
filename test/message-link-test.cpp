@@ -1206,6 +1206,9 @@ TEST_F(MessageLinkTest, ForwardToClosedChat)
     PurpleConversation *room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
     prpl.discardEvents();
     emitChatJoined(room);
+    // Sent only once the protocol is done with the conversation, not from within "chat-joined"
+    prpl.verifyNoEvents();
+    while (g_main_context_iteration(nullptr, FALSE)) {}
     prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "room",
                                             "<b>Forwarded from Gottfried Leibniz:</b>\nhello"));
 
@@ -1219,10 +1222,12 @@ TEST_F(MessageLinkTest, ForwardToClosedChat)
     PurpleConversation *elsewhere = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "#other");
     prpl.discardEvents();
     emitChatJoined(elsewhere);
+    while (g_main_context_iteration(nullptr, FALSE)) {}
     prpl.verifyNoEvents();
     room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "Room");
     prpl.discardEvents();
     emitChatJoined(room);
+    while (g_main_context_iteration(nullptr, FALSE)) {}
     prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "Room",
                                             "<b>Forwarded from Gottfried Leibniz:</b>\nagain"));
     purple_conversation_destroy(elsewhere);

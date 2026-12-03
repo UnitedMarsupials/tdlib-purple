@@ -2860,7 +2860,8 @@ struct EnteringChat {
     PurpleTdClient::ForwardDestination  to;
     PurpleAccount                      *account; // the chat's
     std::shared_ptr<td::td_api::object_ptr<td::td_api::Object>> message;
-    guint                               timeout;
+    guint                               timeout; // or, once entered, the idle callback sending it
+    bool                                entered = false;
 };
 }
 static std::list<EnteringChat> g_enteringChats;
@@ -2910,27 +2911,35 @@ static bool sameChatName(PurpleAccount *account, const std::string &wanted, cons
     return normalized == purple_normalize(account, name);
 }
 
+// Sent once the protocol is done with the conversation it has just entered: WhatsApp's, for one,
+// is told its group only after "chat-joined", and refuses to send to it until then
+gboolean PurpleTdClient::enteredChat(gpointer data)
+{
+    auto it = std::find_if(g_enteringChats.begin(), g_enteringChats.end(),
+                           [data](const EnteringChat &entering) { return &entering == data; });
+    if (it == g_enteringChats.end())
+        return FALSE;
+    EnteringChat entering = std::move(*it);
+    g_enteringChats.erase(it);
+    PurpleTdClient *client = findConnected(entering.source.c_str());
+    if (client)
+        client->forwardElsewhere(entering.chatId, entering.messageId, entering.to, std::move(*entering.message));
+    return FALSE;
+}
+
 void PurpleTdClient::chatJoined(PurpleConversation *conv)
 {
     PurpleAccount *account = purple_conversation_get_account(conv);
     const char    *name    = purple_conversation_get_name(conv);
-    std::vector<EnteringChat> found;
-    for (auto it = g_enteringChats.begin(); it != g_enteringChats.end();)
-        if ((it->account == account) && sameChatName(account, it->to.name, name)) {
-            g_source_remove(it->timeout);
-            found.push_back(std::move(*it));
-            it = g_enteringChats.erase(it);
-        } else
-            ++it;
-    for (EnteringChat &entering: found) {
-        PurpleTdClient *client = findConnected(entering.source.c_str());
-        if (!client)
-            continue;
-        // Sent to the conversation entered, as its protocol names it
-        entering.to.name = name ? name : entering.to.name;
-        entering.to.components.clear();
-        client->forwardElsewhere(entering.chatId, entering.messageId, entering.to, std::move(*entering.message));
-    }
+    for (EnteringChat &entering: g_enteringChats)
+        if (!entering.entered && (entering.account == account) && sameChatName(account, entering.to.name, name)) {
+            g_source_remove(entering.timeout);
+            entering.entered = true;
+            // Sent to the conversation entered, as its protocol names it
+            entering.to.name = name;
+            entering.to.components.clear();
+            entering.timeout = g_idle_add(&PurpleTdClient::enteredChat, &entering);
+        }
 }
 
 void PurpleTdClient::forgetEnteringChats()
