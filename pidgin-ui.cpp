@@ -3972,6 +3972,26 @@ static void deletingConversation(PurpleConversation *conv)
     refreshShownLater();
 }
 
+// Libpurple registers the conversations' signals only after the protocols are loaded: at startup
+// this fails, and is done again at the first login. Without it, a closed tab would be taken for
+// shown still, its checks left running.
+static PurplePlugin *g_shownPlugin          = nullptr;
+static bool          g_deletingConvHooked = false;
+
+static void hookDeletingConversation()
+{
+    if (g_deletingConvHooked || !g_shownPlugin)
+        return;
+    g_deletingConvHooked = purple_signal_connect(purple_conversations_get_handle(), "deleting-conversation",
+                                                 g_shownPlugin, PURPLE_CALLBACK(deletingConversation), nullptr) != 0;
+}
+
+void pidginUiLogin()
+{
+    if (g_tracksShown)
+        hookDeletingConversation();
+}
+
 // Any window minimized or restored, Pidgin's or not
 static gboolean windowStateChanged(GSignalInvocationHint *, guint, const GValue *, gpointer)
 {
@@ -4025,8 +4045,8 @@ static void connectShown(gpointer plugin)
                           PURPLE_CALLBACK(conversationSwitched), nullptr);
     purple_signal_connect(p_pidgin_conversations_get_handle(), "conversation-displayed", plugin,
                           PURPLE_CALLBACK(conversationSwitched), nullptr);
-    purple_signal_connect(purple_conversations_get_handle(), "deleting-conversation", plugin,
-                          PURPLE_CALLBACK(deletingConversation), nullptr);
+    g_shownPlugin = static_cast<PurplePlugin *>(plugin);
+    hookDeletingConversation();
     // Those that have been taken to be shown so far, which most are not
     for (GList *item = purple_get_conversations(); item; item = item->next) {
         PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
@@ -4053,7 +4073,12 @@ static void disconnectShown()
         stopViewCheck(static_cast<PurpleConversation *>(item->data));
     g_shownConversations.clear();
     disconnectScreenLockers();
-    g_tracksShown = false;
+    if (g_deletingConvHooked)
+        purple_signal_disconnect(purple_conversations_get_handle(), "deleting-conversation", g_shownPlugin,
+                                 PURPLE_CALLBACK(deletingConversation));
+    g_deletingConvHooked = false;
+    g_shownPlugin        = nullptr;
+    g_tracksShown        = false;
 }
 
 static void connectPopup()
@@ -4543,6 +4568,10 @@ void abandonInfoTabs(const std::string &, const std::string &)
 }
 
 void pidginUiUnload()
+{
+}
+
+void pidginUiLogin()
 {
 }
 

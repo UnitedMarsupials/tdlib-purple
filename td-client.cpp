@@ -1958,7 +1958,10 @@ void PurpleTdClient::showMessageMenuResponse(ChatId chatId, MessageId messageId,
         // TRANSLATOR: Item of a message's menu; it asks why, in a dialog or more.
         item.label  = _("Report the message to Telegram…");
         item.action = onClient(accountName, [chatId, messageId](PurpleTdClient &client) {
-            client.reportChat(chatId, {messageId});
+            // TRANSLATOR: Question of the dialog asked before a message is reported to Telegram.
+            client.confirmReport(_("Report the message to Telegram?"), [chatId, messageId](PurpleTdClient &client) {
+                client.reportChat(chatId, {messageId});
+            });
         });
         items.push_back(std::move(item));
     }
@@ -1973,14 +1976,15 @@ void PurpleTdClient::showMessageMenuResponse(ChatId chatId, MessageId messageId,
         UserId   userId = menu.sender;
         item.label  = getReportLabel(m_data.getDisplayName(userId));
         item.action = onClient(accountName, [chatId, userId](PurpleTdClient &client) {
-            client.reportSender(chatId, userId);
+            client.confirmReport(getReportQuestion(client.m_data.getDisplayName(userId)),
+                                 [chatId, userId](PurpleTdClient &client) { client.reportSender(chatId, userId); });
         });
         items.push_back(std::move(item));
     } else if (menu.sender.valid() && reportedIn && isPrivateChat(*reportedIn) && canReportChat(chatId)) {
         MenuItem item;
         item.label  = getReportLabel(m_data.getDisplayName(menu.sender));
         item.action = onClient(accountName, [chatId](PurpleTdClient &client) {
-            client.reportChat(chatId, {});
+            client.confirmReportChat(chatId);
         });
         items.push_back(std::move(item));
     }
@@ -3380,7 +3384,7 @@ std::vector<MenuItem> PurpleTdClient::getTabMenu(PurpleConversation *conv)
         MenuItem item;
         item.label  = getReportLabel(chat->title_);
         item.action = onClient(accountName, [chatId](PurpleTdClient &client) {
-            client.reportChat(chatId, {});
+            client.confirmReportChat(chatId);
         });
         items.push_back(std::move(item));
     }
@@ -5675,6 +5679,55 @@ bool PurpleTdClient::canReportChat(ChatId chatId)
     const td::td_api::chat *chat = m_data.getChat(chatId);
     // From the action bar, a report with nothing chosen, which TDLib takes as spam
     return chat && (chat->can_be_reported_ || canReportAsSpam(*chat));
+}
+
+// What is asked before a person, group or channel of that name is reported
+std::string PurpleTdClient::getReportQuestion(const std::string &name)
+{
+    // TRANSLATOR: Question of the dialog asked before a person, group or channel is reported to Telegram. Argument is its name.
+    return formatMessage(_("Report {} to Telegram?"), name);
+}
+
+namespace {
+struct ReportConfirmation {
+    std::string                            accountName;
+    std::function<void(PurpleTdClient &)> report;
+};
+}
+
+static void reportConfirmed(ReportConfirmation *confirmation, int)
+{
+    PurpleTdClient *client = PurpleTdClient::findConnected(confirmation->accountName.c_str());
+    if (client)
+        confirmation->report(*client);
+    delete confirmation;
+}
+
+static void reportNotConfirmed(ReportConfirmation *confirmation, int)
+{
+    delete confirmation;
+}
+
+void PurpleTdClient::confirmReport(const std::string &question, std::function<void(PurpleTdClient &)> report)
+{
+    // A report may go out at once: Telegram takes one about someone not a contact as spam, without
+    // asking why. It cannot be taken back, and a menu's item is picked by a stray click as well.
+    auto *confirmation = new ReportConfirmation{purple_account_get_username(m_account), std::move(report)};
+    // TRANSLATOR: Title of the dialog asked before something is reported to Telegram.
+    purple_request_action(purple_account_get_connection(m_account), _("Report to Telegram"), question.c_str(),
+                          // TRANSLATOR: Explanation in the dialog asked before something is reported to Telegram.
+                          _("Telegram's moderators may be told at once, before any reason is asked, and a report cannot be taken back."),
+                          1, m_account, nullptr, nullptr, confirmation, 2,
+                          // TRANSLATOR: Button of the dialog asked before something is reported to Telegram; the alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
+                          _("_Report"), G_CALLBACK(reportConfirmed),
+                          // TRANSLATOR: Button of the dialog asked before something is reported to Telegram; the alternative is "_Report". The underscore marks accelerator keys, they must be different!
+                          _("_Cancel"), G_CALLBACK(reportNotConfirmed));
+}
+
+void PurpleTdClient::confirmReportChat(ChatId chatId)
+{
+    confirmReport(getReportQuestion(getChatTitle(chatId)),
+                  [chatId](PurpleTdClient &client) { client.reportChat(chatId, {}); });
 }
 
 void PurpleTdClient::reportChat(ChatId chatId, const std::vector<MessageId> &messageIds, const std::string &optionId,
