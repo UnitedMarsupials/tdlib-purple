@@ -26,9 +26,6 @@ struct SentMedia {
     std::string    mimeType;
 };
 
-// The largest size of a profile photo
-const td::td_api::file *getLargestPhoto(const td::td_api::chatPhoto &photo);
-
 class PurpleTdClient {
 public:
     PurpleTdClient(PurpleAccount *acct, ITransceiverBackend *testBackend);
@@ -133,6 +130,9 @@ public:
     enum class FileUse { Open, Copy };
     void openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant = std::string(),
                          FileUse use = FileUse::Open);
+    // What is known of the chat, and its messages of each kind, in a window of tabs, where there is
+    // one, as in Pidgin; false where there is not
+    bool showChatInfo(ChatId chatId);
     // The user's profile photos, newest first, as Telegram keeps them; none if it would not tell, or
     // took too long
     void fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done);
@@ -449,6 +449,12 @@ private:
     void noteUserBlocked(UserId userId, bool blocked);
     void askBlockUser(UserId userId);
     void openPhotoFile(const td::td_api::file *photo, FileUse use);
+    void fillChatInfoTab(ChatId chatId, const InfoWindowRef &window, size_t tab);
+    std::string makeUserInfoText(const td::td_api::user &user, const td::td_api::chatPhotos *photos,
+                                 std::vector<int> &imageIds);
+    std::string makeGroupInfoText(const td::td_api::chat &chat);
+    void refreshGroupInfoTab(const td::td_api::chat &chat);
+    std::string makeFoundMessagesText(ChatId chatId, bool links, td::td_api::foundChatMessages &found);
     void finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error);
     void reportChatResponse(ChatId chatId, const std::vector<MessageId> &messageIds, ChatId reportedFrom,
                             TdObjectPtr object);

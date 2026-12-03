@@ -1,4 +1,6 @@
 #include "td-client.h"
+#include "user-info.h"
+#include "custom-emoji.h"
 #include "purple-info.h"
 #include "config.h"
 #include "format.h"
@@ -32,8 +34,22 @@ PurpleTdClient::PurpleTdClient(PurpleAccount *acct, ITransceiverBackend *testBac
     setPurpleConnectionInProgress();
 }
 
+// Its windows' keys begin with the account's name
+static std::string getInfoWindowKey(const std::string &accountName, ChatId chatId)
+{
+    return accountName + '/' + std::to_string(chatId.value());
+}
+
+static std::string getNotConnectedText()
+{
+    // TRANSLATOR: Content of a tab of a conversation's window of information, when the account went offline before Telegram answered.
+    return _("The account is not connected. Choose this tab again once it is.");
+}
+
 PurpleTdClient::~PurpleTdClient()
 {
+    // Its answers will not come now; chosen again once connected, the tabs ask again
+    abandonInfoTabs(std::string(purple_account_get_username(m_account)) + '/', escapeForDisplay(getNotConnectedText()));
     std::vector<PurpleXfer *> transfers;
     m_data.removeAllFileTransfers(transfers);
     for (PurpleXfer *xfer: transfers) {
@@ -1391,6 +1407,8 @@ void PurpleTdClient::updateGroupFull(BasicGroupId groupId, td::td_api::object_pt
     }
 
     m_data.updateBasicGroupInfo(groupId, std::move(groupInfo));
+    if (chat)
+        refreshGroupInfoTab(*chat);
 }
 
 void PurpleTdClient::updateSupergroupFull(SupergroupId groupId, td::td_api::object_ptr<td::td_api::supergroupFullInfo> groupInfo)
@@ -1408,6 +1426,8 @@ void PurpleTdClient::updateSupergroupFull(SupergroupId groupId, td::td_api::obje
     }
 
     m_data.updateSupergroupInfo(groupId, std::move(groupInfo));
+    if (chat)
+        refreshGroupInfoTab(*chat);
 }
 
 // What Telegram says of the users of the buddies saved, now that it has told of contacts and chats;
@@ -2835,6 +2855,256 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         });
 }
 
+// The kinds of messages a chat's window of information has a tab for, as the phone app has them
+enum class MessageKind { Media, Files, Links, Music, Voice, Animations, Count };
+
+static std::string getKindLabel(MessageKind kind)
+{
+    switch (kind) {
+    // TRANSLATOR: Tab of a conversation's window of information, listing its photos and videos.
+    case MessageKind::Media:      return _("Photos and videos");
+    // TRANSLATOR: Tab of a conversation's window of information, listing its files.
+    case MessageKind::Files:      return _("Files");
+    // TRANSLATOR: Tab of a conversation's window of information, listing the links sent in it.
+    case MessageKind::Links:      return _("Links");
+    // TRANSLATOR: Tab of a conversation's window of information, listing its audio files.
+    case MessageKind::Music:      return _("Music");
+    // TRANSLATOR: Tab of a conversation's window of information, listing its voice and video notes.
+    case MessageKind::Voice:      return _("Voice messages");
+    // TRANSLATOR: Tab of a conversation's window of information, listing its animations.
+    case MessageKind::Animations: return _("GIFs");
+    case MessageKind::Count:      break;
+    }
+    return std::string();
+}
+
+static td::td_api::object_ptr<td::td_api::SearchMessagesFilter> makeKindFilter(MessageKind kind)
+{
+    switch (kind) {
+    case MessageKind::Media:      return td::td_api::make_object<td::td_api::searchMessagesFilterPhotoAndVideo>();
+    case MessageKind::Files:      return td::td_api::make_object<td::td_api::searchMessagesFilterDocument>();
+    case MessageKind::Links:      return td::td_api::make_object<td::td_api::searchMessagesFilterUrl>();
+    case MessageKind::Music:      return td::td_api::make_object<td::td_api::searchMessagesFilterAudio>();
+    case MessageKind::Voice:      return td::td_api::make_object<td::td_api::searchMessagesFilterVoiceAndVideoNote>();
+    case MessageKind::Animations: return td::td_api::make_object<td::td_api::searchMessagesFilterAnimation>();
+    case MessageKind::Count:      break;
+    }
+    return td::td_api::make_object<td::td_api::searchMessagesFilterEmpty>();
+}
+
+// As many messages of a kind as a tab lists, the newest
+static constexpr int32_t INFO_TAB_MESSAGES = 100;
+
+// What Telegram tells of the group later shows in its window's first tab, if that is open
+void PurpleTdClient::refreshGroupInfoTab(const td::td_api::chat &chat)
+{
+    InfoWindowRef window = findInfoWindow(getInfoWindowKey(purple_account_get_username(m_account), getId(chat)));
+    if (isInfoWindowOpen(window))
+        setInfoTabText(window, 0, makeGroupInfoText(chat));
+}
+
+bool PurpleTdClient::showChatInfo(ChatId chatId)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (!chat || !canShowInfoWindows())
+        return false;
+    std::string accountName = purple_account_get_username(m_account);
+    // TRANSLATOR: Tab of a conversation's window of information, the first: what is known of the person or group.
+    std::vector<std::string> tabs{_("Information")};
+    for (int kind = 0; kind < int(MessageKind::Count); kind++)
+        tabs.push_back(getKindLabel(MessageKind(kind)));
+    InfoWindowRef window = openInfoWindow(getInfoWindowKey(accountName, chatId), chat->title_, tabs,
+        [accountName, chatId](const InfoWindowRef &window, size_t tab) {
+            PurpleTdClient *client = findConnected(accountName.c_str());
+            if (client)
+                client->fillChatInfoTab(chatId, window, tab);
+            else {
+                // Chosen again once it is connected, it asks then
+                setInfoTabText(window, tab, escapeForDisplay(getNotConnectedText()));
+                setInfoTabUnfilled(window, tab);
+            }
+        });
+    // How many there are of each, in the tabs' titles, as the phone app has them
+    for (int kind = 0; window && (kind < int(MessageKind::Count)); kind++) {
+        auto request = td::td_api::make_object<td::td_api::getChatMessageCount>();
+        request->chat_id_      = chatId.value();
+        request->filter_       = makeKindFilter(MessageKind(kind));
+        request->return_local_ = false;
+        m_transceiver.sendQuery(std::move(request), [window, kind](uint64_t, TdObjectPtr object) {
+            const td::td_api::count *count = objectAs<td::td_api::count>(object);
+            if (count)
+                // TRANSLATOR: Title of a tab of a conversation's window of information. Arguments are what it lists, as "Files", and how many there are.
+                setInfoTabTitle(window, kind + 1, formatMessage(_("{0} ({1})"),
+                                                                {getKindLabel(MessageKind(kind)),
+                                                                 std::to_string(count->count_)}));
+        });
+    }
+    return true;
+}
+
+void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window, size_t tab)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (!chat) {
+        // Not known yet, as just after logging in: chosen again, it tries again
+        setInfoTabUnfilled(window, tab);
+        return;
+    }
+    // TRANSLATOR: Content of a tab of a conversation's window of information, until Telegram tells what is in it.
+    setInfoTabText(window, tab, escapeForDisplay(_("Asking Telegram…")), true);
+    std::string accountName = purple_account_get_username(m_account);
+    UserId      userId      = isPrivateChat(*chat) ? getUserIdByPrivateChat(*chat) : UserId();
+    if ((tab == 0) && userId.valid()) {
+        fetchProfilePhotos(userId, [accountName, userId, window](const td::td_api::chatPhotos *photos) {
+            PurpleTdClient *client = findConnected(accountName.c_str());
+            const td::td_api::user *user = client ? client->m_data.getUser(userId) : nullptr;
+            std::vector<int>        imageIds;
+            if (user)
+                setInfoTabText(window, 0, client->makeUserInfoText(*user, photos, imageIds));
+            else {
+                setInfoTabText(window, 0, escapeForDisplay(getNotConnectedText()));
+                setInfoTabUnfilled(window, 0);
+            }
+            // The tab has them by now
+            for (int id: imageIds)
+                purple_imgstore_unref_by_id(id);
+        });
+        return;
+    }
+    if (tab == 0) {
+        setInfoTabText(window, 0, makeGroupInfoText(*chat));
+        return;
+    }
+    MessageKind kind    = MessageKind(tab - 1);
+    auto        request = td::td_api::make_object<td::td_api::searchChatMessages>();
+    request->chat_id_         = chatId.value();
+    request->from_message_id_ = 0;
+    request->offset_          = 0;
+    request->limit_           = INFO_TAB_MESSAGES;
+    request->filter_          = makeKindFilter(kind);
+    m_transceiver.sendQuery(std::move(request), [accountName, chatId, window, tab, kind](uint64_t, TdObjectPtr object) {
+        PurpleTdClient *client = findConnected(accountName.c_str());
+        auto *found = (client && object && (object->get_id() == td::td_api::foundChatMessages::ID)) ?
+                      static_cast<td::td_api::foundChatMessages *>(object.get()) : nullptr;
+        if (found) {
+            setInfoTabText(window, tab, client->makeFoundMessagesText(chatId, kind == MessageKind::Links, *found));
+            return;
+        }
+        // Chosen again, it asks again
+        setInfoTabText(window, tab, escapeForDisplay(client ? getDisplayedError(object) : getNotConnectedText()));
+        setInfoTabUnfilled(window, tab);
+    });
+}
+
+std::string PurpleTdClient::makeUserInfoText(const td::td_api::user &user, const td::td_api::chatPhotos *photos,
+                                             std::vector<int> &imageIds)
+{
+    PurpleNotifyUserInfo *info = purple_notify_user_info_new();
+    addUserInfo(info, m_account, user, photos, imageIds);
+    char       *text   = purple_notify_user_info_get_text_with_newline(info, "<br>");
+    std::string result = text ? text : "";
+    g_free(text);
+    purple_notify_user_info_destroy(info);
+    return result;
+}
+
+// What is known of a group or channel: what it is, how many are in it, its public link and description
+std::string PurpleTdClient::makeGroupInfoText(const td::td_api::chat &chat)
+{
+    std::string  html = "<b>" + escapeForDisplay(chat.title_) + "</b>";
+    SupergroupId supergroupId = getSupergroupId(chat);
+    BasicGroupId basicGroupId = getBasicGroupId(chat);
+    const td::td_api::supergroup         *supergroup = supergroupId.valid() ? m_data.getSupergroup(supergroupId) : nullptr;
+    const td::td_api::supergroupFullInfo *superInfo  = supergroupId.valid() ? m_data.getSupergroupInfo(supergroupId) : nullptr;
+    const td::td_api::basicGroup         *basicGroup = basicGroupId.valid() ? m_data.getBasicGroup(basicGroupId) : nullptr;
+    const td::td_api::basicGroupFullInfo *basicInfo  = basicGroupId.valid() ? m_data.getBasicGroupInfo(basicGroupId) : nullptr;
+    int32_t members = supergroup ? supergroup->member_count_ : basicGroup ? basicGroup->member_count_ : 0;
+    if (superInfo && superInfo->member_count_)
+        members = superInfo->member_count_;
+    if (members > 0)
+        html += "<br>" + escapeForDisplay(formatMessage(
+            (supergroup && supergroup->is_channel_) ?
+            // TRANSLATOR: In a channel's window of information. Argument is a number.
+            _("Subscribers: {}") :
+            // TRANSLATOR: In a group's window of information. Argument is a number.
+            _("Members: {}"), std::to_string(members)));
+    if (supergroup && supergroup->usernames_ && !supergroup->usernames_->active_usernames_.empty()) {
+        std::string link = "https://t.me/" + supergroup->usernames_->active_usernames_.front();
+        html += "<br><a href=\"" + escapeForDisplay(link) + "\">" + escapeForDisplay(link) + "</a>";
+    }
+    const std::string *description = superInfo ? &superInfo->description_ : basicInfo ? &basicInfo->description_ : nullptr;
+    if (description && !description->empty())
+        html += "<br><br>" + escapeForDisplay(*description);
+    return html;
+}
+
+// The links in a message's text or caption, as entities mark them
+static void addMessageLinks(const td::td_api::formattedText &text, std::vector<std::string> &links)
+{
+    for (const auto &entity: text.entities_) {
+        if (!entity || !entity->type_)
+            continue;
+        if (entity->type_->get_id() == td::td_api::textEntityTypeTextUrl::ID)
+            links.push_back(static_cast<const td::td_api::textEntityTypeTextUrl &>(*entity->type_).url_);
+        else if (entity->type_->get_id() == td::td_api::textEntityTypeUrl::ID) {
+            size_t start = utf16OffsetToBytes(text.text_, entity->offset_);
+            size_t end   = utf16OffsetToBytes(text.text_, entity->offset_ + entity->length_);
+            if ((start < end) && (end <= text.text_.size()))
+                links.push_back(text.text_.substr(start, end - start));
+        }
+    }
+}
+
+// A line for each message, newest first: when and from whom, then its file's link, or the links in it
+std::string PurpleTdClient::makeFoundMessagesText(ChatId chatId, bool links, td::td_api::foundChatMessages &found)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    std::string             html;
+    for (auto &message: found.messages_) {
+        if (!chat || !message)
+            continue;
+        MessageId messageId = getId(*message);
+        time_t    date      = message->date_;
+        struct tm local;
+        std::string line = localtime_r(&date, &local) ? purple_date_format_long(&local) : "";
+        IncomingMessage fullMessage;
+        makeFullMessage(*chat, std::move(message), fullMessage, m_data);
+        std::string sender = getSenderDisplayName(*chat, fullMessage.messageInfo, m_account);
+        line = "<b>" + escapeForDisplay(line) + "</b> " + escapeForDisplay(sender) + ": ";
+        std::vector<std::string> urls;
+        ContentParts             parts;
+        const td::td_api::MessageContent *content = fullMessage.message->content_.get();
+        if (links && content && (content->get_id() == td::td_api::messageText::ID) &&
+            static_cast<const td::td_api::messageText &>(*content).text_)
+            addMessageLinks(*static_cast<const td::td_api::messageText &>(*content).text_, urls);
+        else if (links && content && getContentParts(*content, parts) && parts.caption)
+            addMessageLinks(*parts.caption, urls);
+        if (links) {
+            for (size_t i = 0; i < urls.size(); i++)
+                line += std::string(i ? ", " : "") + "<a href=\"" + escapeForDisplay(urls[i]) + "\">" +
+                        escapeForDisplay(urls[i]) + "</a>";
+        } else {
+            FileInfo fileInfo;
+            getFileFromMessage(fullMessage, fileInfo);
+            line += "<a href=\"" + makeMessageLink(m_account, chatId, messageId) + "\">" +
+                    escapeForDisplay(fileInfo.description) + "</a>";
+            if (!fileInfo.caption.empty())
+                // Already markup, as the conversation shows it
+                line += " " + fileInfo.caption;
+        }
+        html += line + "<br>";
+    }
+    if (found.messages_.empty())
+        // TRANSLATOR: Content of a tab of a conversation's window of information, which has nothing of its kind.
+        html = escapeForDisplay(_("None."));
+    else if (found.total_count_ > int32_t(found.messages_.size()))
+        // TRANSLATOR: At the end of a tab of a conversation's window of information. Arguments are numbers: how many are listed, and how many there are.
+        html += "<br><i>" + escapeForDisplay(formatMessage(_("The newest {0} of {1}."),
+                                                           {std::to_string(found.messages_.size()),
+                                                            std::to_string(found.total_count_)})) + "</i>";
+    return html;
+}
+
 static constexpr unsigned PROFILE_PHOTOS_WAIT_SECONDS = 10;
 
 void PurpleTdClient::fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done)
@@ -2848,16 +3118,6 @@ void PurpleTdClient::fetchProfilePhotos(UserId userId, std::function<void(const 
     m_transceiver.sendQueryWithTimeout(std::move(request), [done](uint64_t, TdObjectPtr object) {
         done(objectAs<td::td_api::chatPhotos>(object));
     }, PROFILE_PHOTOS_WAIT_SECONDS);
-}
-
-// The largest size of a profile photo
-const td::td_api::file *getLargestPhoto(const td::td_api::chatPhoto &photo)
-{
-    const td::td_api::photoSize *largest = nullptr;
-    for (const auto &size: photo.sizes_)
-        if (size && size->photo_ && (!largest || (size->width_ > largest->width_)))
-            largest = size.get();
-    return largest ? largest->photo_.get() : nullptr;
 }
 
 void PurpleTdClient::openUserPhoto(UserId userId, int64_t photoId, FileUse use)

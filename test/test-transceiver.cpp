@@ -179,6 +179,28 @@ static void compare(const downloadFile &actual, const downloadFile &expected)
     COMPARE(synchronous_);
 }
 
+static void compare(const getChatMessageCount &actual, const getChatMessageCount &expected)
+{
+    COMPARE(chat_id_);
+    ASSERT_NE(nullptr, actual.filter_);
+    ASSERT_NE(nullptr, expected.filter_);
+    COMPARE(filter_->get_id());
+    COMPARE(return_local_);
+}
+
+static void compare(const searchChatMessages &actual, const searchChatMessages &expected)
+{
+    COMPARE(chat_id_);
+    COMPARE(query_);
+    ASSERT_EQ(nullptr, actual.sender_id_);
+    COMPARE(from_message_id_);
+    COMPARE(offset_);
+    COMPARE(limit_);
+    ASSERT_NE(nullptr, actual.filter_);
+    ASSERT_NE(nullptr, expected.filter_);
+    COMPARE(filter_->get_id());
+}
+
 static void compare(const getUserProfilePhotos &actual, const getUserProfilePhotos &expected)
 {
     COMPARE(user_id_);
@@ -829,6 +851,8 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(getChatEventLog)
         C(downloadFile)
         C(getUserProfilePhotos)
+        C(getChatMessageCount)
+        C(searchChatMessages)
         case sendMessage::ID:
             compare(static_cast<const sendMessage &>(actual), static_cast<const sendMessage &>(expected),
                     m_inputPhotoPaths);
@@ -1164,6 +1188,33 @@ object_ptr<getUserProfilePhotos> makeGetUserProfilePhotos(std::int64_t userId, s
     result->user_id_ = userId;
     result->offset_  = offset;
     result->limit_   = limit;
+    return result;
+}
+
+object_ptr<getChatMessageCount> makeGetChatMessageCount(std::int64_t chatId, object_ptr<SearchMessagesFilter> &&filter)
+{
+    auto result = make_object<getChatMessageCount>();
+    result->chat_id_      = chatId;
+    result->filter_       = std::move(filter);
+    result->return_local_ = false;
+    return result;
+}
+
+object_ptr<searchChatMessages> makeSearchChatMessages(std::int64_t chatId, std::int32_t limit,
+                                                      object_ptr<SearchMessagesFilter> &&filter)
+{
+    auto result = make_object<searchChatMessages>();
+    result->chat_id_ = chatId;
+    result->limit_   = limit;
+    result->filter_  = std::move(filter);
+    return result;
+}
+
+object_ptr<foundChatMessages> makeFoundChatMessages(std::int32_t totalCount, std::vector<object_ptr<message>> &&messages)
+{
+    auto result = make_object<foundChatMessages>();
+    result->total_count_ = totalCount;
+    result->messages_    = std::move(messages);
     return result;
 }
 

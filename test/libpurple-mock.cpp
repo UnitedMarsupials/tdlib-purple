@@ -1019,6 +1019,17 @@ void purple_notify_user_info_add_section_break(PurpleNotifyUserInfo *)
 {
 }
 
+char *purple_notify_user_info_get_text_with_newline(PurpleNotifyUserInfo *user_info, const char *newline)
+{
+    std::string text;
+    for (char c: user_info->text)
+        if (c == '\n')
+            text += newline;
+        else
+            text += c;
+    return g_strdup(text.c_str());
+}
+
 void purple_notify_user_info_add_pair(PurpleNotifyUserInfo *user_info, const char *label, const char *value)
 {
     user_info->text += std::string(label ? label : "") + (label ? ": " : "") + (value ? value : "") + "\n";

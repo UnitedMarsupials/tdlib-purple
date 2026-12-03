@@ -306,4 +306,32 @@ void setDraggedFileHandler(DraggedFileHandler handler);
 bool chooseFromList(const std::string &title, const std::string &prompt, const std::vector<std::string> &labels,
                     std::function<void(const std::vector<int> &indices)> chosen);
 
+// A window of tabs about a conversation, in Pidgin: what is known of it first, then its messages of
+// each kind. A tab is filled when first chosen, the first at once; the window is one per key, and
+// opened again, it is brought up instead, and null is given.
+struct InfoWindow;
+using InfoWindowRef = std::shared_ptr<InfoWindow>;
+using InfoTabChosen = std::function<void(const InfoWindowRef &window, size_t tab)>;
+bool          canShowInfoWindows();
+InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, const std::vector<std::string> &tabs,
+                             InfoTabChosen chosen);
+// Not once the user closed it, which may be before Telegram answers
+bool          isInfoWindowOpen(const InfoWindowRef &window);
+void          setInfoTabTitle(const InfoWindowRef &window, size_t tab, const std::string &title);
+// Text while Telegram is asked keeps the tab waiting for its answer
+void          setInfoTabText(const InfoWindowRef &window, size_t tab, const std::string &html, bool asking = false);
+// Chosen again, the tab asks again, as when Telegram's answer failed
+void          setInfoTabUnfilled(const InfoWindowRef &window, size_t tab);
+// The tabs still waiting, of the windows whose keys begin so, told the html given and left to ask
+// again, as when the account they ask through is gone
+void          abandonInfoTabs(const std::string &keyPrefix, const std::string &html);
+// For tests, which have no GTK: windows kept unseen, their tabs read and chosen, and closed, as the
+// user would
+void          setInfoWindowsUnseen(bool unseen);
+InfoWindowRef findInfoWindow(const std::string &key);
+void          chooseInfoTab(const InfoWindowRef &window, size_t tab);
+std::string   getInfoTabTitle(const InfoWindowRef &window, size_t tab);
+std::string   getInfoTabText(const InfoWindowRef &window, size_t tab);
+void          closeInfoWindow(const std::string &key);
+
 #endif

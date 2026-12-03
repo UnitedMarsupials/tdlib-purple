@@ -6,11 +6,13 @@
 #include "purple-info.h"
 #include "translate.h"
 #include <algorithm>
+#include <map>
 #include <set>
 #include <string>
 
 #ifndef NoPidgin
 #include <gtkconv.h>
+#include <gtkutils.h>
 // Its header, gtkblist.h, is no C++, naming a parameter "new"
 extern "C" void *pidgin_blist_get_handle(void);
 #include <gdk/gdkkeysyms.h>
@@ -150,6 +152,14 @@ FRONT_END_FUNCTION(gtk_dialog_response);
 FRONT_END_FUNCTION(gtk_dialog_set_default_response);
 FRONT_END_FUNCTION(gtk_window_set_default_size);
 FRONT_END_FUNCTION(gtk_label_new);
+FRONT_END_FUNCTION(gtk_window_new);
+FRONT_END_FUNCTION(gtk_window_set_title);
+FRONT_END_FUNCTION(gtk_window_present);
+FRONT_END_FUNCTION(gtk_notebook_new);
+FRONT_END_FUNCTION(gtk_notebook_append_page);
+FRONT_END_FUNCTION(gtk_notebook_set_tab_label_text);
+FRONT_END_FUNCTION(pidgin_create_imhtml);
+FRONT_END_FUNCTION(gtk_imhtml_set_format_functions);
 FRONT_END_FUNCTION(gtk_entry_new);
 FRONT_END_FUNCTION(gtk_entry_get_text);
 FRONT_END_FUNCTION(gtk_entry_set_activates_default);
@@ -651,6 +661,8 @@ static void connectPopup();
 static void connectScroll();
 static void connectShown(gpointer plugin);
 static void findTabWindowFunctions();
+static void findInfoWindowFunctions();
+static void closeInfoWindows();
 static void connectTabMenu();
 static void disconnectTabMenu();
 
@@ -741,6 +753,7 @@ void pidginUiLoad(PurplePlugin *plugin)
                 LOOK_UP(g_signal_connect_data) && LOOK_UP(gtk_container_add);
 
     findTabWindowFunctions();
+    findInfoWindowFunctions();
 
     // A protocol plugin is loaded before Pidgin's window registers its signals: they are
     // connected to once the main loop is idle
@@ -761,6 +774,7 @@ void pidginUiUnload()
     disconnectPopup();
     disconnectScroll();
     disconnectTabMenu();
+    closeInfoWindows();
     if (g_connectSource) {
         g_source_remove(g_connectSource);
         g_connectSource = 0;
@@ -4248,6 +4262,215 @@ bool chooseFromList(const std::string &title, const std::string &prompt, const s
     return true;
 }
 
+
+// Its tabs' titles and text kept here too, for tests, which have no GTK to show them
+struct InfoWindow {
+    std::string                key;
+    bool                       open     = true;    // not once closed
+    GtkWidget                 *window   = nullptr; // none without GTK
+    GtkWidget                 *notebook = nullptr;
+    std::vector<GtkWidget *>   pages;
+    std::vector<GtkWidget *>   texts;
+    std::vector<std::string>   titles;
+    std::vector<std::string>   html;
+    std::vector<bool>          filled;
+    std::vector<bool>          pending;  // asked for, not yet written
+    InfoTabChosen              chosen;
+};
+
+// Open ones, by what they are about
+static std::map<std::string, InfoWindowRef> g_infoWindows;
+static bool                                 g_infoWindowsFound  = false;
+static bool                                 g_infoWindowsUnseen = false;
+
+void setInfoWindowsUnseen(bool unseen)
+{
+    g_infoWindowsUnseen = unseen;
+}
+
+static void findInfoWindowFunctions()
+{
+    g_infoWindowsFound = g_pidginUi && LOOK_UP(gtk_window_new) && LOOK_UP(gtk_window_set_title) &&
+                         LOOK_UP(gtk_window_present) && LOOK_UP(gtk_window_set_default_size) &&
+                         LOOK_UP(gtk_notebook_new) && LOOK_UP(gtk_notebook_append_page) &&
+                         LOOK_UP(gtk_notebook_set_tab_label_text) && LOOK_UP(gtk_label_new) &&
+                         LOOK_UP(gtk_container_add) && LOOK_UP(pidgin_create_imhtml) &&
+                         LOOK_UP(gtk_imhtml_set_format_functions) &&
+                         LOOK_UP(gtk_widget_show_all) && LOOK_UP(g_signal_connect_data);
+}
+
+bool canShowInfoWindows()
+{
+    return g_infoWindowsFound || g_infoWindowsUnseen;
+}
+
+void closeInfoWindow(const std::string &key)
+{
+    auto found = g_infoWindows.find(key);
+    if (found != g_infoWindows.end()) {
+        found->second->open   = false;
+        found->second->window = nullptr;
+        g_infoWindows.erase(found);
+    }
+}
+
+static void infoWindowDestroyed(GtkWidget *, gpointer data)
+{
+    closeInfoWindow(*static_cast<std::string *>(data));
+}
+
+// Not left with handlers of a plugin unloaded
+static void closeInfoWindows()
+{
+    while (!g_infoWindows.empty()) {
+        GtkWidget *window = g_infoWindows.begin()->second->window;
+        closeInfoWindow(g_infoWindows.begin()->first);
+        if (window)
+            p_gtk_widget_destroy(window);
+    }
+}
+
+static void deleteInfoWindowKey(gpointer data, GClosure *)
+{
+    delete static_cast<std::string *>(data);
+}
+
+// A tab filled when first chosen, as filling some asks Telegram
+static void fillInfoTab(const InfoWindowRef &window, size_t tab)
+{
+    if ((tab < window->filled.size()) && !window->filled[tab] && window->chosen) {
+        window->filled[tab]  = true;
+        window->pending[tab] = true;
+        window->chosen(window, tab);
+    }
+}
+
+static void infoTabSwitched(GtkNotebook *, gpointer, guint page, gpointer data)
+{
+    auto found = g_infoWindows.find(*static_cast<std::string *>(data));
+    if (found != g_infoWindows.end())
+        fillInfoTab(found->second, page);
+}
+
+InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, const std::vector<std::string> &tabs,
+                             InfoTabChosen chosen)
+{
+    auto open = g_infoWindows.find(key);
+    if (open != g_infoWindows.end()) {
+        if (open->second->window)
+            p_gtk_window_present(reinterpret_cast<GtkWindow *>(open->second->window));
+        return nullptr;
+    }
+    if (!canShowInfoWindows() || tabs.empty())
+        return nullptr;
+
+    auto window    = std::make_shared<InfoWindow>();
+    window->key    = key;
+    window->chosen = std::move(chosen);
+    window->titles = tabs;
+    window->html.resize(tabs.size());
+    window->filled.resize(tabs.size(), false);
+    window->pending.resize(tabs.size(), false);
+    g_infoWindows[key] = window;
+    if (!g_infoWindowsFound) {
+        fillInfoTab(window, 0);
+        return window;
+    }
+
+    window->window   = p_gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    window->notebook = p_gtk_notebook_new();
+    p_gtk_window_set_title(reinterpret_cast<GtkWindow *>(window->window), title.c_str());
+    p_gtk_window_set_default_size(reinterpret_cast<GtkWindow *>(window->window), 500, 600);
+    for (const std::string &label: tabs) {
+        GtkWidget *text = nullptr, *toolbar = nullptr, *scrolled = nullptr;
+        GtkWidget *page = p_pidgin_create_imhtml(FALSE, &text, &toolbar, &scrolled);
+        // Pidgin's helper leaves pictures out, which the first tab has
+        p_gtk_imhtml_set_format_functions(reinterpret_cast<GtkIMHtml *>(text), GTK_IMHTML_ALL);
+        p_gtk_notebook_append_page(reinterpret_cast<GtkNotebook *>(window->notebook), page,
+                                   p_gtk_label_new(label.c_str()));
+        window->pages.push_back(page);
+        window->texts.push_back(text);
+    }
+    p_gtk_container_add(reinterpret_cast<GtkContainer *>(window->window), window->notebook);
+    p_g_signal_connect_data(window->window, "destroy", G_CALLBACK(infoWindowDestroyed), new std::string(key),
+                            deleteInfoWindowKey, GConnectFlags(0));
+    p_g_signal_connect_data(window->notebook, "switch-page", G_CALLBACK(infoTabSwitched), new std::string(key),
+                            deleteInfoWindowKey, GConnectFlags(0));
+    p_gtk_widget_show_all(window->window);
+    fillInfoTab(window, 0);
+    return window;
+}
+
+bool isInfoWindowOpen(const InfoWindowRef &window)
+{
+    return window && window->open;
+}
+
+void setInfoTabTitle(const InfoWindowRef &window, size_t tab, const std::string &title)
+{
+    if (!isInfoWindowOpen(window) || (tab >= window->titles.size()))
+        return;
+    window->titles[tab] = title;
+    if (tab < window->pages.size())
+        p_gtk_notebook_set_tab_label_text(reinterpret_cast<GtkNotebook *>(window->notebook), window->pages[tab],
+                                          title.c_str());
+}
+
+void setInfoTabText(const InfoWindowRef &window, size_t tab, const std::string &html, bool asking)
+{
+    if (!isInfoWindowOpen(window) || (tab >= window->html.size()))
+        return;
+    window->html[tab] = html;
+    if (!asking)
+        window->pending[tab] = false;
+    if (tab >= window->texts.size())
+        return;
+    GtkIMHtml *text = reinterpret_cast<GtkIMHtml *>(window->texts[tab]);
+    p_gtk_imhtml_delete(text, nullptr, nullptr);
+    p_gtk_imhtml_append_text_with_images(text, html.c_str(), GtkIMHtmlOptions(0), nullptr);
+}
+
+void setInfoTabUnfilled(const InfoWindowRef &window, size_t tab)
+{
+    if (isInfoWindowOpen(window) && (tab < window->filled.size()))
+        window->filled[tab] = window->pending[tab] = false;
+}
+
+void abandonInfoTabs(const std::string &keyPrefix, const std::string &html)
+{
+    for (auto &open: g_infoWindows) {
+        if (open.first.compare(0, keyPrefix.size(), keyPrefix))
+            continue;
+        for (size_t tab = 0; tab < open.second->pending.size(); tab++)
+            if (open.second->pending[tab]) {
+                setInfoTabText(open.second, tab, html);
+                setInfoTabUnfilled(open.second, tab);
+            }
+    }
+}
+
+InfoWindowRef findInfoWindow(const std::string &key)
+{
+    auto found = g_infoWindows.find(key);
+    return (found != g_infoWindows.end()) ? found->second : nullptr;
+}
+
+void chooseInfoTab(const InfoWindowRef &window, size_t tab)
+{
+    if (isInfoWindowOpen(window))
+        fillInfoTab(window, tab);
+}
+
+std::string getInfoTabTitle(const InfoWindowRef &window, size_t tab)
+{
+    return (window && (tab < window->titles.size())) ? window->titles[tab] : std::string();
+}
+
+std::string getInfoTabText(const InfoWindowRef &window, size_t tab)
+{
+    return (window && (tab < window->html.size())) ? window->html[tab] : std::string();
+}
+
 #else
 
 void pidginUiLoad(PurplePlugin *)
@@ -4258,6 +4481,65 @@ bool chooseFromList(const std::string &, const std::string &, const std::vector<
                     std::function<void(const std::vector<int> &indices)>)
 {
     return false;
+}
+
+bool canShowInfoWindows()
+{
+    return false;
+}
+
+void setInfoWindowsUnseen(bool)
+{
+}
+
+void closeInfoWindow(const std::string &)
+{
+}
+
+InfoWindowRef findInfoWindow(const std::string &)
+{
+    return nullptr;
+}
+
+void chooseInfoTab(const InfoWindowRef &, size_t)
+{
+}
+
+std::string getInfoTabTitle(const InfoWindowRef &, size_t)
+{
+    return std::string();
+}
+
+std::string getInfoTabText(const InfoWindowRef &, size_t)
+{
+    return std::string();
+}
+
+InfoWindowRef openInfoWindow(const std::string &, const std::string &, const std::vector<std::string> &,
+                             InfoTabChosen)
+{
+    return nullptr;
+}
+
+bool isInfoWindowOpen(const InfoWindowRef &)
+{
+    return false;
+}
+
+void setInfoTabTitle(const InfoWindowRef &, size_t, const std::string &)
+{
+}
+
+void setInfoTabText(const InfoWindowRef &, size_t, const std::string &, bool)
+{
+}
+
+void setInfoTabUnfilled(const InfoWindowRef &, size_t)
+{
+}
+
+void abandonInfoTabs(const std::string &, const std::string &)
+{
 }
 
 void pidginUiUnload()

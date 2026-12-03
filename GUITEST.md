@@ -588,14 +588,38 @@ Since: a file opened from its link went to the desktop's program for its name, w
 Open "Get Info" of a contact who has a picture, and has changed it at least once.
 
 * The window shows their picture, small, as their buddy's icon; under it, "Full size" and its
-  size; then "Earlier pictures", a link for each, with its date and time and size.
-* Clicking the picture, or "Full size", opens it as large as the phone app does; each earlier
-  one opens too. Opened again, it opens at once, not downloaded again.
+  size, one link with the picture, as a video's cover and its link are in a conversation; then
+  "Earlier pictures", a link for each, with its date and time and size.
+* Clicking "Full size" opens the picture as large as the phone app does; each earlier one opens
+  too. Opened again, it opens at once, not downloaded again. Clicking the picture itself does
+  nothing yet: Pidgin 2.14 opens a link from its text only.
 * Right-clicking any of these links offers "Copy the file", which copies the picture.
 * A contact without a picture shows neither; one who hides earlier ones from us shows only the
   current.
 
 Since: the window showed no picture at all.
+
+### F12. A conversation's media, files and links
+
+In the buddy list, right-click a contact, then the test group, and choose "Media, files and
+links…"; then "Get Info" of the contact.
+
+* A window opens, titled with the conversation's name, with tabs: "Information", "Photos and
+  videos", "Files", "Links", "Music", "Voice messages", "GIFs". Each but the first soon shows how
+  many there are, as "Files (5)".
+* "Information" of the contact is what F11 describes; of the group, its name, its members, its
+  public link and description, if it has them.
+* Choosing a tab says "Asking Telegram…", then lists the newest 100 of its kind, newest first,
+  each with its date and sender; with more, it ends saying how many there are.
+* A file's or a picture's link opens it as in the conversation, F10's checks and all; a link in
+  "Links" opens in the browser.
+* With the window open, disable the account (Accounts, uncheck it) and choose a tab not chosen
+  yet: it says the account is not connected. Enable the account, choose another tab and then that
+  one again: it is asked for and filled.
+* "Get Info" of the contact, with the window open, brings it up rather than opening another.
+  Closing the window, and then choosing a tab's link in Pidgin's other windows, works as before.
+
+Since: none of this was there; only the phone app had it.
 
 ## Groups
 

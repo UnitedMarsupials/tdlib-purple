@@ -1662,8 +1662,8 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     std::string lastOnline = purple_date_format_long(&local);
     prpl.verifyEvents(NotifyUserInfoEvent(
         purpleUserName(0),
-        "<a href=\"" + photoLink + "\"><img id=\"" + std::to_string(getLastImgstoreId()) + "\"></a><br>"
-        "<a href=\"" + photoLink + "\">Full size, purple_str_size_to_units</a>\n"
+        "<a href=\"" + photoLink + "\"><img id=\"" + std::to_string(getLastImgstoreId()) + "\"><br>"
+        "Full size, purple_str_size_to_units</a>\n"
         "Earlier pictures: <a href=\"" + earlierLink + "\">" + date + ", purple_str_size_to_units</a>\n"
         "First name: " + userFirstNames[0] + "\n"
         "Last name: " + userLastNames[0] + "\n"
@@ -1700,4 +1700,146 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     tgl.reply(makePhotos());
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+}
+
+// The window of what is known of a conversation and of its messages of each kind, as Pidgin shows it
+class ConversationInfoTest: public MessageLinkTest {
+protected:
+    void SetUp() override
+    {
+        MessageLinkTest::SetUp();
+        setInfoWindowsUnseen(true);
+    }
+    void TearDown() override
+    {
+        closeInfoWindow(windowKey());
+        setInfoWindowsUnseen(false);
+        MessageLinkTest::TearDown();
+    }
+    std::string windowKey() { return "+" + selfPhoneNumber + "/" + std::to_string(chatIds[0]); }
+};
+
+TEST_F(ConversationInfoTest, FromMenu)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    GList *actions = pluginInfo().blist_node_menu(&buddy->node);
+    nodeMenuAction(&buddy->node, actions, "Media, files and links…");
+    g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+
+    // The first tab at once, with their earlier pictures; how many there are of each kind
+    std::vector<uint64_t> requestIds = tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    EXPECT_EQ("Asking Telegram…", getInfoTabText(window, 0));
+    tgl.reply(requestIds[0], makeChatPhotos({}));
+    time_t    epoch = 0;
+    struct tm local;
+    ASSERT_NE(nullptr, localtime_r(&epoch, &local));
+    EXPECT_EQ("First name: " + userFirstNames[0] + "<br>Last name: " + userLastNames[0] + "<br>"
+              "Phone number: " + userPhones[0] + "<br>Last online: " + purple_date_format_long(&local) + "<br>"
+              "Internal id: " + purpleUserName(0) + "<br>",
+              getInfoTabText(window, 0));
+    tgl.reply(requestIds[2], make_object<count>(2));
+    EXPECT_EQ("Files (2)", getInfoTabTitle(window, 2));
+    EXPECT_EQ("Photos and videos", getInfoTabTitle(window, 1));
+
+    // A tab filled when chosen: the newest of its kind, linked to as in the conversation
+    chooseInfoTab(window, 2);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
+    std::vector<object_ptr<message>> found;
+    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                makeMessageDocument("notes.txt", "text/plain", ::makeFile(fileId, 10), "1<2")));
+    tgl.reply(makeFoundChatMessages(2, std::move(found)));
+    time_t sent = date;
+    ASSERT_NE(nullptr, localtime_r(&sent, &local));
+    EXPECT_EQ("<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
+              userLastNames[0] + ": <a href=\"" + link() + "\">notes.txt [text/plain]</a> 1&lt;2<br>"
+              "<br><i>The newest 1 of 2.</i>",
+              getInfoTabText(window, 2));
+
+    // The links in its messages
+    chooseInfoTab(window, 3);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterUrl>()));
+    auto text = makeTextMessage("see https://example.org");
+    text->text_->entities_.push_back(makeTextEntity(4, 19, make_object<textEntityTypeUrl>()));
+    found.clear();
+    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date, std::move(text)));
+    tgl.reply(makeFoundChatMessages(1, std::move(found)));
+    EXPECT_EQ("<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
+              userLastNames[0] + ": <a href=\"https://example.org\">https://example.org</a><br>",
+              getInfoTabText(window, 3));
+
+    // Telegram failing, the tab says so, and chosen again, it asks again
+    chooseInfoTab(window, 4);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));
+    tgl.reply(make_object<error>(500, "Internal error"));
+    EXPECT_NE("Asking Telegram…", getInfoTabText(window, 4));
+    chooseInfoTab(window, 4);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));
+    tgl.reply(makeFoundChatMessages(0, {}));
+    EXPECT_EQ("None.", getInfoTabText(window, 4));
+
+    // Asked for again, as by "Get Info", the window is brought up rather than opened anew
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+}
+
+TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    loginWithOneContact();
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+
+    // Nothing to ask with, the tab says so, and is not taken for filled: chosen again, it tries again
+    chooseInfoTab(window, 2);
+    tgl.verifyNoRequests();
+    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 2));
+    setInfoTabText(window, 2, "");
+    chooseInfoTab(window, 2);
+    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 2));
+
+    // Connected again, choosing it asks Telegram
+    tgl.restartRequestIds();
+    login(
+        {standardUpdateUser(0), standardPrivateChat(0), makeUpdateChatListMain(chatIds[0])},
+        make_object<users>(1, std::vector<int64_t>(1, userIds[0])),
+        make_object<chats>(1, std::vector<int64_t>(1, chatIds[0])),
+        {}, {}, // the contact is in the list still
+        {
+            std::make_unique<UserStatusEvent>(account, purpleUserName(0), PURPLE_STATUS_AWAY),
+            std::make_unique<AccountSetAliasEvent>(account, selfFirstName + " " + selfLastName),
+            std::make_unique<ShowAccountEvent>(account)
+        }
+    );
+    chooseInfoTab(window, 2);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
+    tgl.reply(makeFoundChatMessages(0, {}));
+    EXPECT_EQ("None.", getInfoTabText(window, 2));
 }
