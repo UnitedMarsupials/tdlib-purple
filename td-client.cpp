@@ -2918,6 +2918,11 @@ bool PurpleTdClient::showChatInfo(ChatId chatId)
             PurpleTdClient *client = findConnected(accountName.c_str());
             if (client)
                 client->fillChatInfoTab(chatId, window, tab);
+            else {
+                // Chosen again once it is connected, it asks then
+                setInfoTabText(window, tab, escapeForDisplay(getNotConnectedText()));
+                setInfoTabUnfilled(window, tab);
+            }
         });
     // How many there are of each, in the tabs' titles, as the phone app has them
     for (int kind = 0; window && (kind < int(MessageKind::Count)); kind++) {
@@ -2940,8 +2945,11 @@ bool PurpleTdClient::showChatInfo(ChatId chatId)
 void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window, size_t tab)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
-    if (!chat)
+    if (!chat) {
+        // Not known yet, as just after logging in: chosen again, it tries again
+        setInfoTabUnfilled(window, tab);
         return;
+    }
     // TRANSLATOR: Content of a tab of a conversation's window of information, until Telegram tells what is in it.
     setInfoTabText(window, tab, escapeForDisplay(_("Asking Telegram…")), true);
     std::string accountName = purple_account_get_username(m_account);
@@ -3081,7 +3089,8 @@ std::string PurpleTdClient::makeFoundMessagesText(ChatId chatId, bool links, td:
             line += "<a href=\"" + makeMessageLink(m_account, chatId, messageId) + "\">" +
                     escapeForDisplay(fileInfo.description) + "</a>";
             if (!fileInfo.caption.empty())
-                line += " " + escapeForDisplay(fileInfo.caption);
+                // Already markup, as the conversation shows it
+                line += " " + fileInfo.caption;
         }
         html += line + "<br>";
     }

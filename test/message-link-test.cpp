@@ -1760,12 +1760,12 @@ TEST_F(ConversationInfoTest, FromMenu)
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
     std::vector<object_ptr<message>> found;
     found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
-                                makeMessageDocument("notes.txt", "text/plain", ::makeFile(fileId, 10), "")));
+                                makeMessageDocument("notes.txt", "text/plain", ::makeFile(fileId, 10), "1<2")));
     tgl.reply(makeFoundChatMessages(2, std::move(found)));
     time_t sent = date;
     ASSERT_NE(nullptr, localtime_r(&sent, &local));
     EXPECT_EQ("<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
-              userLastNames[0] + ": <a href=\"" + link() + "\">notes.txt [text/plain]</a><br>"
+              userLastNames[0] + ": <a href=\"" + link() + "\">notes.txt [text/plain]</a> 1&lt;2<br>"
               "<br><i>The newest 1 of 2.</i>",
               getInfoTabText(window, 2));
 
@@ -1795,4 +1795,33 @@ TEST_F(ConversationInfoTest, FromMenu)
     pluginInfo().get_info(connection, purpleUserName(0).c_str());
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+}
+
+TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    loginWithOneContact();
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+
+    // Nothing to ask with, the tab says so, and is not taken for filled: chosen again, it tries again
+    chooseInfoTab(window, 2);
+    tgl.verifyNoRequests();
+    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 2));
+    setInfoTabText(window, 2, "");
+    chooseInfoTab(window, 2);
+    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 2));
 }
