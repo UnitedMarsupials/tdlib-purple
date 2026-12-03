@@ -613,6 +613,9 @@ links…"; then "Get Info" of the contact.
   each with its date and sender; with more, it ends saying how many there are.
 * A file's or a picture's link opens it as in the conversation, F10's checks and all; a link in
   "Links" opens in the browser.
+* With the window open, disable the account (Accounts, uncheck it) and choose a tab not chosen
+  yet: it says the account is not connected. Enable the account, choose another tab and then that
+  one again: it is asked for and filled.
 * "Get Info" of the contact, with the window open, brings it up rather than opening another.
   Closing the window, and then choosing a tab's link in Pidgin's other windows, works as before.
 
