@@ -2897,24 +2897,26 @@ void PurpleTdClient::enterChat(ChatId chatId, MessageId messageId, const Forward
     g_hash_table_destroy(components);
 }
 
-// A chat entered: the forwards waiting for it are sent. A protocol may name the conversation
-// otherwise than its chat's name from the buddy list: the only one waiting on the account is then
-// taken to be for it.
+// A chat entered: the forwards waiting for it are sent. Its name is compared as the protocol
+// normalizes it, as IRC and XMPP fold case; a chat named otherwise is not taken for the one asked
+// for, lest the forward go where it was not meant to, and the forward then times out.
+static bool sameChatName(PurpleAccount *account, const std::string &wanted, const char *name)
+{
+    if (!name)
+        return false;
+    if (wanted == name)
+        return true;
+    std::string normalized = purple_normalize(account, wanted.c_str());
+    return normalized == purple_normalize(account, name);
+}
+
 void PurpleTdClient::chatJoined(PurpleConversation *conv)
 {
     PurpleAccount *account = purple_conversation_get_account(conv);
     const char    *name    = purple_conversation_get_name(conv);
-    auto           isFor   = [account, name](const EnteringChat &entering) {
-        return (entering.account == account) && name && (entering.to.name == name);
-    };
-    size_t waiting = std::count_if(g_enteringChats.begin(), g_enteringChats.end(),
-                                   [account](const EnteringChat &entering) { return entering.account == account; });
-    bool   named   = std::any_of(g_enteringChats.begin(), g_enteringChats.end(), isFor);
-    if (!named && (waiting != 1))
-        return;
     std::vector<EnteringChat> found;
     for (auto it = g_enteringChats.begin(); it != g_enteringChats.end();)
-        if ((it->account == account) && (!named || isFor(*it))) {
+        if ((it->account == account) && sameChatName(account, it->to.name, name)) {
             g_source_remove(it->timeout);
             found.push_back(std::move(*it));
             it = g_enteringChats.erase(it);
@@ -2924,7 +2926,7 @@ void PurpleTdClient::chatJoined(PurpleConversation *conv)
         PurpleTdClient *client = findConnected(entering.source.c_str());
         if (!client)
             continue;
-        // Sent to the conversation entered, whatever it is named
+        // Sent to the conversation entered, as its protocol names it
         entering.to.name = name ? name : entering.to.name;
         entering.to.components.clear();
         client->forwardElsewhere(entering.chatId, entering.messageId, entering.to, std::move(*entering.message));

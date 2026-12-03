@@ -1209,18 +1209,23 @@ TEST_F(MessageLinkTest, ForwardToClosedChat)
     prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "room",
                                             "<b>Forwarded from Gottfried Leibniz:</b>\nhello"));
 
-    // Named otherwise by its protocol, the conversation is taken for the only forward waiting
+    // Another room entered meanwhile is not taken for it; the same, in another case, is
     purple_conversation_destroy(room);
     prpl.discardEvents();
     client->forwardMessage(chat, message, to);
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
     tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeTextMessage("again")));
     ASSERT_EQ(1u, takeJoinChatRequests().size());
-    room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "#room");
+    PurpleConversation *elsewhere = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "#other");
+    prpl.discardEvents();
+    emitChatJoined(elsewhere);
+    prpl.verifyNoEvents();
+    room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "Room");
     prpl.discardEvents();
     emitChatJoined(room);
-    prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "#room",
+    prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "Room",
                                             "<b>Forwarded from Gottfried Leibniz:</b>\nagain"));
+    purple_conversation_destroy(elsewhere);
     purple_conversation_destroy(room);
     prpl.discardEvents();
     other->gc = nullptr;

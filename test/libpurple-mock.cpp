@@ -691,6 +691,16 @@ const char *purple_conversation_get_name(const PurpleConversation *conv)
     return conv->name;
 }
 
+// As libpurple's own when the protocol has no normalize: lower case, in a buffer reused
+const char *purple_normalize(const PurpleAccount *, const char *str)
+{
+    static std::string buf;
+    gchar *lower = g_utf8_strdown(str, -1);
+    buf = lower;
+    g_free(lower);
+    return buf.c_str();
+}
+
 PurpleConvIm *purple_conversation_get_im_data(const PurpleConversation *conv)
 {
     if (conv->type == PURPLE_CONV_TYPE_IM)
