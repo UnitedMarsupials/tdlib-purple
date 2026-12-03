@@ -314,12 +314,13 @@ void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
     // at once, and is asked about first; given up, nothing is sent
     GList *actions = pluginInfo().blist_node_menu(&buddy->node);
     nodeMenuAction(&buddy->node, actions, ("Report " + displayName + " to Telegram…").c_str());
-    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2));
+    // Cancel the default, for Enter
+    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2, 1));
     prpl.requestedAction("_Cancel");
     tgl.verifyNoRequests();
     nodeMenuAction(&buddy->node, actions, ("Report " + displayName + " to Telegram…").c_str());
     g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
-    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2));
+    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2, 1));
     prpl.requestedAction("_Report");
     tgl.verifyRequest(reportChat(chatIds[0], "", {}, ""));
     tgl.reply(make_object<reportChatResultOk>());
