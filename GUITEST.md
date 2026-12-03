@@ -221,11 +221,14 @@ other's, tick that too, and press OK.
 
 Open the dialog once more and look through the list.
 
-* This account's buddies and chats are named alone; other accounts' have the account's name after
-  theirs.
+* This account's buddies and chats are named alone; other accounts' have their protocol and
+  account after theirs, as "(WhatsApp: +1555…)", and each entry has its protocol's icon.
 * Under each Telegram group, in grey and smaller, are some of its members, five at most, "You"
   last, and how many more there are; typing a member's name finds the groups they are in.
 * Channels we only read, and groups where we may not write, are not in the list.
+* Another account's chats are there even when closed: an IRC or XMPP room says "Not joined:
+  forwarding joins the room" under it. Forward to a closed WhatsApp group: its window opens and the
+  message arrives there.
 
 ### M3. Files of a message
 

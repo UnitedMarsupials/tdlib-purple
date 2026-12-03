@@ -1648,6 +1648,7 @@ static gboolean uriHandler(const char *proto, const char *cmd, GHashTable *param
 static gboolean tgprpl_unload (PurplePlugin *)
 {
     unregisterMessageLinks();
+    PurpleTdClient::forgetEnteringChats();
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;
@@ -1662,6 +1663,8 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
+    purple_signal_connect(purple_conversations_get_handle(), "chat-joined", plugin,
+                          PURPLE_CALLBACK(PurpleTdClient::chatJoined), nullptr);
 
     purple_cmd_register("kick", "s", PURPLE_CMD_P_PLUGIN,
                         (PurpleCmdFlag)(PURPLE_CMD_FLAG_CHAT | PURPLE_CMD_FLAG_PRPL_ONLY),

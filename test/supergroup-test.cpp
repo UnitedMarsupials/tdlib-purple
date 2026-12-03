@@ -1618,13 +1618,14 @@ TEST_F(SupergroupTest, ForwardDestinationWithMembers)
     PurpleTdClient::ForwardDestination group;
     EXPECT_FALSE(findGroup(group));
     auto permissions = make_object<chatPermissions>();
-    permissions->can_send_basic_messages_ = true;
+    permissions->can_send_photos_ = true; // photos only, which may be forwarded there
     tgl.update(make_object<updateChatPermissions>(groupChatId, std::move(permissions)));
 
     // Then without the account's name, as it is ours; told by its members, ourselves last
     ASSERT_TRUE(findGroup(group));
     EXPECT_EQ(groupChatTitle, group.label);
-    EXPECT_EQ(userFirstNames[0] + " " + userLastNames[0] + ", " + userFirstNames[1] + " " + userLastNames[1] +
+    // In order of their names
+    EXPECT_EQ(userFirstNames[1] + " " + userLastNames[1] + ", " + userFirstNames[0] + " " + userLastNames[0] +
               ", You", group.details);
 
     // A channel we only read is not offered

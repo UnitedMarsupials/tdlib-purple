@@ -1168,6 +1168,58 @@ TEST_F(MessageLinkTest, ForwardToAnotherAccount)
     other->gc = nullptr;
 }
 
+TEST_F(MessageLinkTest, ForwardToClosedChat)
+{
+    loginWithOneContact();
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    const ChatId    chat    = ChatId::fromString(std::to_string(chatIds[0]).c_str());
+    const MessageId message = MessageId::fromString("1");
+
+    PurpleAccount   *other = purple_account_new("elsewhere", "prpl-other");
+    PurpleConnection otherConnection;
+    otherConnection.state   = PURPLE_CONNECTED;
+    otherConnection.account = other;
+    other->gc = &otherConnection;
+    PurpleTdClient::ForwardDestination to;
+    to.accountName = "elsewhere";
+    to.protocolId  = "prpl-other";
+    to.isChat      = true;
+    to.name        = "room";
+    to.label       = "Room (other)";
+    to.components  = {{"channel", "room"}};
+
+    // A closed chat is entered first, and sent to as it is told entered
+    client->forwardMessage(chat, message, to);
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeTextMessage("hello")));
+    prpl.verifyNoEvents();
+    std::vector<std::map<std::string, std::string>> joins = takeJoinChatRequests();
+    ASSERT_EQ(1u, joins.size());
+    EXPECT_EQ(to.components, joins[0]);
+    PurpleConversation *room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
+    prpl.discardEvents();
+    emitChatJoined(room);
+    prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "room",
+                                            "<b>Forwarded from Gottfried Leibniz:</b>\nhello"));
+
+    // Named otherwise by its protocol, the conversation is taken for the only forward waiting
+    purple_conversation_destroy(room);
+    prpl.discardEvents();
+    client->forwardMessage(chat, message, to);
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeTextMessage("again")));
+    ASSERT_EQ(1u, takeJoinChatRequests().size());
+    room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "#room");
+    prpl.discardEvents();
+    emitChatJoined(room);
+    prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "#room",
+                                            "<b>Forwarded from Gottfried Leibniz:</b>\nagain"));
+    purple_conversation_destroy(room);
+    prpl.discardEvents();
+    other->gc = nullptr;
+}
+
 // Telegram's own links, handed to libpurple as by a web browser's handler for tg: links
 class TelegramLinkTest: public CommTest {
 protected:

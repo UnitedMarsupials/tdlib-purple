@@ -300,12 +300,18 @@ using DraggedFileHandler = void (*)(PurpleConversation *conv, MessageId messageI
                                     DraggedFileFound found);
 void setDraggedFileHandler(DraggedFileHandler handler);
 
-// A dialog choosing labels, which what is typed into its field narrows down: the indices of those
-// ticked are told, or of the one picked if none is, nothing if the dialog is given up. Each label
-// may have details, shown under it, and searched too. False if there is no such dialog, without
-// Pidgin, for a libpurple one to be used instead.
-bool chooseFromList(const std::string &title, const std::string &prompt, const std::vector<std::string> &labels,
-                    const std::vector<std::string> &details, std::function<void(const std::vector<int> &indices)> chosen);
+// An item of such a dialog: its label; details, shown under it and searched too; and the account it
+// is of, whose protocol's icon is shown before it
+struct ListItem {
+    std::string    label;
+    std::string    details;
+    PurpleAccount *account = nullptr;
+};
+// A dialog choosing items, which what is typed into its field narrows down: the indices of those
+// ticked are told, or of the one picked if none is, nothing if the dialog is given up. False if
+// there is no such dialog, without Pidgin, for a libpurple one to be used instead.
+bool chooseFromList(const std::string &title, const std::string &prompt, const std::vector<ListItem> &items,
+                    std::function<void(const std::vector<int> &indices)> chosen);
 
 // A window of tabs about a conversation, in Pidgin: what is known of it first, then its messages of
 // each kind. A tab is filled when first chosen, the first at once; the window is one per key, and
