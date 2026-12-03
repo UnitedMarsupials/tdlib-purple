@@ -318,7 +318,13 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
 // Not once the user closed it, which may be before Telegram answers
 bool          isInfoWindowOpen(const InfoWindowRef &window);
 void          setInfoTabTitle(const InfoWindowRef &window, size_t tab, const std::string &title);
-void          setInfoTabText(const InfoWindowRef &window, size_t tab, const std::string &html);
+// Text while Telegram is asked keeps the tab waiting for its answer
+void          setInfoTabText(const InfoWindowRef &window, size_t tab, const std::string &html, bool asking = false);
+// Chosen again, the tab asks again, as when Telegram's answer failed
+void          setInfoTabUnfilled(const InfoWindowRef &window, size_t tab);
+// The tabs still waiting, of the windows whose keys begin so, told the html given and left to ask
+// again, as when the account they ask through is gone
+void          abandonInfoTabs(const std::string &keyPrefix, const std::string &html);
 // For tests, which have no GTK: windows kept unseen, their tabs read and chosen, and closed, as the
 // user would
 void          setInfoWindowsUnseen(bool unseen);

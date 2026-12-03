@@ -34,8 +34,22 @@ PurpleTdClient::PurpleTdClient(PurpleAccount *acct, ITransceiverBackend *testBac
     setPurpleConnectionInProgress();
 }
 
+// Its windows' keys begin with the account's name
+static std::string getInfoWindowKey(const std::string &accountName, ChatId chatId)
+{
+    return accountName + '/' + std::to_string(chatId.value());
+}
+
+static std::string getNotConnectedText()
+{
+    // TRANSLATOR: Content of a tab of a conversation's window of information, when the account went offline before Telegram answered.
+    return _("The account is not connected. Choose this tab again once it is.");
+}
+
 PurpleTdClient::~PurpleTdClient()
 {
+    // Its answers will not come now; chosen again once connected, the tabs ask again
+    abandonInfoTabs(std::string(purple_account_get_username(m_account)) + '/', escapeForDisplay(getNotConnectedText()));
     std::vector<PurpleXfer *> transfers;
     m_data.removeAllFileTransfers(transfers);
     for (PurpleXfer *xfer: transfers) {
@@ -1393,6 +1407,8 @@ void PurpleTdClient::updateGroupFull(BasicGroupId groupId, td::td_api::object_pt
     }
 
     m_data.updateBasicGroupInfo(groupId, std::move(groupInfo));
+    if (chat)
+        refreshGroupInfoTab(*chat);
 }
 
 void PurpleTdClient::updateSupergroupFull(SupergroupId groupId, td::td_api::object_ptr<td::td_api::supergroupFullInfo> groupInfo)
@@ -1410,6 +1426,8 @@ void PurpleTdClient::updateSupergroupFull(SupergroupId groupId, td::td_api::obje
     }
 
     m_data.updateSupergroupInfo(groupId, std::move(groupInfo));
+    if (chat)
+        refreshGroupInfoTab(*chat);
 }
 
 // What Telegram says of the users of the buddies saved, now that it has told of contacts and chats;
@@ -2878,6 +2896,14 @@ static td::td_api::object_ptr<td::td_api::SearchMessagesFilter> makeKindFilter(M
 // As many messages of a kind as a tab lists, the newest
 static constexpr int32_t INFO_TAB_MESSAGES = 100;
 
+// What Telegram tells of the group later shows in its window's first tab, if that is open
+void PurpleTdClient::refreshGroupInfoTab(const td::td_api::chat &chat)
+{
+    InfoWindowRef window = findInfoWindow(getInfoWindowKey(purple_account_get_username(m_account), getId(chat)));
+    if (isInfoWindowOpen(window))
+        setInfoTabText(window, 0, makeGroupInfoText(chat));
+}
+
 bool PurpleTdClient::showChatInfo(ChatId chatId)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
@@ -2888,7 +2914,7 @@ bool PurpleTdClient::showChatInfo(ChatId chatId)
     std::vector<std::string> tabs{_("Information")};
     for (int kind = 0; kind < int(MessageKind::Count); kind++)
         tabs.push_back(getKindLabel(MessageKind(kind)));
-    InfoWindowRef window = openInfoWindow(accountName + '/' + std::to_string(chatId.value()), chat->title_, tabs,
+    InfoWindowRef window = openInfoWindow(getInfoWindowKey(accountName, chatId), chat->title_, tabs,
         [accountName, chatId](const InfoWindowRef &window, size_t tab) {
             PurpleTdClient *client = findConnected(accountName.c_str());
             if (client)
@@ -2918,7 +2944,7 @@ void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window,
     if (!chat)
         return;
     // TRANSLATOR: Content of a tab of a conversation's window of information, until Telegram tells what is in it.
-    setInfoTabText(window, tab, escapeForDisplay(_("Asking Telegram…")));
+    setInfoTabText(window, tab, escapeForDisplay(_("Asking Telegram…")), true);
     std::string accountName = purple_account_get_username(m_account);
     UserId      userId      = isPrivateChat(*chat) ? getUserIdByPrivateChat(*chat) : UserId();
     if ((tab == 0) && userId.valid()) {
@@ -2928,6 +2954,10 @@ void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window,
             std::vector<int>        imageIds;
             if (user)
                 setInfoTabText(window, 0, client->makeUserInfoText(*user, photos, imageIds));
+            else {
+                setInfoTabText(window, 0, escapeForDisplay(getNotConnectedText()));
+                setInfoTabUnfilled(window, 0);
+            }
             // The tab has them by now
             for (int id: imageIds)
                 purple_imgstore_unref_by_id(id);
@@ -2947,12 +2977,15 @@ void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window,
     request->filter_          = makeKindFilter(kind);
     m_transceiver.sendQuery(std::move(request), [accountName, chatId, window, tab, kind](uint64_t, TdObjectPtr object) {
         PurpleTdClient *client = findConnected(accountName.c_str());
-        if (!client)
-            return;
-        auto *found = (object && (object->get_id() == td::td_api::foundChatMessages::ID)) ?
+        auto *found = (client && object && (object->get_id() == td::td_api::foundChatMessages::ID)) ?
                       static_cast<td::td_api::foundChatMessages *>(object.get()) : nullptr;
-        setInfoTabText(window, tab, found ? client->makeFoundMessagesText(chatId, kind == MessageKind::Links, *found)
-                                          : escapeForDisplay(getDisplayedError(object)));
+        if (found) {
+            setInfoTabText(window, tab, client->makeFoundMessagesText(chatId, kind == MessageKind::Links, *found));
+            return;
+        }
+        // Chosen again, it asks again
+        setInfoTabText(window, tab, escapeForDisplay(client ? getDisplayedError(object) : getNotConnectedText()));
+        setInfoTabUnfilled(window, tab);
     });
 }
 

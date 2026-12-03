@@ -448,6 +448,7 @@ private:
     std::string makeUserInfoText(const td::td_api::user &user, const td::td_api::chatPhotos *photos,
                                  std::vector<int> &imageIds);
     std::string makeGroupInfoText(const td::td_api::chat &chat);
+    void refreshGroupInfoTab(const td::td_api::chat &chat);
     std::string makeFoundMessagesText(ChatId chatId, bool links, td::td_api::foundChatMessages &found);
     void finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error);
     void reportChatResponse(ChatId chatId, const std::vector<MessageId> &messageIds, ChatId reportedFrom,

@@ -160,6 +160,7 @@ FRONT_END_FUNCTION(gtk_notebook_new);
 FRONT_END_FUNCTION(gtk_notebook_append_page);
 FRONT_END_FUNCTION(gtk_notebook_set_tab_label_text);
 FRONT_END_FUNCTION(pidgin_create_imhtml);
+FRONT_END_FUNCTION(gtk_imhtml_set_format_functions);
 FRONT_END_FUNCTION(gtk_entry_new);
 FRONT_END_FUNCTION(gtk_entry_get_text);
 FRONT_END_FUNCTION(gtk_entry_set_activates_default);
@@ -4276,6 +4277,7 @@ struct InfoWindow {
     std::vector<std::string>   titles;
     std::vector<std::string>   html;
     std::vector<bool>          filled;
+    std::vector<bool>          pending;  // asked for, not yet written
     InfoTabChosen              chosen;
 };
 
@@ -4296,6 +4298,7 @@ static void findInfoWindowFunctions()
                          LOOK_UP(gtk_notebook_new) && LOOK_UP(gtk_notebook_append_page) &&
                          LOOK_UP(gtk_notebook_set_tab_label_text) && LOOK_UP(gtk_label_new) &&
                          LOOK_UP(gtk_container_add) && LOOK_UP(pidgin_create_imhtml) &&
+                         LOOK_UP(gtk_imhtml_set_format_functions) &&
                          LOOK_UP(gtk_widget_show_all) && LOOK_UP(g_signal_connect_data);
 }
 
@@ -4339,7 +4342,8 @@ static void deleteInfoWindowKey(gpointer data, GClosure *)
 static void fillInfoTab(const InfoWindowRef &window, size_t tab)
 {
     if ((tab < window->filled.size()) && !window->filled[tab] && window->chosen) {
-        window->filled[tab] = true;
+        window->filled[tab]  = true;
+        window->pending[tab] = true;
         window->chosen(window, tab);
     }
 }
@@ -4369,6 +4373,7 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
     window->titles = tabs;
     window->html.resize(tabs.size());
     window->filled.resize(tabs.size(), false);
+    window->pending.resize(tabs.size(), false);
     g_infoWindows[key] = window;
     if (!g_infoWindowsFound) {
         fillInfoTab(window, 0);
@@ -4382,6 +4387,8 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
     for (const std::string &label: tabs) {
         GtkWidget *text = nullptr, *toolbar = nullptr, *scrolled = nullptr;
         GtkWidget *page = p_pidgin_create_imhtml(FALSE, &text, &toolbar, &scrolled);
+        // Pidgin's helper leaves pictures out, which the first tab has
+        p_gtk_imhtml_set_format_functions(reinterpret_cast<GtkIMHtml *>(text), GTK_IMHTML_ALL);
         p_gtk_notebook_append_page(reinterpret_cast<GtkNotebook *>(window->notebook), page,
                                    p_gtk_label_new(label.c_str()));
         window->pages.push_back(page);
@@ -4412,16 +4419,37 @@ void setInfoTabTitle(const InfoWindowRef &window, size_t tab, const std::string 
                                           title.c_str());
 }
 
-void setInfoTabText(const InfoWindowRef &window, size_t tab, const std::string &html)
+void setInfoTabText(const InfoWindowRef &window, size_t tab, const std::string &html, bool asking)
 {
     if (!isInfoWindowOpen(window) || (tab >= window->html.size()))
         return;
     window->html[tab] = html;
+    if (!asking)
+        window->pending[tab] = false;
     if (tab >= window->texts.size())
         return;
     GtkIMHtml *text = reinterpret_cast<GtkIMHtml *>(window->texts[tab]);
     p_gtk_imhtml_delete(text, nullptr, nullptr);
     p_gtk_imhtml_append_text_with_images(text, html.c_str(), GtkIMHtmlOptions(0), nullptr);
+}
+
+void setInfoTabUnfilled(const InfoWindowRef &window, size_t tab)
+{
+    if (isInfoWindowOpen(window) && (tab < window->filled.size()))
+        window->filled[tab] = window->pending[tab] = false;
+}
+
+void abandonInfoTabs(const std::string &keyPrefix, const std::string &html)
+{
+    for (auto &open: g_infoWindows) {
+        if (open.first.compare(0, keyPrefix.size(), keyPrefix))
+            continue;
+        for (size_t tab = 0; tab < open.second->pending.size(); tab++)
+            if (open.second->pending[tab]) {
+                setInfoTabText(open.second, tab, html);
+                setInfoTabUnfilled(open.second, tab);
+            }
+    }
 }
 
 InfoWindowRef findInfoWindow(const std::string &key)
@@ -4505,7 +4533,15 @@ void setInfoTabTitle(const InfoWindowRef &, size_t, const std::string &)
 {
 }
 
-void setInfoTabText(const InfoWindowRef &, size_t, const std::string &)
+void setInfoTabText(const InfoWindowRef &, size_t, const std::string &, bool)
+{
+}
+
+void setInfoTabUnfilled(const InfoWindowRef &, size_t)
+{
+}
+
+void abandonInfoTabs(const std::string &, const std::string &)
 {
 }
 

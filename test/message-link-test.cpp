@@ -1781,6 +1781,16 @@ TEST_F(ConversationInfoTest, FromMenu)
               userLastNames[0] + ": <a href=\"https://example.org\">https://example.org</a><br>",
               getInfoTabText(window, 3));
 
+    // Telegram failing, the tab says so, and chosen again, it asks again
+    chooseInfoTab(window, 4);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));
+    tgl.reply(make_object<error>(500, "Internal error"));
+    EXPECT_NE("Asking Telegram…", getInfoTabText(window, 4));
+    chooseInfoTab(window, 4);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));
+    tgl.reply(makeFoundChatMessages(0, {}));
+    EXPECT_EQ("None.", getInfoTabText(window, 4));
+
     // Asked for again, as by "Get Info", the window is brought up rather than opened anew
     pluginInfo().get_info(connection, purpleUserName(0).c_str());
     tgl.verifyNoRequests();
