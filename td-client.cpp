@@ -3700,7 +3700,7 @@ std::vector<MenuItem> PurpleTdClient::getTabMenu(PurpleConversation *conv)
     }
     if (canReportChat(chatId)) {
         MenuItem item;
-        item.label  = getReportLabel(chat->title_);
+        item.label  = getReportLabel(getChatTitle(chatId));
         item.action = onClient(accountName, [chatId](PurpleTdClient &client) {
             client.confirmReportChat(chatId);
         });
@@ -5989,7 +5989,11 @@ std::string PurpleTdClient::getReportLabel(const std::string &name)
 std::string PurpleTdClient::getChatTitle(ChatId chatId)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
-    return chat ? chat->title_ : std::string();
+    if (!chat)
+        return std::string();
+    // A person by their name, as their tab and buddy have it: TDLib may give their chat no title
+    std::string name = isPrivateChat(*chat) ? m_data.getDisplayName(getUserIdByPrivateChat(*chat)) : std::string();
+    return name.empty() ? chat->title_ : name;
 }
 
 bool PurpleTdClient::canReportChat(ChatId chatId)

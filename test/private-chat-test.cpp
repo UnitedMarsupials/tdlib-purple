@@ -9,7 +9,7 @@
 class PrivateChatTest: public CommTest {
 protected:
     void testReadReceipt(bool shouldSend);
-    void contactedByStranger(object_ptr<ChatActionBar> &&actionBar);
+    void contactedByStranger(object_ptr<ChatActionBar> &&actionBar, bool untitled = false);
 };
 
 TEST_F(PrivateChatTest, AddContactByPhone)
@@ -267,7 +267,7 @@ TEST_F(PrivateChatTest, ContactedByNew)
 
 // A stranger stays out of the lasting buddy list, reported or not, until moved out of "Telegram: not
 // in contacts", which adds them to contacts
-void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
+void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar, bool untitled)
 {
     login();
     constexpr int64_t messageId = 10000;
@@ -289,6 +289,8 @@ void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
     position->order_ = 1;
     chatUpdate->chat_->positions_.push_back(std::move(position));
     chatUpdate->chat_->action_bar_ = std::move(actionBar);
+    if (untitled)
+        chatUpdate->chat_->title_.clear();
     tgl.update(std::move(chatUpdate));
     // The conversation goes by their id, a buddy until the program quits showing their name
     PurpleGroup *transient = purple_find_group("Telegram: not in contacts");
@@ -398,6 +400,12 @@ TEST_F(PrivateChatTest, ContactedByStranger)
 TEST_F(PrivateChatTest, ContactedByStranger_ReportAddBlock)
 {
     contactedByStranger(make_object<chatActionBarReportAddBlock>());
+}
+
+// TDLib may give a person's chat no title: the report names them as their buddy does all the same
+TEST_F(PrivateChatTest, ContactedByStranger_Untitled)
+{
+    contactedByStranger(make_object<chatActionBarReportSpam>(), true);
 }
 
 TEST_F(PrivateChatTest, ContactedByNew_ImmediatePhoneNumber)
