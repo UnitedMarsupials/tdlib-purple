@@ -1866,6 +1866,32 @@ TEST_F(ConversationInfoTest, FromMenu)
     prpl.verifyEvents(NotifyUserInfoEvent(purpleUserName(0), ""), NotifyCloseEvent(PURPLE_NOTIFY_USERINFO));
 }
 
+// Libpurple does away with the pictures the window shows before it unloads plugins
+TEST_F(ConversationInfoTest, ClosedOnQuitting)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    GList *actions = pluginInfo().blist_node_menu(&buddy->node);
+    nodeMenuAction(&buddy->node, actions, "Media, files and links…");
+    g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+    tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    ASSERT_NE(nullptr, findInfoWindow(windowKey()));
+
+    emitSignal("quitting");
+    EXPECT_EQ(nullptr, findInfoWindow(windowKey()));
+}
+
 TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
 {
     if (!canShowInfoWindows())
