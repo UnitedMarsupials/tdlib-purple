@@ -634,6 +634,8 @@ links…"; then "Get Info" of the contact.
 * "Get Info" of the contact opens only this window: Pidgin's own, "Information: Retrieving...",
   does not stay open beside it. With the window open, it brings it up rather than opening another.
   Closing the window, and then choosing a tab's link in Pidgin's other windows, works as before.
+* With the window open on the Information tab, showing the contact's picture, quit Pidgin from
+  the buddy list's menu: it quits without crashing, and no core file is left.
 
 Since: none of this was there; only the phone app had it.
 
