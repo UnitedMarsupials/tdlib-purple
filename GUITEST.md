@@ -275,7 +275,8 @@ When a stranger writes first, as spammers do, right-click their message, and the
 "Telegram: not in contacts".
 
 * The message's menu, the buddy's, the conversation's "More" and its tab's (right-click the tab's
-  title) all have "Report <their name> to Telegram…"; another account's tab has nothing of ours.
+  title) all have "Report <their name> to Telegram…", the name their tab shows, never their
+  "id…" or nothing; so does the question asked then. Another account's tab has nothing of ours.
 * Chosen and confirmed, it asks nothing more: the tab says "Reported to Telegram's moderators.", and the buddy
   stays under "Telegram: not in contacts", also after a restart, and after we answer them.
 * Before reporting, restart Pidgin: the buddy is under "Telegram: not in contacts" again, and
