@@ -691,6 +691,16 @@ const char *purple_conversation_get_name(const PurpleConversation *conv)
     return conv->name;
 }
 
+// As libpurple's own when the protocol has no normalize: lower case, in a buffer reused
+const char *purple_normalize(const PurpleAccount *, const char *str)
+{
+    static std::string buf;
+    gchar *lower = g_utf8_strdown(str, -1);
+    buf = lower;
+    g_free(lower);
+    return buf.c_str();
+}
+
 PurpleConvIm *purple_conversation_get_im_data(const PurpleConversation *conv)
 {
     if (conv->type == PURPLE_CONV_TYPE_IM)
@@ -2097,6 +2107,11 @@ PurplePlugin *purple_connection_get_prpl(const PurpleConnection *)
     return nullptr;
 }
 
+const gchar *purple_plugin_get_name(const PurplePlugin *plugin)
+{
+    return (plugin && plugin->info) ? plugin->info->name : nullptr;
+}
+
 void serv_send_file(PurpleConnection *, const char *, const char *)
 {
 }
@@ -2332,6 +2347,32 @@ void emitBlistNodeAdded(PurpleBlistNode *node)
     for (const SignalHandler &handler: g_signalHandlers)
         if (handler.signal == "blist-node-added")
             reinterpret_cast<void (*)(PurpleBlistNode *, void *)>(handler.func)(node, handler.data);
+}
+
+void emitChatJoined(PurpleConversation *conv)
+{
+    for (const SignalHandler &handler: g_signalHandlers)
+        if (handler.signal == "chat-joined")
+            reinterpret_cast<void (*)(PurpleConversation *, void *)>(handler.func)(conv, handler.data);
+}
+
+static std::vector<std::map<std::string, std::string>> g_joinChatRequests;
+
+void serv_join_chat(PurpleConnection *, GHashTable *data)
+{
+    GHashTable *components = data;
+    std::map<std::string, std::string> copy;
+    GHashTableIter iter;
+    gpointer       key, value;
+    g_hash_table_iter_init(&iter, components);
+    while (g_hash_table_iter_next(&iter, &key, &value))
+        copy[static_cast<const char *>(key)] = static_cast<const char *>(value);
+    g_joinChatRequests.push_back(std::move(copy));
+}
+
+std::vector<std::map<std::string, std::string>> takeJoinChatRequests()
+{
+    return std::move(g_joinChatRequests);
 }
 
 void emitSignal(const char *signal)

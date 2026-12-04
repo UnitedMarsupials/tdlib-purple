@@ -172,6 +172,9 @@ public:
         bool        isChat = false;
         std::string name;         // the buddy's, or the chat's, as libpurple has it
         std::string label;        // as offered
+        std::string details;      // shown under the label: a group's members
+        // A buddy list chat's, to enter it by when it is closed
+        std::map<std::string, std::string> components;
     };
     // Asks where to forward the message, out of what the buddy list offers, and forwards it there
     void askForwardMessage(ChatId chatId, MessageId messageId);
@@ -181,7 +184,11 @@ public:
     // Through Telegram, if the destination is this account's; otherwise through the destination's
     // account: the text as a message, the file by file transfer, where that account can send one
     void forwardMessage(ChatId chatId, MessageId linkedId, const ForwardDestination &to);
-    static std::vector<ForwardDestination> getForwardDestinations();
+    // Those of the account forwarded from go without its name
+    // Another account's chat entered, for the forwards waiting for it; those are given up at unload
+    static void chatJoined(PurpleConversation *conv);
+    static void forgetEnteringChats();
+    static std::vector<ForwardDestination> getForwardDestinations(PurpleAccount *from);
     // Labels that are the same as another's are made to differ
     static void makeForwardLabelsUnique(std::vector<ForwardDestination> &destinations);
 
@@ -463,6 +470,11 @@ private:
     void askDeleteMessage(ChatId chatId, MessageId messageId, bool forAll);
     void forwardToChat(ChatId chatId, MessageId messageId, ChatId toChatId, const std::string &label);
     void forwardElsewhere(ChatId chatId, MessageId messageId, const ForwardDestination &to, TdObjectPtr object);
+    // Enters another account's closed chat, to forward the message there once it is
+    void enterChat(ChatId chatId, MessageId messageId, const ForwardDestination &to, PurpleAccount *account,
+                   TdObjectPtr object);
+    static gboolean enteringTimedOut(gpointer data);
+    static gboolean enteredChat(gpointer data);
     void showForwardFailure(ChatId chatId, const std::string &label, const std::string &reason);
     static void forwardDestinationChosen(void *data, PurpleRequestFields *fields);
     static void forwardDestinationCancelled(void *data, PurpleRequestFields *fields);

@@ -187,6 +187,10 @@ FRONT_END_FUNCTION(gtk_scrolled_window_new);
 FRONT_END_FUNCTION(gtk_scrolled_window_set_policy);
 FRONT_END_FUNCTION(gtk_box_pack_start);
 static bool g_chooser = false;
+FRONT_END_FUNCTION(pidgin_create_prpl_icon);
+FRONT_END_FUNCTION(gtk_cell_renderer_pixbuf_new);
+FRONT_END_FUNCTION(gdk_pixbuf_get_type);
+static bool g_chooserIcons = false;
 FRONT_END_FUNCTION(gtk_text_buffer_get_tag_table);
 FRONT_END_FUNCTION(gtk_text_tag_table_lookup);
 FRONT_END_FUNCTION(gtk_text_buffer_create_tag);
@@ -751,6 +755,9 @@ void pidginUiLoad(PurplePlugin *plugin)
                 LOOK_UP(gtk_scrolled_window_set_policy) && LOOK_UP(gtk_box_pack_start) &&
                 LOOK_UP(gtk_widget_show_all) && LOOK_UP(gtk_widget_destroy) &&
                 LOOK_UP(g_signal_connect_data) && LOOK_UP(gtk_container_add);
+    // The protocols' icons only if all of these are there
+    g_chooserIcons = LOOK_UP(pidgin_create_prpl_icon) && LOOK_UP(gtk_cell_renderer_pixbuf_new) &&
+                     LOOK_UP(gdk_pixbuf_get_type);
 
     findTabWindowFunctions();
     findInfoWindowFunctions();
@@ -4109,7 +4116,7 @@ struct ListChooser {
     GtkTreeModel                                 *filter = nullptr;
     std::string                                   needle;  // what is typed, case folded
 };
-enum { COLUMN_LABEL, COLUMN_INDEX, COLUMN_TICKED };
+enum { COLUMN_LABEL, COLUMN_INDEX, COLUMN_TICKED, COLUMN_SEARCHED, COLUMN_MARKUP, COLUMN_ICON };
 }
 
 static gboolean listItemVisible(GtkTreeModel *model, GtkTreeIter *iter, gpointer data)
@@ -4118,7 +4125,7 @@ static gboolean listItemVisible(GtkTreeModel *model, GtkTreeIter *iter, gpointer
     if (chooser->needle.empty())
         return TRUE;
     gchar *label = nullptr;
-    p_gtk_tree_model_get(model, iter, COLUMN_LABEL, &label, -1);
+    p_gtk_tree_model_get(model, iter, COLUMN_SEARCHED, &label, -1);
     if (!label)
         return FALSE;
     gchar   *folded  = g_utf8_casefold(label, -1);
@@ -4201,7 +4208,7 @@ static void deleteListChooser(gpointer data)
     delete chooser;
 }
 
-bool chooseFromList(const std::string &title, const std::string &prompt, const std::vector<std::string> &labels,
+bool chooseFromList(const std::string &title, const std::string &prompt, const std::vector<ListItem> &items,
                     std::function<void(const std::vector<int> &indices)> chosen)
 {
     if (!g_pidginUi || !g_chooser)
@@ -4218,12 +4225,33 @@ bool chooseFromList(const std::string &title, const std::string &prompt, const s
     p_g_object_set_data_full(reinterpret_cast<GObject *>(dialog), "tdlib-purple-chooser", chooser, deleteListChooser);
 
     // Kept with the chooser, for the ticks of the items not shown
-    GtkListStore *store = p_gtk_list_store_new(3, G_TYPE_STRING, G_TYPE_INT, G_TYPE_BOOLEAN);
-    for (size_t i = 0; i < labels.size(); i++) {
+    GtkListStore *store = p_gtk_list_store_new(6, G_TYPE_STRING, G_TYPE_INT, G_TYPE_BOOLEAN, G_TYPE_STRING,
+                                               G_TYPE_STRING, g_chooserIcons ? p_gdk_pixbuf_get_type() : G_TYPE_POINTER);
+    for (size_t i = 0; i < items.size(); i++) {
+        // The details under the label, smaller and grey, as the phone app shows a group's members;
+        // searched as well
+        const std::string &label  = items[i].label;
+        const std::string &more   = items[i].details;
+        gchar             *markup = g_markup_escape_text(label.c_str(), -1);
+        std::string        shown  = markup;
+        g_free(markup);
+        if (!more.empty()) {
+            markup = g_markup_escape_text(more.c_str(), -1);
+            shown += std::string("\n<small><span foreground=\"#888888\">") + markup + "</span></small>";
+            g_free(markup);
+        }
+        std::string searched = more.empty() ? label : label + '\n' + more;
         GtkTreeIter iter;
         p_gtk_list_store_append(store, &iter);
-        p_gtk_list_store_set(store, &iter, COLUMN_LABEL, labels[i].c_str(), COLUMN_INDEX, int(i),
-                             COLUMN_TICKED, FALSE, -1);
+        p_gtk_list_store_set(store, &iter, COLUMN_LABEL, label.c_str(), COLUMN_INDEX, int(i),
+                             COLUMN_TICKED, FALSE, COLUMN_SEARCHED, searched.c_str(), COLUMN_MARKUP, shown.c_str(), -1);
+        // Which protocol it is of, as Pidgin's own lists show it
+        GdkPixbuf *icon = (g_chooserIcons && items[i].account) ?
+                          p_pidgin_create_prpl_icon(items[i].account, PIDGIN_PRPL_ICON_SMALL) : nullptr;
+        if (icon) {
+            p_gtk_list_store_set(store, &iter, COLUMN_ICON, icon, -1);
+            p_g_object_unref(icon);
+        }
     }
     chooser->store  = store;
     chooser->filter = p_gtk_tree_model_filter_new(reinterpret_cast<GtkTreeModel *>(store), nullptr);
@@ -4237,9 +4265,13 @@ bool chooseFromList(const std::string &title, const std::string &prompt, const s
     p_gtk_tree_view_append_column(reinterpret_cast<GtkTreeView *>(chooser->view),
                                   p_gtk_tree_view_column_new_with_attributes("", toggle, "active", COLUMN_TICKED,
                                                                              nullptr));
+    if (g_chooserIcons)
+        p_gtk_tree_view_append_column(reinterpret_cast<GtkTreeView *>(chooser->view),
+                                      p_gtk_tree_view_column_new_with_attributes("", p_gtk_cell_renderer_pixbuf_new(),
+                                                                                 "pixbuf", COLUMN_ICON, nullptr));
     p_gtk_tree_view_append_column(reinterpret_cast<GtkTreeView *>(chooser->view),
                                   p_gtk_tree_view_column_new_with_attributes("", p_gtk_cell_renderer_text_new(),
-                                                                             "text", COLUMN_LABEL, nullptr));
+                                                                             "markup", COLUMN_MARKUP, nullptr));
     p_g_signal_connect_data(chooser->view, "row-activated", G_CALLBACK(listItemActivated), dialog, nullptr,
                             GConnectFlags(0));
 
@@ -4477,7 +4509,7 @@ void pidginUiLoad(PurplePlugin *)
 {
 }
 
-bool chooseFromList(const std::string &, const std::string &, const std::vector<std::string> &,
+bool chooseFromList(const std::string &, const std::string &, const std::vector<ListItem> &,
                     std::function<void(const std::vector<int> &indices)>)
 {
     return false;

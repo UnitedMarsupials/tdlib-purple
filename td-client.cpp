@@ -16,6 +16,9 @@
 #include <stdlib.h>
 #include <algorithm>
 #include <set>
+#include <memory>
+#include <list>
+#include <tuple>
 
 enum {
     // Typing notifications seems to be resent every 5-6 seconds, so 10s timeout hould be appropriate
@@ -286,6 +289,13 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                           chatTitleUpdate.chat_id_);
         m_data.updateChatTitle(getChatId(chatTitleUpdate), chatTitleUpdate.title_);
         updateChat(m_data.getChat(getChatId(chatTitleUpdate)));
+        break;
+    }
+
+    case td::td_api::updateChatPermissions::ID: {
+        // What members may post, which decides whether a group is offered to forward to
+        auto &permissionsUpdate = static_cast<td::td_api::updateChatPermissions &>(update);
+        m_data.updateChatPermissions(getChatId(permissionsUpdate), std::move(permissionsUpdate.permissions_));
         break;
     }
 
@@ -2393,33 +2403,232 @@ void PurpleTdClient::replaceMedia(ChatId chatId, MessageId messageId, const Plac
     });
 }
 
-std::vector<PurpleTdClient::ForwardDestination> PurpleTdClient::getForwardDestinations()
+// Our own standing in a group, if it is one
+static const td::td_api::ChatMemberStatus *getOwnStatus(const TdAccountData &account, const td::td_api::chat &chat,
+                                                        bool &isChannel)
+{
+    isChannel = false;
+    if (getBasicGroupId(chat).valid()) {
+        const td::td_api::basicGroup *group = account.getBasicGroup(getBasicGroupId(chat));
+        return group ? group->status_.get() : nullptr;
+    }
+    if (getSupergroupId(chat).valid()) {
+        const td::td_api::supergroup *group = account.getSupergroup(getSupergroupId(chat));
+        isChannel = group && group->is_channel_;
+        return group ? group->status_.get() : nullptr;
+    }
+    return nullptr;
+}
+
+// Whether members may send anything at all: a group taking photos but no text is still offered,
+// for a photo to be forwarded there
+static bool canSendAnything(const td::td_api::chatPermissions &permissions)
+{
+    return permissions.can_send_basic_messages_ || permissions.can_send_audios_ ||
+           permissions.can_send_documents_ || permissions.can_send_photos_ || permissions.can_send_videos_ ||
+           permissions.can_send_video_notes_ || permissions.can_send_voice_notes_ ||
+           permissions.can_send_polls_ || permissions.can_send_other_messages_;
+}
+
+// Whether we may post in the chat: not in others' channels, nor in groups we have left or may not
+// write in; where it is not known, it is offered, and Telegram is left to say
+static bool canPostTo(const TdAccountData &account, const td::td_api::chat &chat)
+{
+    bool isChannel;
+    const td::td_api::ChatMemberStatus *status = getOwnStatus(account, chat, isChannel);
+    if (!status)
+        return true;
+    switch (status->get_id()) {
+    case td::td_api::chatMemberStatusCreator::ID:
+        return true;
+    case td::td_api::chatMemberStatusAdministrator::ID: {
+        const auto &admin = static_cast<const td::td_api::chatMemberStatusAdministrator &>(*status);
+        return !isChannel || (admin.rights_ && admin.rights_->can_post_messages_);
+    }
+    case td::td_api::chatMemberStatusRestricted::ID: {
+        const auto &restricted = static_cast<const td::td_api::chatMemberStatusRestricted &>(*status);
+        return restricted.is_member_ && restricted.permissions_ && canSendAnything(*restricted.permissions_);
+    }
+    case td::td_api::chatMemberStatusMember::ID:
+        return !isChannel && (!chat.permissions_ || canSendAnything(*chat.permissions_));
+    default:
+        return false;
+    }
+}
+
+// A group's members, as the phone app shows them under its name: the first few by name, ourselves
+// last, and how many more; nothing for channels, whose readers are not shown
+static std::string getMembersText(const TdAccountData &account, const td::td_api::chat &chat, const char *ownPhone)
+{
+    const std::vector<td::td_api::object_ptr<td::td_api::chatMember>> *members = nullptr;
+    int32_t count = 0;
+    if (getBasicGroupId(chat).valid()) {
+        const td::td_api::basicGroupFullInfo *info = account.getBasicGroupInfo(getBasicGroupId(chat));
+        const td::td_api::basicGroup *group = account.getBasicGroup(getBasicGroupId(chat));
+        members = info ? &info->members_ : nullptr;
+        count   = group ? group->member_count_ : 0;
+    } else if (getSupergroupId(chat).valid()) {
+        const td::td_api::supergroup *group = account.getSupergroup(getSupergroupId(chat));
+        if (!group || group->is_channel_)
+            return std::string();
+        const td::td_api::chatMembers *known = account.getSupergroupMembers(getSupergroupId(chat));
+        members = known ? &known->members_ : nullptr;
+        count   = group->member_count_;
+    } else
+        return std::string();
+
+    const size_t             MAX_NAMED = 5;
+    std::vector<std::string> names;
+    size_t                   listed = 0;
+    bool                     self   = false;
+    for (size_t i = 0; members && (i < members->size()); i++) {
+        const auto &member = (*members)[i];
+        if (!member || !isGroupMember(member->status_))
+            continue;
+        const td::td_api::user *user = account.getUser(getUserId(*member));
+        if (!user || (user->type_ && (user->type_->get_id() == td::td_api::userTypeDeleted::ID)))
+            continue;
+        listed++;
+        if (ownPhone && !strcmp(getCanonicalPhoneNumber(user->phone_number_.c_str()), ownPhone))
+            self = true;
+        else
+            names.push_back(account.getDisplayName(*user));
+    }
+    // In order, as WhatsApp's are, the first few
+    std::sort(names.begin(), names.end(), [](const std::string &a, const std::string &b) {
+        return g_utf8_collate(a.c_str(), b.c_str()) < 0;
+    });
+    if (names.size() > MAX_NAMED)
+        names.resize(MAX_NAMED);
+    if (self)
+        // TRANSLATOR: Ourselves, last among a group's members, as listed under its name in the dialog asking where to forward a message to.
+        names.push_back(_("You"));
+    size_t more = std::max(size_t(std::max(count, 0)), listed) - names.size();
+    std::string text;
+    for (const std::string &name: names)
+        text += (text.empty() ? "" : ", ") + name;
+    if (more == 0)
+        return text;
+    if (text.empty())
+        // TRANSLATOR: Under a group's name in the dialog asking where to forward a message to, when its members are not known by name. Argument: how many there are.
+        return formatMessage(_("Members: {}"), std::to_string(more));
+    // TRANSLATOR: Under a group's name in the dialog asking where to forward a message to. Arguments: some of its members by name, and how many others there are.
+    return formatMessage(_("{0} and {1} more"), {text, std::to_string(more)});
+}
+
+// Whether entering the account's chat only opens its window, as on WhatsApp, Google Chat, Discord
+// and Telegram, where one is a member already: on IRC or XMPP it joins the room before everyone,
+// and stays in it
+static bool entersLocally(PurpleAccount *account)
+{
+    static const char *const local[] = {config::pluginId, "prpl-hehoe-whatsmeow", "prpl-googlechat",
+                                         "prpl-hangouts", "prpl-eionrobb-discord", "prpl-facebook"};
+    for (const char *id: local)
+        if (!strcmp(purple_account_get_protocol_id(account), id))
+            return true;
+    return false;
+}
+
+// A chat's conversation, if open and not left
+static PurpleConversation *findOpenChat(PurpleAccount *account, const char *name)
+{
+    PurpleConversation *conv = purple_find_conversation_with_account(PURPLE_CONV_TYPE_CHAT, name, account);
+    return (conv && !purple_conv_chat_has_left(purple_conversation_get_chat_data(conv))) ? conv : nullptr;
+}
+
+static bool isChatOpen(PurpleAccount *account, const char *name)
+{
+    return findOpenChat(account, name) != nullptr;
+}
+
+// A buddy list chat's name, as its protocol names its conversation
+static std::string getBlistChatName(PurpleAccount *account, GHashTable *components)
+{
+    if (isOurAccount(account)) {
+        const char *name = getChatName(components);
+        return name ? name : "";
+    }
+    PurpleConnection         *gc   = purple_account_get_connection(account);
+    PurplePlugin             *prpl = gc ? purple_connection_get_prpl(gc) : nullptr;
+    PurplePluginProtocolInfo *info = prpl ? PURPLE_PLUGIN_PROTOCOL_INFO(prpl) : nullptr;
+    if (!info || !info->get_chat_name || !components)
+        return std::string();
+    char       *name   = info->get_chat_name(components);
+    std::string result = name ? name : "";
+    g_free(name);
+    return result;
+}
+
+// The account's protocol as its plugin names it, as "WhatsApp"
+static std::string getProtocolName(PurpleAccount *account)
+{
+    PurpleConnection *gc   = purple_account_get_connection(account);
+    PurplePlugin     *prpl = gc ? purple_connection_get_prpl(gc) : nullptr;
+    const char       *name = prpl ? purple_plugin_get_name(prpl) : nullptr;
+    return name ? name : "";
+}
+
+std::vector<PurpleTdClient::ForwardDestination> PurpleTdClient::getForwardDestinations(PurpleAccount *from)
 {
     std::vector<ForwardDestination> result;
-    auto add = [&result](PurpleAccount *account, bool isChat, const char *name, const char *alias) {
-        if (!account || !purple_account_is_connected(account) || !name || !*name)
-            return;
+    std::set<std::tuple<PurpleAccount *, bool, std::string>> added;
+    auto add = [&result, &added, from](PurpleAccount *account, bool isChat, const char *name,
+                                       const char *alias) -> ForwardDestination * {
+        if (!account || !purple_account_is_connected(account) || !name || !*name ||
+            !added.insert(std::make_tuple(account, isChat, std::string(name))).second)
+            return nullptr;
         ForwardDestination to;
         to.accountName = purple_account_get_username(account);
         to.protocolId  = purple_account_get_protocol_id(account);
         to.isChat      = isChat;
         to.name        = name;
-        // TRANSLATOR: A destination a message may be forwarded to. Arguments: the buddy's or chat's name, and the account's.
-        to.label       = formatMessage(_("{} ({})"), {std::string((alias && *alias) ? alias : name), to.accountName});
+        to.label       = (alias && *alias) ? alias : name;
+        if (account != from) {
+            std::string protocol = getProtocolName(account);
+            to.label = protocol.empty() ?
+                       // TRANSLATOR: A destination a message may be forwarded to, of another account whose protocol has no name. Arguments: the buddy's or chat's name, and the account's.
+                       formatMessage(_("{} ({})"), {to.label, to.accountName}) :
+                       // TRANSLATOR: A destination a message may be forwarded to, of another account. Arguments: the buddy's or chat's name, the account's protocol, as "WhatsApp", and the account's name.
+                       formatMessage(_("{0} ({1}: {2})"), {to.label, protocol, to.accountName});
+        }
+        // Telegram's chats are told by what Telegram has of them: left out where we cannot post,
+        // groups shown with their members
+        PurpleTdClient *client = isChat && isOurAccount(account) ? findConnected(to.accountName.c_str()) : nullptr;
+        const td::td_api::chat *chat = client ? client->m_data.getChat(getTdlibChatId(name)) : nullptr;
+        if (chat) {
+            if (!canPostTo(client->m_data, *chat))
+                return nullptr;
+            to.details = getMembersText(client->m_data, *chat, getCanonicalPhoneNumber(to.accountName.c_str()));
+        }
         result.push_back(std::move(to));
+        return &result.back();
     };
 
-    // The buddy list's buddies and chats, of every connected account; a chat of another protocol
-    // only while it is open, as that is the only way to tell it is reachable
+    // The buddy list's buddies and chats, of every connected account, a closed chat entered first,
+    // its components kept for it; then the chats open
     for (PurpleBlistNode *group = purple_blist_get_root(); group; group = purple_blist_node_get_sibling_next(group))
         for (PurpleBlistNode *node = purple_blist_node_get_first_child(group); node;
              node = purple_blist_node_get_sibling_next(node))
         {
             if (PURPLE_BLIST_NODE_IS_CHAT(node)) {
-                PurpleChat *chat = PURPLE_CHAT(node);
-                if (isOurAccount(purple_chat_get_account(chat)))
-                    add(purple_chat_get_account(chat), true, getChatName(purple_chat_get_components(chat)),
-                        purple_chat_get_name(chat));
+                PurpleChat    *chat       = PURPLE_CHAT(node);
+                PurpleAccount *account    = purple_chat_get_account(chat);
+                GHashTable    *components = purple_chat_get_components(chat);
+                std::string    name       = getBlistChatName(account, components);
+                ForwardDestination *to = name.empty() ? nullptr :
+                                         add(account, true, name.c_str(), purple_chat_get_name(chat));
+                if (!to || !components)
+                    continue;
+                if (to->details.empty() && !entersLocally(account) && !isChatOpen(account, name.c_str()))
+                    // Picked deliberately, it is joined, as anyone posting there must be: said, so that it is
+                    // TRANSLATOR: Under a chat's name in the dialog asking where to forward a message to, of a protocol such as IRC where entering a chat joins its room before everyone.
+                    to->details = _("Not joined: forwarding joins the room");
+                GHashTableIter iter;
+                gpointer       key, value;
+                g_hash_table_iter_init(&iter, components);
+                while (g_hash_table_iter_next(&iter, &key, &value))
+                    if (key && value)
+                        to->components[static_cast<const char *>(key)] = static_cast<const char *>(value);
             } else if (PURPLE_BLIST_NODE_IS_CONTACT(node))
                 for (PurpleBlistNode *buddyNode = purple_blist_node_get_first_child(node); buddyNode;
                      buddyNode = purple_blist_node_get_sibling_next(buddyNode))
@@ -2488,7 +2697,7 @@ struct ForwardRequest {
 
 void PurpleTdClient::askForwardMessage(ChatId chatId, MessageId messageId)
 {
-    askForwardMessage(chatId, messageId, getForwardDestinations());
+    askForwardMessage(chatId, messageId, getForwardDestinations(m_account));
 }
 
 void PurpleTdClient::askForwardMessage(ChatId chatId, MessageId messageId,
@@ -2504,13 +2713,13 @@ void PurpleTdClient::askForwardMessage(ChatId chatId, MessageId messageId,
     std::string accountName = purple_account_get_username(m_data.purpleAccount);
 
     // Pidgin's dialog searches the list; elsewhere, the list is as libpurple shows it
-    std::vector<std::string> labels;
+    std::vector<ListItem> items;
     for (const ForwardDestination &to: destinations)
-        labels.push_back(to.label);
+        items.push_back({to.label, to.details, purple_accounts_find(to.accountName.c_str(), to.protocolId.c_str())});
     // TRANSLATOR: Title of the dialog asking where to forward a message to.
     if (chooseFromList(_("Forward the message"),
                        // TRANSLATOR: Prompt of the dialog asking where to forward a message to; typing in its field searches the list, and ticking several forwards it to each.
-                       _("To whom, or to which chats? Tick several to forward it to each."), labels,
+                       _("To whom, or to which chats? Tick several to forward it to each."), items,
                        [accountName, chatId, messageId, destinations](const std::vector<int> &indices) {
                            PurpleTdClient *client = findConnected(accountName.c_str());
                            for (int index: indices)
@@ -2644,6 +2853,104 @@ static bool canSendFile(PurpleAccount *account, const char *who)
     return info && info->send_file && (!info->can_receive_file || info->can_receive_file(gc, who));
 }
 
+// Forwards waiting for the chats they go to to be entered
+namespace {
+struct EnteringChat {
+    std::string                         source;  // our account's name
+    ChatId                              chatId;
+    MessageId                           messageId;
+    PurpleTdClient::ForwardDestination  to;
+    PurpleAccount                      *account; // the chat's
+    std::shared_ptr<td::td_api::object_ptr<td::td_api::Object>> message;
+    guint                               timeout; // or, once entered, the idle callback sending it
+    bool                                entered = false;
+};
+}
+static std::list<EnteringChat> g_enteringChats;
+static const unsigned           ENTERING_SECONDS = 60;
+
+gboolean PurpleTdClient::enteringTimedOut(gpointer data)
+{
+    auto it = std::find_if(g_enteringChats.begin(), g_enteringChats.end(),
+                           [data](const EnteringChat &entering) { return &entering == data; });
+    if (it == g_enteringChats.end())
+        return FALSE;
+    EnteringChat entering = std::move(*it);
+    g_enteringChats.erase(it);
+    PurpleTdClient *client = findConnected(entering.source.c_str());
+    if (client)
+        // TRANSLATOR: In-chat error message, the reason a message was not forwarded to another account's chat.
+        client->showForwardFailure(entering.chatId, entering.to.label, _("the chat could not be entered"));
+    return FALSE;
+}
+
+void PurpleTdClient::enterChat(ChatId chatId, MessageId messageId, const ForwardDestination &to, PurpleAccount *account,
+                               TdObjectPtr object)
+{
+    g_enteringChats.push_back({purple_account_get_username(m_account), chatId, messageId, to, account,
+                               std::make_shared<TdObjectPtr>(std::move(object)), 0});
+    g_enteringChats.back().timeout = g_timeout_add_seconds(ENTERING_SECONDS, &PurpleTdClient::enteringTimedOut,
+                                                           &g_enteringChats.back());
+    purple_debug_misc(config::pluginId, "Entering %s of %s, to forward message %" G_GINT64_FORMAT " there\n",
+                      to.name.c_str(), to.accountName.c_str(), messageId.value());
+    GHashTable *components = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    for (const auto &component: to.components)
+        g_hash_table_insert(components, g_strdup(component.first.c_str()), g_strdup(component.second.c_str()));
+    serv_join_chat(purple_account_get_connection(account), components);
+    g_hash_table_destroy(components);
+}
+
+// A chat entered: the forwards waiting for it are sent. Its name is compared as the protocol
+// normalizes it, as IRC and XMPP fold case; a chat named otherwise is not taken for the one asked
+// for, lest the forward go where it was not meant to, and the forward then times out.
+static bool sameChatName(PurpleAccount *account, const std::string &wanted, const char *name)
+{
+    if (!name)
+        return false;
+    if (wanted == name)
+        return true;
+    std::string normalized = purple_normalize(account, wanted.c_str());
+    return normalized == purple_normalize(account, name);
+}
+
+// Sent once the protocol is done with the conversation it has just entered: WhatsApp's, for one,
+// is told its group only after "chat-joined", and refuses to send to it until then
+gboolean PurpleTdClient::enteredChat(gpointer data)
+{
+    auto it = std::find_if(g_enteringChats.begin(), g_enteringChats.end(),
+                           [data](const EnteringChat &entering) { return &entering == data; });
+    if (it == g_enteringChats.end())
+        return FALSE;
+    EnteringChat entering = std::move(*it);
+    g_enteringChats.erase(it);
+    PurpleTdClient *client = findConnected(entering.source.c_str());
+    if (client)
+        client->forwardElsewhere(entering.chatId, entering.messageId, entering.to, std::move(*entering.message));
+    return FALSE;
+}
+
+void PurpleTdClient::chatJoined(PurpleConversation *conv)
+{
+    PurpleAccount *account = purple_conversation_get_account(conv);
+    const char    *name    = purple_conversation_get_name(conv);
+    for (EnteringChat &entering: g_enteringChats)
+        if (!entering.entered && (entering.account == account) && sameChatName(account, entering.to.name, name)) {
+            g_source_remove(entering.timeout);
+            entering.entered = true;
+            // Sent to the conversation entered, as its protocol names it
+            entering.to.name = name;
+            entering.to.components.clear();
+            entering.timeout = g_idle_add(&PurpleTdClient::enteredChat, &entering);
+        }
+}
+
+void PurpleTdClient::forgetEnteringChats()
+{
+    for (const EnteringChat &entering: g_enteringChats)
+        g_source_remove(entering.timeout);
+    g_enteringChats.clear();
+}
+
 void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const ForwardDestination &to,
                                       TdObjectPtr object)
 {
@@ -2658,13 +2965,19 @@ void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const 
         showForwardFailure(chatId, to.label, _("the account is not connected"));
         return;
     }
-    PurpleConversation *conv = purple_find_conversation_with_account(to.isChat ? PURPLE_CONV_TYPE_CHAT : PURPLE_CONV_TYPE_IM,
-                                                                     to.name.c_str(), account);
+    // A chat left counts as closed
+    PurpleConversation *conv = to.isChat ? findOpenChat(account, to.name.c_str()) :
+                               purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, to.name.c_str(), account);
     if (!conv && !to.isChat)
         conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, to.name.c_str());
-    if (!conv) {
+    if (!conv && to.components.empty()) {
         // TRANSLATOR: In-chat error message, the reason a message was not forwarded to another account's chat.
         showForwardFailure(chatId, to.label, _("the chat is no longer open"));
+        return;
+    }
+    if (!conv) {
+        // Closed: entered first, then sent to, as it is told joined
+        enterChat(chatId, messageId, to, account, std::move(object));
         return;
     }
 

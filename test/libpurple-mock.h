@@ -23,6 +23,10 @@ void setUiInfoMissing(bool missing);
 void clearGroups();
 // Calls the handlers connected to a signal of libpurple's that passes nothing but their data
 void emitSignal(const char *signal);
+// A chat entered, as Pidgin tells it once its conversation is there
+void emitChatJoined(PurpleConversation *conv);
+// The chats asked to be entered, by their components, since last asked; forgotten then
+std::vector<std::map<std::string, std::string>> takeJoinChatRequests();
 void emitBlistNodeAdded(PurpleBlistNode *node);
 // As libpurple's purple_got_protocol_handler_uri does; whether a handler took it
 bool emitUriHandler(const char *proto, const char *cmd, GHashTable *params);
