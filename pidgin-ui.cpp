@@ -790,6 +790,13 @@ void pidginUiUnload()
     g_pidginUi = false;
 }
 
+// The pictures in an info window are the imgstore's, which libpurple does away with before
+// unloading plugins: given back then, they would crash Pidgin
+void pidginUiQuitting()
+{
+    closeInfoWindows();
+}
+
 bool pidginUiFound()
 {
     return g_pidginUi;
@@ -4609,6 +4616,10 @@ void abandonInfoTabs(const std::string &, const std::string &)
 }
 
 void pidginUiUnload()
+{
+}
+
+void pidginUiQuitting()
 {
 }
 

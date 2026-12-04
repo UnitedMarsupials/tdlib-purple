@@ -1601,9 +1601,10 @@ static void unregisterMessageLinks()
 }
 
 // As Pidgin quits, its chats are told the account has signed off, which is no news once they are
-// shown again: not logged
+// shown again: not logged. Our windows close while what they show is still there.
 static void quitting(void *)
 {
+    pidginUiQuitting();
     for (GList *item = purple_get_chats(); item; item = item->next) {
         PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
         if (isOurConversation(conv))

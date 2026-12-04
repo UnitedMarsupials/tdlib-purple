@@ -33,6 +33,8 @@ using PidginTextMark   = void;
 // Pidgin, everything below does nothing, and finds nothing.
 void pidginUiLoad(PurplePlugin *plugin);
 void pidginUiUnload();
+// At Pidgin's quitting, before libpurple's stores of pictures and the rest are gone
+void pidginUiQuitting();
 // At each login: what could not be connected while libpurple was starting
 void pidginUiLogin();
 bool pidginUiFound();
