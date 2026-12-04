@@ -1099,7 +1099,7 @@ void purple_conversation_clear_message_history(PurpleConversation *)
 }
 
 void *purple_request_action(void *handle, const char *title, const char *primary,
-	const char *secondary, int, PurpleAccount *account,
+	const char *secondary, int default_action, PurpleAccount *account,
 	const char *who, PurpleConversation *conv, void *user_data,
 	size_t action_count, ...)
 {
@@ -1113,7 +1113,8 @@ void *purple_request_action(void *handle, const char *title, const char *primary
     }
     va_end(ap);
 
-    EVENT(RequestActionEvent, handle, title, primary, secondary, account, who, conv, user_data, buttons, callbacks);
+    EVENT(RequestActionEvent, handle, title, primary, secondary, default_action, account, who, conv, user_data, buttons,
+          callbacks);
     return nullptr;
 }
 

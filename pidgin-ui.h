@@ -33,6 +33,8 @@ using PidginTextMark   = void;
 // Pidgin, everything below does nothing, and finds nothing.
 void pidginUiLoad(PurplePlugin *plugin);
 void pidginUiUnload();
+// At each login: what could not be connected while libpurple was starting
+void pidginUiLogin();
 bool pidginUiFound();
 // The height of a line of a conversation's text, in pixels, for pictures to be sized by; 0 without
 // Pidgin

@@ -315,7 +315,7 @@ static void reportBlistNode(PurpleBlistNode *node, gpointer)
         return;
     ChatId chatId = getBlistNodeChatId(tdClient, node);
     if (chatId.valid())
-        tdClient->reportChat(chatId, {});
+        tdClient->confirmReportChat(chatId);
 }
 
 static void showBlistNodeInfo(PurpleBlistNode *node, gpointer)
@@ -574,6 +574,7 @@ static void tgprpl_login (PurpleAccount *acct)
 {
     purple_debug_misc(config::pluginId, "version %s\n", config::versionString);
     hookChatJoined();
+    pidginUiLogin();
     PurpleConnection *gc       = purple_account_get_connection (acct);
     PurpleTdClient   *tdClient = new PurpleTdClient(acct, g_testBackend);
 

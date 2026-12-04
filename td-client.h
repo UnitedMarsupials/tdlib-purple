@@ -7,6 +7,7 @@
 #include "pidgin-ui.h"
 #include <td/telegram/Client.h>
 #include <purple.h>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -209,6 +210,10 @@ public:
                     ChatId reportedFrom = ChatId());
     // Reports a user, as the sender of a message in a group, by our private chat with them
     void reportSender(ChatId groupChatId, UserId userId);
+    // Asks before reporting, as a report may go out at once and cannot be taken back
+    void confirmReport(const std::string &question, std::function<void(PurpleTdClient &)> report);
+    void confirmReportChat(ChatId chatId);
+    static std::string getReportQuestion(const std::string &name);
 
     // The client of an account by its name, if it is connected
     static PurpleTdClient *findConnected(const char *accountName);

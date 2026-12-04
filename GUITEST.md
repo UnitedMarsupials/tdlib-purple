@@ -258,11 +258,15 @@ Escape. Do it again, and send the edit this time.
 Right-click a member's message in a group, then one in a private chat and a channel's post.
 
 * In the group, the menu has "Report <the member's name> to Telegram…", besides "Report the
-  message to Telegram…";
+  message to Telegram…" where Telegram takes reports of its messages (not in a small group of
+  our own);
   in the channel it does not, nor in a private chat with a contact, as Telegram takes no report
   about them; a stranger's chat that offers to report them has it (below).
 
-Choose it only for someone who deserves it: it does report them. Then:
+* Chosen, any of them first asks "Report <name> to Telegram?", or "Report the message to
+  Telegram?", with Cancel the default: Cancel, or Enter, sends nothing.
+
+Choose it only for someone who deserves it, and confirm: it does report them. Then:
 
 * Telegram's reasons are asked for, as for a message, and how it went is told in the group,
   without a private chat with them opened; or that Telegram takes no report about them.
@@ -272,7 +276,7 @@ When a stranger writes first, as spammers do, right-click their message, and the
 
 * The message's menu, the buddy's, the conversation's "More" and its tab's (right-click the tab's
   title) all have "Report <their name> to Telegram…"; another account's tab has nothing of ours.
-* Chosen, it asks nothing: the tab says "Reported to Telegram's moderators.", and the buddy
+* Chosen and confirmed, it asks nothing more: the tab says "Reported to Telegram's moderators.", and the buddy
   stays under "Telegram: not in contacts", also after a restart, and after we answer them.
 * Before reporting, restart Pidgin: the buddy is under "Telegram: not in contacts" again, and
   opens their chat with its history.

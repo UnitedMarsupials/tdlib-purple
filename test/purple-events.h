@@ -373,9 +373,10 @@ struct RequestActionEvent: PurpleEvent {
 	void               *user_data;
     std::vector<std::string>           buttons;
 	std::vector<PurpleRequestActionCb> callbacks;
+    int                 defaultAction = -1; // what Enter picks; not compared if expected as -1
 
     RequestActionEvent(void *handle, const char *title, const char *primary, const char *secondary,
-                      PurpleAccount *account, const char *who, PurpleConversation *conv,
+                      int defaultAction, PurpleAccount *account, const char *who, PurpleConversation *conv,
                       void *user_data, const std::vector<std::string> &buttons,
                       const std::vector<PurpleRequestActionCb> &callbacks)
     : PurpleEvent(PurpleEventType::RequestAction),
@@ -388,17 +389,19 @@ struct RequestActionEvent: PurpleEvent {
       conv(conv),
       user_data(user_data),
       buttons(buttons),
-      callbacks(callbacks)
+      callbacks(callbacks),
+      defaultAction(defaultAction)
       {}
     RequestActionEvent(void *handle, PurpleAccount *account, const char *who,
-                       PurpleConversation *conv, unsigned actionCount)
+                       PurpleConversation *conv, unsigned actionCount, int defaultAction = -1)
     : PurpleEvent(PurpleEventType::RequestAction),
       handle(handle),
       account(account),
       username(who ? who : ""),
       conv(conv),
       buttons(actionCount, ""),
-      callbacks(actionCount, nullptr)
+      callbacks(actionCount, nullptr),
+      defaultAction(defaultAction)
       {}
 };
 
