@@ -3230,6 +3230,11 @@ bool PurpleTdClient::showChatInfo(ChatId chatId)
     std::vector<std::string> tabs{_("Information")};
     for (int kind = 0; kind < int(MessageKind::Count); kind++)
         tabs.push_back(getKindLabel(MessageKind(kind)));
+    // The small picture, which the buddy list's icon is made of, if TDLib has it here by now
+    std::string iconPath;
+    if (chat->photo_ && chat->photo_->small_ && chat->photo_->small_->local_ &&
+        chat->photo_->small_->local_->is_downloading_completed_)
+        iconPath = chat->photo_->small_->local_->path_;
     InfoWindowRef window = openInfoWindow(getInfoWindowKey(accountName, chatId), chat->title_, tabs,
         [accountName, chatId](const InfoWindowRef &window, size_t tab) {
             PurpleTdClient *client = findConnected(accountName.c_str());
@@ -3240,7 +3245,7 @@ bool PurpleTdClient::showChatInfo(ChatId chatId)
                 setInfoTabText(window, tab, escapeForDisplay(getNotConnectedText()));
                 setInfoTabUnfilled(window, tab);
             }
-        });
+        }, iconPath);
     // How many there are of each, in the tabs' titles, as the phone app has them
     for (int kind = 0; window && (kind < int(MessageKind::Count)); kind++) {
         auto request = td::td_api::make_object<td::td_api::getChatMessageCount>();

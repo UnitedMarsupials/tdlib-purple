@@ -619,9 +619,9 @@ Since: the window showed no picture at all.
 In the buddy list, right-click a contact, then the test group, and choose "Media, files and
 links…"; then "Get Info" of the contact.
 
-* A window opens, titled with the conversation's name, with tabs: "Information", "Photos and
-  videos", "Files", "Links", "Music", "Voice messages", "GIFs". Each but the first soon shows how
-  many there are, as "Files (5)".
+* A window opens, titled with the conversation's name, its picture the window's icon, with tabs:
+  "Information", "Photos and videos", "Files", "Links", "Music", "Voice messages", "GIFs". Each
+  but the first soon shows how many there are, as "Files (5)".
 * "Information" of the contact is what F11 describes; of the group, its name, its members, its
   public link and description, if it has them.
 * Choosing a tab says "Asking Telegram…", then lists the newest 100 of its kind, newest first,
@@ -631,7 +631,8 @@ links…"; then "Get Info" of the contact.
 * With the window open, disable the account (Accounts, uncheck it) and choose a tab not chosen
   yet: it says the account is not connected. Enable the account, choose another tab and then that
   one again: it is asked for and filled.
-* "Get Info" of the contact, with the window open, brings it up rather than opening another.
+* "Get Info" of the contact opens only this window: Pidgin's own, "Information: Retrieving...",
+  does not stay open beside it. With the window open, it brings it up rather than opening another.
   Closing the window, and then choosing a tab's link in Pidgin's other windows, works as before.
 
 Since: none of this was there; only the phone app had it.

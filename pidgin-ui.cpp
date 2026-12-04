@@ -153,6 +153,7 @@ FRONT_END_FUNCTION(gtk_dialog_set_default_response);
 FRONT_END_FUNCTION(gtk_window_set_default_size);
 FRONT_END_FUNCTION(gtk_label_new);
 FRONT_END_FUNCTION(gtk_window_new);
+FRONT_END_FUNCTION(gtk_window_set_icon);
 FRONT_END_FUNCTION(gtk_window_set_title);
 FRONT_END_FUNCTION(gtk_window_present);
 FRONT_END_FUNCTION(gtk_notebook_new);
@@ -4410,7 +4411,7 @@ static void infoTabSwitched(GtkNotebook *, gpointer, guint page, gpointer data)
 }
 
 InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, const std::vector<std::string> &tabs,
-                             InfoTabChosen chosen)
+                             InfoTabChosen chosen, const std::string &iconPath)
 {
     auto open = g_infoWindows.find(key);
     if (open != g_infoWindows.end()) {
@@ -4438,6 +4439,14 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
     window->notebook = p_gtk_notebook_new();
     p_gtk_window_set_title(reinterpret_cast<GtkWindow *>(window->window), title.c_str());
     p_gtk_window_set_default_size(reinterpret_cast<GtkWindow *>(window->window), 500, 600);
+    // The person's or group's picture, as the buddy list shows it, where there is one
+    GdkPixbuf *icon = (!iconPath.empty() && LOOK_UP(gtk_window_set_icon) && LOOK_UP(gdk_pixbuf_new_from_file) &&
+                       LOOK_UP(g_object_unref))
+                      ? p_gdk_pixbuf_new_from_file(iconPath.c_str(), nullptr) : nullptr;
+    if (icon) {
+        p_gtk_window_set_icon(reinterpret_cast<GtkWindow *>(window->window), icon);
+        p_g_object_unref(icon);
+    }
     for (const std::string &label: tabs) {
         GtkWidget *text = nullptr, *toolbar = nullptr, *scrolled = nullptr;
         GtkWidget *page = p_pidgin_create_imhtml(FALSE, &text, &toolbar, &scrolled);
@@ -4573,7 +4582,7 @@ std::string getInfoTabText(const InfoWindowRef &, size_t)
 }
 
 InfoWindowRef openInfoWindow(const std::string &, const std::string &, const std::vector<std::string> &,
-                             InfoTabChosen)
+                             InfoTabChosen, const std::string &)
 {
     return nullptr;
 }

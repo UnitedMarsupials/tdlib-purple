@@ -1859,10 +1859,11 @@ TEST_F(ConversationInfoTest, FromMenu)
     tgl.reply(makeFoundChatMessages(0, {}));
     EXPECT_EQ("None.", getInfoTabText(window, 4));
 
-    // Asked for again, as by "Get Info", the window is brought up rather than opened anew
+    // Asked for again, as by "Get Info", the window is brought up rather than opened anew, and
+    // Pidgin's own, saying "Retrieving...", is closed
     pluginInfo().get_info(connection, purpleUserName(0).c_str());
     tgl.verifyNoRequests();
-    prpl.verifyNoEvents();
+    prpl.verifyEvents(NotifyUserInfoEvent(purpleUserName(0), ""), NotifyCloseEvent(PURPLE_NOTIFY_USERINFO));
 }
 
 TEST_F(ConversationInfoTest, ChosenWhileDisconnected)

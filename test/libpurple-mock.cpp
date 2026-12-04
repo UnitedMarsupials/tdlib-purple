@@ -898,8 +898,9 @@ GList *purple_get_conversations(void)
     return conversations;
 }
 
-void purple_notify_close(PurpleNotifyType, void *)
+void purple_notify_close(PurpleNotifyType type, void *)
 {
+    EVENT(NotifyCloseEvent, type);
 }
 
 void *purple_notify_message(void *, PurpleNotifyMsgType,
@@ -1050,7 +1051,9 @@ void *purple_notify_userinfo(PurpleConnection *, const char *who,
 						   gpointer)
 {
     EVENT(NotifyUserInfoEvent, who, user_info->text);
-    return nullptr;
+    // A window, to be closed by
+    static int window;
+    return &window;
 }
 
 gboolean purple_plugin_register(PurplePlugin *plugin)
