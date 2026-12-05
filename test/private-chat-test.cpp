@@ -312,17 +312,31 @@ void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar,
     EXPECT_TRUE(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) & PURPLE_BLIST_NODE_FLAG_NO_SAVE);
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
 
+    // Their tab's menu names them as their buddy does
+    PurpleTdClient     *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    PurpleConversation *conv   = purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, purpleUserName(0).c_str(),
+                                                                       account);
+    ASSERT_NE(nullptr, client);
+    ASSERT_NE(nullptr, conv);
+    std::vector<MenuItem> tabMenu = client->getTabMenu(conv);
+    EXPECT_TRUE(std::any_of(tabMenu.begin(), tabMenu.end(), [&displayName](const MenuItem &item) {
+        return item.label == "Report " + displayName + " to Telegram…";
+    }));
+    prpl.discardEvents();
+
     // The offer is what Telegram takes a report about a person by: with nothing chosen, so it goes
     // at once, and is asked about first; given up, nothing is sent
+    RequestActionEvent question(connection, account, nullptr, nullptr, 2, 1);
+    question.primary = "Report " + displayName + " to Telegram?";
     GList *actions = pluginInfo().blist_node_menu(&buddy->node);
     nodeMenuAction(&buddy->node, actions, ("Report " + displayName + " to Telegram…").c_str());
     // Cancel the default, for Enter
-    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2, 1));
+    prpl.verifyEvents(question);
     prpl.requestedAction("_Cancel");
     tgl.verifyNoRequests();
     nodeMenuAction(&buddy->node, actions, ("Report " + displayName + " to Telegram…").c_str());
     g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
-    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2, 1));
+    prpl.verifyEvents(question);
     prpl.requestedAction("_Report");
     tgl.verifyRequest(reportChat(chatIds[0], "", {}, ""));
     tgl.reply(make_object<reportChatResultOk>());
