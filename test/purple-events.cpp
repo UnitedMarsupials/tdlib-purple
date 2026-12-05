@@ -192,6 +192,8 @@ static void compare(const RequestActionEvent &actual, const RequestActionEvent &
     COMPARE(callbacks.size());
     if (expected.defaultAction >= 0)
         COMPARE(defaultAction);
+    if (!expected.primary.empty())
+        COMPARE(primary);
 }
 
 static void compare(const JoinChatFailedEvent &actual, const JoinChatFailedEvent &expected)

@@ -199,6 +199,7 @@ public:
     bool canReportChat(ChatId chatId);
     // What an item reporting the person, group or channel of that name is called
     static std::string getReportLabel(const std::string &name);
+    // The chat's name, a person's as their buddy has it
     std::string getChatTitle(ChatId chatId);
     // The private chat with the user, if there is one
     ChatId getPrivateChatId(UserId userId);

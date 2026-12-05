@@ -5,11 +5,12 @@
 #include "purple-info.h"
 #include "td-client.h"
 #include <fmt/format.h>
+#include <algorithm>
 
 class PrivateChatTest: public CommTest {
 protected:
     void testReadReceipt(bool shouldSend);
-    void contactedByStranger(object_ptr<ChatActionBar> &&actionBar);
+    void contactedByStranger(object_ptr<ChatActionBar> &&actionBar, bool untitled = false);
 };
 
 TEST_F(PrivateChatTest, AddContactByPhone)
@@ -267,7 +268,7 @@ TEST_F(PrivateChatTest, ContactedByNew)
 
 // A stranger stays out of the lasting buddy list, reported or not, until moved out of "Telegram: not
 // in contacts", which adds them to contacts
-void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
+void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar, bool untitled)
 {
     login();
     constexpr int64_t messageId = 10000;
@@ -289,6 +290,8 @@ void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
     position->order_ = 1;
     chatUpdate->chat_->positions_.push_back(std::move(position));
     chatUpdate->chat_->action_bar_ = std::move(actionBar);
+    if (untitled)
+        chatUpdate->chat_->title_.clear();
     tgl.update(std::move(chatUpdate));
     // The conversation goes by their id, a buddy until the program quits showing their name
     PurpleGroup *transient = purple_find_group("Telegram: not in contacts");
@@ -310,17 +313,31 @@ void PrivateChatTest::contactedByStranger(object_ptr<ChatActionBar> &&actionBar)
     EXPECT_TRUE(purple_blist_node_get_flags(PURPLE_BLIST_NODE(buddy)) & PURPLE_BLIST_NODE_FLAG_NO_SAVE);
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
 
+    // Their tab's menu names them as their buddy does
+    PurpleTdClient     *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    PurpleConversation *conv   = purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, purpleUserName(0).c_str(),
+                                                                       account);
+    ASSERT_NE(nullptr, client);
+    ASSERT_NE(nullptr, conv);
+    std::vector<MenuItem> tabMenu = client->getTabMenu(conv);
+    EXPECT_TRUE(std::any_of(tabMenu.begin(), tabMenu.end(), [&displayName](const MenuItem &item) {
+        return item.label == "Report " + displayName + " to Telegram…";
+    }));
+    prpl.discardEvents();
+
     // The offer is what Telegram takes a report about a person by: with nothing chosen, so it goes
     // at once, and is asked about first; given up, nothing is sent
+    RequestActionEvent question(connection, account, nullptr, nullptr, 2, 1);
+    question.primary = "Report " + displayName + " to Telegram?";
     GList *actions = pluginInfo().blist_node_menu(&buddy->node);
     nodeMenuAction(&buddy->node, actions, ("Report " + displayName + " to Telegram…").c_str());
     // Cancel the default, for Enter
-    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2, 1));
+    prpl.verifyEvents(question);
     prpl.requestedAction("_Cancel");
     tgl.verifyNoRequests();
     nodeMenuAction(&buddy->node, actions, ("Report " + displayName + " to Telegram…").c_str());
     g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
-    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2, 1));
+    prpl.verifyEvents(question);
     prpl.requestedAction("_Report");
     tgl.verifyRequest(reportChat(chatIds[0], "", {}, ""));
     tgl.reply(make_object<reportChatResultOk>());
@@ -398,6 +415,12 @@ TEST_F(PrivateChatTest, ContactedByStranger)
 TEST_F(PrivateChatTest, ContactedByStranger_ReportAddBlock)
 {
     contactedByStranger(make_object<chatActionBarReportAddBlock>());
+}
+
+// TDLib may give a person's chat no title: the report names them as their buddy does all the same
+TEST_F(PrivateChatTest, ContactedByStranger_Untitled)
+{
+    contactedByStranger(make_object<chatActionBarReportSpam>(), true);
 }
 
 TEST_F(PrivateChatTest, ContactedByNew_ImmediatePhoneNumber)
