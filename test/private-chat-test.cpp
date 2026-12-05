@@ -5,6 +5,7 @@
 #include "purple-info.h"
 #include "td-client.h"
 #include <fmt/format.h>
+#include <algorithm>
 
 class PrivateChatTest: public CommTest {
 protected:
