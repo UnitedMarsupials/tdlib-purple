@@ -3422,9 +3422,14 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
     GdkEventButton *event  = widget ? static_cast<GdkEventButton *>(p_g_value_get_boxed(&params[1])) : nullptr;
     if (!event || (event->type != GDK_BUTTON_PRESS) || (event->button != 3) || !g_tabMenuHandler)
         return TRUE;
+    // Pressed on a tab's label, or the icon or button beside it, the label's own widget has it first,
+    // and the notebook only after, if at all
     for (GList *item = p_pidgin_conv_windows_get_list(); item; item = item->next) {
-        PidginWindow *win = static_cast<PidginWindow *>(item->data);
-        if (win->notebook != widget)
+        PidginWindow *win    = static_cast<PidginWindow *>(item->data);
+        GtkWidget    *within = widget;
+        while (within && (within != win->notebook))
+            within = p_gtk_widget_get_parent(within);
+        if (!within)
             continue;
         GtkWidget *menu = reinterpret_cast<GtkNotebook *>(win->notebook)->menu;
         if (!menu)
@@ -3462,7 +3467,7 @@ static void connectTabMenu()
     if (!LOOK_UP(pidgin_conv_windows_get_list) || !LOOK_UP(pidgin_conv_get_tab_at_xy) ||
         !LOOK_UP(pidgin_conv_window_get_gtkconv_at_index) || !LOOK_UP(gtk_separator_menu_item_new) ||
         !lookUpHookFunctions() || !LOOK_UP(g_value_get_object) ||
-        !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed))
+        !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed) || !LOOK_UP(gtk_widget_get_parent))
     {
         purple_debug_warning(config::pluginId, "Cannot add to the menu of tabs: some of GTK is not found\n");
         return;
