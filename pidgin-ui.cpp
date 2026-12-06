@@ -159,6 +159,7 @@ FRONT_END_FUNCTION(gtk_window_present);
 FRONT_END_FUNCTION(gtk_notebook_new);
 FRONT_END_FUNCTION(gtk_notebook_append_page);
 FRONT_END_FUNCTION(gtk_notebook_set_tab_label_text);
+FRONT_END_FUNCTION(gtk_notebook_page_num);
 FRONT_END_FUNCTION(pidgin_create_imhtml);
 FRONT_END_FUNCTION(gtk_imhtml_set_format_functions);
 FRONT_END_FUNCTION(gtk_entry_new);
@@ -3458,11 +3459,24 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
     GdkEventButton *event  = widget ? static_cast<GdkEventButton *>(p_g_value_get_boxed(&params[1])) : nullptr;
     if (!event || (event->type != GDK_BUTTON_PRESS) || (event->button != 3) || !g_tabMenuHandler)
         return TRUE;
+    // Pressed on a tab's label, or the icon or button beside it, the label's own widget has it first,
+    // and the notebook only after, if at all
     for (GList *item = p_pidgin_conv_windows_get_list(); item; item = item->next) {
-        PidginWindow *win = static_cast<PidginWindow *>(item->data);
-        if (win->notebook != widget)
+        PidginWindow *win    = static_cast<PidginWindow *>(item->data);
+        GtkNotebook  *tabs   = reinterpret_cast<GtkNotebook *>(win->notebook);
+        GtkWidget    *child  = nullptr;
+        GtkWidget    *within = widget;
+        while (within && (within != win->notebook)) {
+            child  = within;
+            within = p_gtk_widget_get_parent(within);
+        }
+        if (!within)
             continue;
-        GtkWidget *menu = reinterpret_cast<GtkNotebook *>(win->notebook)->menu;
+        // A press in a tab's page, passed up to the notebook or not, has the page's own menu, and
+        // the tab under it would be guessed from the x alone
+        if (child ? (p_gtk_notebook_page_num(tabs, child) >= 0) : (event->window != tabs->event_window))
+            break;
+        GtkWidget *menu = tabs->menu;
         if (!menu)
             break;
         auto *ours = static_cast<std::vector<GtkWidget *> *>(p_g_object_get_data(G_OBJECT(menu), TAB_ITEMS_KEY));
@@ -3498,7 +3512,8 @@ static void connectTabMenu()
     if (!LOOK_UP(pidgin_conv_windows_get_list) || !LOOK_UP(pidgin_conv_get_tab_at_xy) ||
         !LOOK_UP(pidgin_conv_window_get_gtkconv_at_index) || !LOOK_UP(gtk_separator_menu_item_new) ||
         !lookUpHookFunctions() || !LOOK_UP(g_value_get_object) ||
-        !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed))
+        !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed) || !LOOK_UP(gtk_widget_get_parent) ||
+        !LOOK_UP(gtk_notebook_page_num))
     {
         purple_debug_warning(config::pluginId, "Cannot add to the menu of tabs: some of GTK is not found\n");
         return;
