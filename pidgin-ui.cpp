@@ -4376,6 +4376,7 @@ struct InfoWindow {
     std::vector<std::string>   html;
     std::vector<bool>          filled;
     std::vector<bool>          pending;  // asked for, not yet written
+    std::vector<unsigned>      requests; // how many times asked for, or given up on
     InfoTabChosen              chosen;
 };
 
@@ -4442,6 +4443,7 @@ static void fillInfoTab(const InfoWindowRef &window, size_t tab)
     if ((tab < window->filled.size()) && !window->filled[tab] && window->chosen) {
         window->filled[tab]  = true;
         window->pending[tab] = true;
+        window->requests[tab]++;
         window->chosen(window, tab);
     }
 }
@@ -4472,6 +4474,7 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
     window->html.resize(tabs.size());
     window->filled.resize(tabs.size(), false);
     window->pending.resize(tabs.size(), false);
+    window->requests.resize(tabs.size(), 0);
     g_infoWindows[key] = window;
     if (!g_infoWindowsFound) {
         fillInfoTab(window, 0);
@@ -4541,8 +4544,15 @@ void setInfoTabText(const InfoWindowRef &window, size_t tab, const std::string &
 
 void setInfoTabUnfilled(const InfoWindowRef &window, size_t tab)
 {
-    if (isInfoWindowOpen(window) && (tab < window->filled.size()))
+    if (isInfoWindowOpen(window) && (tab < window->filled.size())) {
         window->filled[tab] = window->pending[tab] = false;
+        window->requests[tab]++;
+    }
+}
+
+unsigned getInfoTabRequest(const InfoWindowRef &window, size_t tab)
+{
+    return (window && (tab < window->requests.size())) ? window->requests[tab] : 0;
 }
 
 void abandonInfoTabs(const std::string &keyPrefix, const std::string &html)
@@ -4617,6 +4627,11 @@ void chooseInfoTab(const InfoWindowRef &, size_t)
 std::string getInfoTabTitle(const InfoWindowRef &, size_t)
 {
     return std::string();
+}
+
+unsigned getInfoTabRequest(const InfoWindowRef &, size_t)
+{
+    return 0;
 }
 
 std::string getInfoTabText(const InfoWindowRef &, size_t)

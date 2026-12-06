@@ -342,6 +342,9 @@ void          setInfoTabUnfilled(const InfoWindowRef &window, size_t tab);
 void          abandonInfoTabs(const std::string &keyPrefix, const std::string &html);
 // What the tab was last given to show
 std::string   getInfoTabText(const InfoWindowRef &window, size_t tab);
+// Which of the tab's fillings it is at, counting each time it asks, or is left to ask again; what
+// comes for an earlier is too late
+unsigned      getInfoTabRequest(const InfoWindowRef &window, size_t tab);
 // For tests, which have no GTK: windows kept unseen, their tabs read and chosen, and closed, as the
 // user would
 void          setInfoWindowsUnseen(bool unseen);
