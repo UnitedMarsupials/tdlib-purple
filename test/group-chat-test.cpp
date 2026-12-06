@@ -1864,6 +1864,33 @@ TEST_F(GroupChatTest, NotLoggedAsPidginQuits)
     prpl.discardEvents();
 }
 
+TEST_F(GroupChatTest, AccountDeleted)
+{
+    // The account deleted, its tabs stay open, with their logs: each is told so, and no others
+    PurpleAccount      *other  = purple_account_new("someone@example.com", "prpl-jabber");
+    PurpleConversation *ours   = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, account, "chat-1");
+    PurpleConversation *theirs = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
+    PurpleConversation *ourIm  = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, "1");
+    ASSERT_NE(nullptr, ours);
+    ASSERT_NE(nullptr, theirs);
+    ASSERT_NE(nullptr, ourIm);
+    prpl.discardEvents();
+
+    emitAccountDestroying(other);
+    prpl.verifyNoEvents();
+
+    emitAccountDestroying(account);
+    prpl.verifyEvents(
+        ConversationWriteEvent("chat-1", "", "The account was deleted. The conversation's logs are kept.",
+                               PURPLE_MESSAGE_SYSTEM, 0),
+        ConversationWriteEvent("1", "", "The account was deleted. The conversation's logs are kept.",
+                               PURPLE_MESSAGE_SYSTEM, 0)
+    );
+
+    purple_account_destroy(other);
+    prpl.discardEvents();
+}
+
 TEST_F(GroupChatTest, ReportMember)
 {
     loginWithBasicGroup();

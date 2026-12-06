@@ -25,6 +25,8 @@ void clearGroups();
 void emitSignal(const char *signal);
 // A chat entered, as Pidgin tells it once its conversation is there
 void emitChatJoined(PurpleConversation *conv);
+// An account about to be freed, as libpurple tells it when it is deleted
+void emitAccountDestroying(PurpleAccount *account);
 // The chats asked to be entered, by their components, since last asked; forgotten then
 std::vector<std::map<std::string, std::string>> takeJoinChatRequests();
 void emitBlistNodeAdded(PurpleBlistNode *node);

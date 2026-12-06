@@ -2296,6 +2296,11 @@ void *purple_conversations_get_handle()
     return nullptr;
 }
 
+void *purple_accounts_get_handle()
+{
+    return nullptr;
+}
+
 PurpleCore *purple_get_core()
 {
     return nullptr;
@@ -2377,6 +2382,13 @@ void serv_join_chat(PurpleConnection *, GHashTable *data)
 std::vector<std::map<std::string, std::string>> takeJoinChatRequests()
 {
     return std::move(g_joinChatRequests);
+}
+
+void emitAccountDestroying(PurpleAccount *account)
+{
+    for (const SignalHandler &handler: g_signalHandlers)
+        if (handler.signal == "account-destroying")
+            reinterpret_cast<void (*)(PurpleAccount *, void *)>(handler.func)(account, handler.data);
 }
 
 void emitSignal(const char *signal)
