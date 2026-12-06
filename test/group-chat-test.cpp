@@ -3,6 +3,8 @@
 #include "libpurple-mock.h"
 #include "td-client.h"
 #include <glib/gstrfuncs.h>
+#include <glib/gstdio.h>
+#include <unistd.h>
 #include <fmt/format.h>
 
 static const char *NotificationWho = " ";
@@ -1862,6 +1864,155 @@ TEST_F(GroupChatTest, NotLoggedAsPidginQuits)
 
     purple_account_destroy(other);
     prpl.discardEvents();
+}
+
+TEST_F(GroupChatTest, AccountDeleted)
+{
+    // The account deleted, its tabs are kept open, with their logs, before libpurple closes them:
+    // each is told so, logged, then let go of the log, and given a stand-in for the account, as
+    // Pidgin takes a tab's account for there; no others
+    PurpleAccount      *other  = purple_account_new("someone@example.com", "prpl-jabber");
+    PurpleConversation *ours   = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, account, "chat-1");
+    PurpleConversation *theirs = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
+    PurpleConversation *ourIm  = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, "1");
+    ASSERT_NE(nullptr, ours);
+    ASSERT_NE(nullptr, theirs);
+    ASSERT_NE(nullptr, ourIm);
+    purple_account_set_alias(account, "Me");
+    // Their logs, stand-ins of libpurple's, open
+    static int log;
+    for (PurpleConversation *conv: {ours, theirs, ourIm}) {
+        purple_conversation_set_logging(conv, TRUE);
+        conv->logs = g_list_append(nullptr, &log);
+    }
+    prpl.discardEvents();
+    takeLastNotifyMessage();
+    // Connected once the program is running
+    while (g_main_context_iteration(nullptr, FALSE)) {}
+
+    emitAccountRemoved(other);
+    prpl.verifyNoEvents();
+    ASSERT_EQ(other, purple_conversation_get_account(theirs));
+
+    emitAccountRemoved(account);
+    PurpleAccount *standIn = purple_conversation_get_account(ours);
+    ASSERT_NE(nullptr, standIn);
+    prpl.verifyEvents(
+        ConversationWriteEvent("chat-1", "", "The account was deleted. The conversation's logs are kept.",
+                               PURPLE_MESSAGE_SYSTEM, 0),
+        ConversationWriteEvent("1", "", "The account was deleted. The conversation's logs are kept.",
+                               PURPLE_MESSAGE_SYSTEM, 0),
+        AccountSetAliasEvent(standIn, "Me")
+    );
+    // Nothing of it kept on disk, nothing is offered to be deleted
+    ASSERT_TRUE(takeRequestCheckBoxes().empty());
+    ASSERT_NE(account, standIn);
+    ASSERT_EQ(standIn, purple_conversation_get_account(ourIm));
+    ASSERT_STREQ(purple_account_get_username(account), purple_account_get_username(standIn));
+    ASSERT_STREQ("Me", purple_account_get_alias(standIn));
+    for (PurpleConversation *conv: {ours, ourIm}) {
+        ASSERT_FALSE(purple_conversation_is_logging(conv));
+        ASSERT_EQ(nullptr, conv->logs);
+    }
+    ASSERT_TRUE(purple_conversation_is_logging(theirs));
+    ASSERT_NE(nullptr, theirs->logs);
+    purple_conversation_close_logs(theirs);
+
+    // The stand-in goes once its last tab is closed, after
+    purple_conversation_destroy(ours);
+    while (g_main_context_iteration(nullptr, FALSE)) {}
+    ASSERT_EQ(standIn, purple_conversation_get_account(ourIm));
+    ASSERT_TRUE(isAccountKnown(standIn));
+    purple_conversation_destroy(ourIm);
+    while (g_main_context_iteration(nullptr, FALSE)) {}
+    ASSERT_FALSE(isAccountKnown(standIn));
+
+    purple_account_destroy(other);
+    prpl.discardEvents();
+}
+
+// A file of so many bytes, its folders made
+static void makeFile(const std::string &path, size_t size)
+{
+    char *folder = g_path_get_dirname(path.c_str());
+    ASSERT_EQ(0, g_mkdir_with_parents(folder, 0700));
+    g_free(folder);
+    ASSERT_TRUE(g_file_set_contents(path.c_str(), std::string(size, 'x').c_str(), size, nullptr));
+}
+
+static std::string formatSize(guint64 size)
+{
+    char       *text = g_format_size(size);
+    std::string result(text);
+    g_free(text);
+    return result;
+}
+
+TEST_F(GroupChatTest, AccountDataDeleted)
+{
+    // The account deleted, what is kept of it is offered to be deleted, by kind, none ticked: only
+    // what is ticked goes
+    const std::string username = purple_account_get_username(account);
+    const std::string database = PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S + username;
+    const std::string logs     = std::string(purple_user_dir()) + "/logs/telegram/" + username;
+    makeFile(logs + "/someone/2026-12-06.html", 10);
+    makeFile(database + "/photos/1.jpg", 100);
+    makeFile(database + "/documents/2.pdf", 1000);
+    makeFile(database + "/db.sqlite", 5);
+    takeRequestCheckBoxes();
+    takeLastNotifyMessage();
+    // None ticked, so that nothing goes unless chosen
+    const std::vector<RequestCheckBox> checkBoxes = {
+        {"logs", "Chat logs (" + formatSize(10) + ")", false},
+        {"media", "Downloaded pictures, videos and voice messages (" + formatSize(100) + ")", false},
+        {"files", "Downloaded documents and other files (" + formatSize(1000) + ")", false},
+        {"database", "Telegram's database of the account: its messages, contacts and sign-in (" + formatSize(5) + ")",
+         false},
+    };
+    // Connected once the program is running
+    while (g_main_context_iteration(nullptr, FALSE)) {}
+
+    // Kept, nothing goes
+    emitAccountRemoved(account);
+    ASSERT_EQ(checkBoxes, takeRequestCheckBoxes());
+    ASSERT_TRUE(g_file_test((database + "/photos/1.jpg").c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_TRUE(g_file_test((logs + "/someone/2026-12-06.html").c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_EQ("", takeLastNotifyMessage());
+
+    // The logs and the pictures ticked: they go, with their folders, the rest stays
+    setRequestAnswers({{{"logs", "1"}, {"media", "1"}}});
+    emitAccountRemoved(account);
+    ASSERT_EQ(checkBoxes, takeRequestCheckBoxes());
+    ASSERT_FALSE(g_file_test(logs.c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_FALSE(g_file_test((database + "/photos").c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_TRUE(g_file_test((database + "/documents/2.pdf").c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_TRUE(g_file_test((database + "/db.sqlite").c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_EQ("Account deleted\nDeleted, " + formatSize(110) + " freed.\n", takeLastNotifyMessage());
+
+    // The rest ticked too: the account's folder goes with it; the logs, gone, are not offered
+    setRequestAnswers({{{"files", "1"}, {"database", "1"}}});
+    emitAccountRemoved(account);
+    const std::vector<RequestCheckBox> rest(checkBoxes.begin() + 2, checkBoxes.end());
+    ASSERT_EQ(rest, takeRequestCheckBoxes());
+    ASSERT_FALSE(g_file_test(database.c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_EQ("Account deleted\nDeleted, " + formatSize(1005) + " freed.\n", takeLastNotifyMessage());
+
+    // With nothing left, nothing is asked
+    emitAccountRemoved(account);
+    ASSERT_TRUE(takeRequestCheckBoxes().empty());
+    ASSERT_EQ("", takeLastNotifyMessage());
+
+    // The account's folder a link to one elsewhere, which may hold more: not looked into
+    const std::string elsewhere = std::string(purple_user_dir()) + "/elsewhere";
+    makeFile(elsewhere + "/photos/1.jpg", 100);
+    ASSERT_EQ(0, symlink("../elsewhere", database.c_str()));
+    emitAccountRemoved(account);
+    ASSERT_TRUE(takeRequestCheckBoxes().empty());
+    ASSERT_TRUE(g_file_test((elsewhere + "/photos/1.jpg").c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_EQ(0, g_remove(database.c_str()));
+    ASSERT_EQ(0, g_remove((elsewhere + "/photos/1.jpg").c_str()));
+    ASSERT_EQ(0, g_rmdir((elsewhere + "/photos").c_str()));
+    ASSERT_EQ(0, g_rmdir(elsewhere.c_str()));
 }
 
 TEST_F(GroupChatTest, ReportMember)

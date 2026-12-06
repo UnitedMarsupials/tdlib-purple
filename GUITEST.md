@@ -100,6 +100,25 @@ connect.
 * Turning the option off asks for the password at the next connection, and goes back to TDLib's
   built-in key.
 
+### S6. Deleting an account
+
+Never with a real account: in a fresh Pidgin profile (`pidgin -c <directory>`), add an account of
+a made-up number, with "Encrypt the local database with the password" on and no password, so that
+it stops at the dialog asking for it before TDLib goes online. Put a file or two in its folder,
+`<directory>/tdlib/<number>/photos/`, and in `<directory>/logs/telegram/<number>/`. Open two
+conversations of it, as over D-Bus with `PurpleConversationNew`, then delete the account in
+"Accounts".
+
+* Pidgin stays up as the account goes, and as the kept tabs are switched between, their menus
+  shown: they have a stand-in account, as Pidgin takes a tab's account for there.
+* Both tabs say "The account was deleted. The conversation's logs are kept.", and so do their logs.
+* A dialog offers the chat logs, pictures, documents and database, each with its size, none ticked,
+  and gives the full paths of the account's folder and its logs. "Keep" deletes nothing; a box
+  ticked and "Delete" deletes only that, and a dialog says how much was freed.
+* Closing the last kept tab leaves no warning in the debug log.
+
+Since: libpurple closed a deleted account's tabs, and a tab kept with no account crashed Pidgin.
+
 ## Reading and the tabs shown
 
 ### T1. Read as seen

@@ -1,6 +1,7 @@
 #include "tdlib-purple.h"
 #include "config.h"
 #include "td-client.h"
+#include "account-removal.h"
 #include "client-utils.h"
 #include "purple-info.h"
 #include "format.h"
@@ -17,6 +18,7 @@
 #include <string>
 #include <type_traits>
 #include <vector>
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <mutex>
@@ -1612,6 +1614,91 @@ static void quitting(void *)
     }
 }
 
+// The tabs kept of accounts deleted have stand-ins for them: Pidgin takes a tab's account for there,
+// as for its menu of blocking, every time it is shown. Never added to libpurple's list of accounts,
+// they are not listed nor connected; each is let go once its last tab is closed, or else left as
+// Pidgin quits, its accounts' signals gone by then.
+static std::vector<PurpleAccount *> g_standIns;
+static guint                        g_standInsSource       = 0;
+static bool                         g_deletingConvHooked   = false;
+static guint                        g_accountRemovedSource = 0;
+
+static bool isInUse(PurpleAccount *account)
+{
+    for (GList *item = purple_get_conversations(); item; item = item->next)
+        if (purple_conversation_get_account(static_cast<PurpleConversation *>(item->data)) == account)
+            return true;
+    return false;
+}
+
+static gboolean freeStandIns(gpointer)
+{
+    g_standInsSource = 0;
+    for (auto it = g_standIns.begin(); it != g_standIns.end();)
+        if (!isInUse(*it)) {
+            purple_account_destroy(*it);
+            it = g_standIns.erase(it);
+        } else
+            ++it;
+    return G_SOURCE_REMOVE;
+}
+
+// The tab still has its account as it is closed: the stand-in goes once it is gone
+static void conversationDeleting(PurpleConversation *conv, void *)
+{
+    if (!g_standInsSource && (std::find(g_standIns.begin(), g_standIns.end(),
+                                        purple_conversation_get_account(conv)) != g_standIns.end()))
+        g_standInsSource = g_idle_add(freeStandIns, nullptr);
+}
+
+// An account deleted, libpurple closes its tabs next, and frees it after. They stay open, as their
+// logs are kept: told so while it is still there to log it, then let go of the log, which points
+// at the account, and given a stand-in for it, which libpurple's loop closing them does not find.
+static void accountRemoved(PurpleAccount *account, void *)
+{
+    if (!isOurAccount(account))
+        return;
+    std::vector<PurpleConversation *> ours;
+    for (GList *item = purple_get_conversations(); item; item = item->next)
+        if (purple_conversation_get_account(static_cast<PurpleConversation *>(item->data)) == account)
+            ours.push_back(static_cast<PurpleConversation *>(item->data));
+    for (PurpleConversation *conv: ours) {
+        // TRANSLATOR: In-chat notification, in each conversation still open of an account being deleted.
+        purple_conversation_write(conv, nullptr, _("The account was deleted. The conversation's logs are kept."),
+                                  PURPLE_MESSAGE_SYSTEM, time(nullptr));
+        purple_conversation_set_logging(conv, FALSE);
+        purple_conversation_close_logs(conv);
+    }
+    // Asked while it is still there, its logs' folder named by it; the logs written to last, the
+    // notices above among them
+    offerToDeleteAccountData(account,
+                             PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S +
+                                 purple_account_get_username(account),
+                             g_plugin);
+    if (ours.empty())
+        return;
+    PurpleAccount *standIn = purple_account_new(purple_account_get_username(account),
+                                                purple_account_get_protocol_id(account));
+    purple_account_set_alias(standIn, purple_account_get_alias(account));
+    g_standIns.push_back(standIn);
+    for (PurpleConversation *conv: ours)
+        purple_conversation_set_account(conv, standIn);
+    if (!g_deletingConvHooked && g_plugin)
+        g_deletingConvHooked = purple_signal_connect(purple_conversations_get_handle(), "deleting-conversation",
+                                                     g_plugin, PURPLE_CALLBACK(conversationDeleting), nullptr) != 0;
+}
+
+// The accounts' signals are registered only after protocols are loaded, as Pidgin starts: connected
+// once it is running
+static gboolean hookAccountRemovedLater(gpointer)
+{
+    g_accountRemovedSource = 0;
+    if (g_plugin)
+        purple_signal_connect(purple_accounts_get_handle(), "account-removed", g_plugin,
+                              PURPLE_CALLBACK(accountRemoved), nullptr);
+    return G_SOURCE_REMOVE;
+}
+
 // The first of our accounts connected, if any
 static PurpleTdClient *findAnyConnected()
 {
@@ -1673,8 +1760,14 @@ static gboolean tgprpl_unload (PurplePlugin *)
     unregisterMessageLinks();
     PurpleTdClient::forgetEnteringChats();
     // Disconnected with the plugin
-    g_chatJoinedHooked = false;
-    g_plugin           = nullptr;
+    g_chatJoinedHooked     = false;
+    g_deletingConvHooked   = false;
+    g_plugin               = nullptr;
+    for (guint *source: {&g_accountRemovedSource, &g_standInsSource})
+        if (*source) {
+            g_source_remove(*source);
+            *source = 0;
+        }
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;
@@ -1689,8 +1782,10 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
-    g_plugin           = plugin;
-    g_chatJoinedHooked = false;
+    g_plugin               = plugin;
+    g_chatJoinedHooked     = false;
+    g_deletingConvHooked   = false;
+    g_accountRemovedSource = g_idle_add(hookAccountRemovedLater, nullptr);
 
     purple_cmd_register("kick", "s", PURPLE_CMD_P_PLUGIN,
                         (PurpleCmdFlag)(PURPLE_CMD_FLAG_CHAT | PURPLE_CMD_FLAG_PRPL_ONLY),

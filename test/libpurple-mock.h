@@ -25,6 +25,24 @@ void clearGroups();
 void emitSignal(const char *signal);
 // A chat entered, as Pidgin tells it once its conversation is there
 void emitChatJoined(PurpleConversation *conv);
+// An account being deleted, as libpurple tells it before closing its conversations
+void emitAccountRemoved(PurpleAccount *account);
+// Made and not yet destroyed
+bool isAccountKnown(PurpleAccount *account);
+// The title, primary and secondary text of the last information or error dialog, a line each; forgotten then
+std::string takeLastNotifyMessage();
+// The check boxes of the dialogs asked since last taken, by their ids, texts and whether ticked at
+// first; forgotten then
+struct RequestCheckBox {
+    std::string id;
+    std::string text;
+    bool        ticked;
+    bool operator==(const RequestCheckBox &other) const
+    {
+        return (id == other.id) && (text == other.text) && (ticked == other.ticked);
+    }
+};
+std::vector<RequestCheckBox> takeRequestCheckBoxes();
 // The chats asked to be entered, by their components, since last asked; forgotten then
 std::vector<std::map<std::string, std::string>> takeJoinChatRequests();
 void emitBlistNodeAdded(PurpleBlistNode *node);

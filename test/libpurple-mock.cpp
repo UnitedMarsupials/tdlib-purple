@@ -18,6 +18,8 @@ struct AccountInfo {
 };
 
 std::vector<AccountInfo>  g_accounts;
+// Conversations whose account was taken away, as libpurple leaves those of an account deleted
+static std::vector<PurpleConversation *> g_detachedConversations;
 PurplePlugin             *g_plugin;
 
 // The user's locale is only consulted: switching the process to it would change what is tested
@@ -178,6 +180,12 @@ PurpleAccount *purple_account_new(const char *username, const char *protocol_id)
     g_accounts.back().account = account;
 
     return account;
+}
+
+bool isAccountKnown(PurpleAccount *account)
+{
+    return std::any_of(g_accounts.begin(), g_accounts.end(),
+                       [account](const AccountInfo &info) { return (info.account == account); });
 }
 
 PurpleBlistNode root = {
@@ -662,15 +670,27 @@ gboolean purple_conversation_is_logging(const PurpleConversation *conv)
     return conv->logging;
 }
 
+// The list a conversation is kept in, by its account
+static std::vector<PurpleConversation *> *getConversationList(PurpleAccount *account)
+{
+    if (!account)
+        return &g_detachedConversations;
+    auto pAccount = std::find_if(g_accounts.begin(), g_accounts.end(),
+                                 [account](const AccountInfo &info) { return (info.account == account); });
+    return (pAccount == g_accounts.end()) ? nullptr : &pAccount->conversations;
+}
+
+static void emitDeletingConversation(PurpleConversation *conv);
+
 void purple_conversation_destroy(PurpleConversation *conv)
 {
-    auto pAccount = std::find_if(g_accounts.begin(), g_accounts.end(),
-                                 [conv](const AccountInfo &info) { return (info.account == conv->account); });
-    ASSERT_FALSE(pAccount == g_accounts.end()) << "Removing conversation with unknown account";
+    emitDeletingConversation(conv);
+    std::vector<PurpleConversation *> *list = getConversationList(conv->account);
+    ASSERT_NE(nullptr, list) << "Removing conversation with unknown account";
 
-    auto it = std::find(pAccount->conversations.begin(), pAccount->conversations.end(), conv);
-    ASSERT_FALSE(it == pAccount->conversations.end()) << "Removing unkown conversation";
-    pAccount->conversations.erase(it);
+    auto it = std::find(list->begin(), list->end(), conv);
+    ASSERT_FALSE(it == list->end()) << "Removing unkown conversation";
+    list->erase(it);
 
     free(conv->name);
     free(conv->title);
@@ -720,6 +740,24 @@ PurpleConvChat *purple_conversation_get_chat_data(const PurpleConversation *conv
 PurpleAccount *purple_conversation_get_account(const PurpleConversation *conv)
 {
     return conv->account;
+}
+
+void purple_conversation_set_account(PurpleConversation *conv, PurpleAccount *account)
+{
+    std::vector<PurpleConversation *> *from = getConversationList(conv->account);
+    std::vector<PurpleConversation *> *to   = getConversationList(account);
+    ASSERT_NE(nullptr, from);
+    ASSERT_NE(nullptr, to);
+    from->erase(std::remove(from->begin(), from->end(), conv), from->end());
+    to->push_back(conv);
+    conv->account = account;
+}
+
+void purple_conversation_close_logs(PurpleConversation *conv)
+{
+    // The tests' logs are stand-ins, not the conversation's to free
+    g_list_free(conv->logs);
+    conv->logs = nullptr;
 }
 
 const char *purple_conversation_get_title(const PurpleConversation *conv)
@@ -895,6 +933,8 @@ GList *purple_get_conversations(void)
     for (const AccountInfo &info: g_accounts)
         for (PurpleConversation *conv: info.conversations)
             conversations = g_list_append(conversations, conv);
+    for (PurpleConversation *conv: g_detachedConversations)
+        conversations = g_list_append(conversations, conv);
     return conversations;
 }
 
@@ -903,13 +943,22 @@ void purple_notify_close(PurpleNotifyType type, void *)
     EVENT(NotifyCloseEvent, type);
 }
 
+static std::string g_lastNotifyMessage;
+
 void *purple_notify_message(void *, PurpleNotifyMsgType,
-						  const char *, const char *,
-						  const char *, PurpleNotifyCloseCallback,
+						  const char *title, const char *primary,
+						  const char *secondary, PurpleNotifyCloseCallback,
 						  gpointer)
 {
-    // TODO event
+    // TODO event; till then, the last one's text, for the tests that look
+    g_lastNotifyMessage = std::string(title ? title : "") + "\n" + (primary ? primary : "") + "\n" +
+                          (secondary ? secondary : "");
     return nullptr;
+}
+
+std::string takeLastNotifyMessage()
+{
+    return std::move(g_lastNotifyMessage);
 }
 
 // Custom smileys, as Pidgin has them; other front-ends turn them down
@@ -1809,6 +1858,10 @@ PurpleRequestFieldGroup *purple_request_field_group_new(const char *)
     return nullptr;
 }
 
+void purple_request_fields_destroy(PurpleRequestFields *)
+{
+}
+
 PurpleRequestField *purple_request_field_string_new(const char *,
 												const char *,
 												const char *,
@@ -1879,9 +1932,17 @@ gboolean purple_request_fields_get_bool(const PurpleRequestFields *, const char 
     return g_requestAnswer && g_requestAnswer->count(id) && (g_requestAnswer->at(id) == "1");
 }
 
-PurpleRequestField *purple_request_field_bool_new(const char *, const char *, gboolean)
+static std::vector<RequestCheckBox> g_requestCheckBoxes;
+
+PurpleRequestField *purple_request_field_bool_new(const char *id, const char *text, gboolean value)
 {
+    g_requestCheckBoxes.push_back({id, text, value != FALSE});
     return nullptr;
+}
+
+std::vector<RequestCheckBox> takeRequestCheckBoxes()
+{
+    return std::move(g_requestCheckBoxes);
 }
 
 void purple_request_field_set_required(PurpleRequestField *, gboolean)
@@ -2296,6 +2357,11 @@ void *purple_conversations_get_handle()
     return nullptr;
 }
 
+void *purple_accounts_get_handle()
+{
+    return nullptr;
+}
+
 PurpleCore *purple_get_core()
 {
     return nullptr;
@@ -2323,7 +2389,8 @@ gulong purple_signal_connect(void *, const char *signal,
 	void *, PurpleCallback func, void *data)
 {
     // Once, as the plugin is loaded again for every test
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if ((handler.signal == signal) && (handler.func == func))
             return 0;
     g_signalHandlers.push_back({signal, func, data});
@@ -2348,14 +2415,16 @@ void *purple_blist_get_handle()
 
 void emitBlistNodeAdded(PurpleBlistNode *node)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == "blist-node-added")
             reinterpret_cast<void (*)(PurpleBlistNode *, void *)>(handler.func)(node, handler.data);
 }
 
 void emitChatJoined(PurpleConversation *conv)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == "chat-joined")
             reinterpret_cast<void (*)(PurpleConversation *, void *)>(handler.func)(conv, handler.data);
 }
@@ -2379,9 +2448,26 @@ std::vector<std::map<std::string, std::string>> takeJoinChatRequests()
     return std::move(g_joinChatRequests);
 }
 
+void emitAccountRemoved(PurpleAccount *account)
+{
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
+        if (handler.signal == "account-removed")
+            reinterpret_cast<void (*)(PurpleAccount *, void *)>(handler.func)(account, handler.data);
+}
+
+static void emitDeletingConversation(PurpleConversation *conv)
+{
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
+        if (handler.signal == "deleting-conversation")
+            reinterpret_cast<void (*)(PurpleConversation *, void *)>(handler.func)(conv, handler.data);
+}
+
 void emitSignal(const char *signal)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == signal)
             reinterpret_cast<void (*)(void *)>(handler.func)(handler.data);
 }
@@ -2389,7 +2475,8 @@ void emitSignal(const char *signal)
 bool emitUriHandler(const char *proto, const char *cmd, GHashTable *params)
 {
     using UriHandler = gboolean (*)(const char *, const char *, GHashTable *, void *);
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if ((handler.signal == "uri-handler") &&
             reinterpret_cast<UriHandler>(handler.func)(proto, cmd, params, handler.data))
             return true;
