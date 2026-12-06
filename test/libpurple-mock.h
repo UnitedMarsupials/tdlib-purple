@@ -31,8 +31,18 @@ void emitAccountRemoved(PurpleAccount *account);
 bool isAccountKnown(PurpleAccount *account);
 // The title, primary and secondary text of the last information or error dialog, a line each; forgotten then
 std::string takeLastNotifyMessage();
-// The check boxes of the dialogs asked since last taken, by their ids and texts; forgotten then
-std::vector<std::pair<std::string, std::string>> takeRequestCheckBoxes();
+// The check boxes of the dialogs asked since last taken, by their ids, texts and whether ticked at
+// first; forgotten then
+struct RequestCheckBox {
+    std::string id;
+    std::string text;
+    bool        ticked;
+    bool operator==(const RequestCheckBox &other) const
+    {
+        return (id == other.id) && (text == other.text) && (ticked == other.ticked);
+    }
+};
+std::vector<RequestCheckBox> takeRequestCheckBoxes();
 // The chats asked to be entered, by their components, since last asked; forgotten then
 std::vector<std::map<std::string, std::string>> takeJoinChatRequests();
 void emitBlistNodeAdded(PurpleBlistNode *node);

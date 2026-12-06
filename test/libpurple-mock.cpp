@@ -755,6 +755,8 @@ void purple_conversation_set_account(PurpleConversation *conv, PurpleAccount *ac
 
 void purple_conversation_close_logs(PurpleConversation *conv)
 {
+    // The tests' logs are stand-ins, not the conversation's to free
+    g_list_free(conv->logs);
     conv->logs = nullptr;
 }
 
@@ -1930,15 +1932,15 @@ gboolean purple_request_fields_get_bool(const PurpleRequestFields *, const char 
     return g_requestAnswer && g_requestAnswer->count(id) && (g_requestAnswer->at(id) == "1");
 }
 
-static std::vector<std::pair<std::string, std::string>> g_requestCheckBoxes;
+static std::vector<RequestCheckBox> g_requestCheckBoxes;
 
-PurpleRequestField *purple_request_field_bool_new(const char *id, const char *text, gboolean)
+PurpleRequestField *purple_request_field_bool_new(const char *id, const char *text, gboolean value)
 {
-    g_requestCheckBoxes.emplace_back(id, text);
+    g_requestCheckBoxes.push_back({id, text, value != FALSE});
     return nullptr;
 }
 
-std::vector<std::pair<std::string, std::string>> takeRequestCheckBoxes()
+std::vector<RequestCheckBox> takeRequestCheckBoxes()
 {
     return std::move(g_requestCheckBoxes);
 }
@@ -2387,7 +2389,8 @@ gulong purple_signal_connect(void *, const char *signal,
 	void *, PurpleCallback func, void *data)
 {
     // Once, as the plugin is loaded again for every test
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if ((handler.signal == signal) && (handler.func == func))
             return 0;
     g_signalHandlers.push_back({signal, func, data});
@@ -2412,14 +2415,16 @@ void *purple_blist_get_handle()
 
 void emitBlistNodeAdded(PurpleBlistNode *node)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == "blist-node-added")
             reinterpret_cast<void (*)(PurpleBlistNode *, void *)>(handler.func)(node, handler.data);
 }
 
 void emitChatJoined(PurpleConversation *conv)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == "chat-joined")
             reinterpret_cast<void (*)(PurpleConversation *, void *)>(handler.func)(conv, handler.data);
 }
@@ -2445,21 +2450,24 @@ std::vector<std::map<std::string, std::string>> takeJoinChatRequests()
 
 void emitAccountRemoved(PurpleAccount *account)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == "account-removed")
             reinterpret_cast<void (*)(PurpleAccount *, void *)>(handler.func)(account, handler.data);
 }
 
 static void emitDeletingConversation(PurpleConversation *conv)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == "deleting-conversation")
             reinterpret_cast<void (*)(PurpleConversation *, void *)>(handler.func)(conv, handler.data);
 }
 
 void emitSignal(const char *signal)
 {
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == signal)
             reinterpret_cast<void (*)(void *)>(handler.func)(handler.data);
 }
@@ -2467,7 +2475,8 @@ void emitSignal(const char *signal)
 bool emitUriHandler(const char *proto, const char *cmd, GHashTable *params)
 {
     using UriHandler = gboolean (*)(const char *, const char *, GHashTable *, void *);
-    for (const SignalHandler &handler: g_signalHandlers)
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if ((handler.signal == "uri-handler") &&
             reinterpret_cast<UriHandler>(handler.func)(proto, cmd, params, handler.data))
             return true;

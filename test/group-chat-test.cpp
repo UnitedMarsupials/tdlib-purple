@@ -3,6 +3,8 @@
 #include "libpurple-mock.h"
 #include "td-client.h"
 #include <glib/gstrfuncs.h>
+#include <glib/gstdio.h>
+#include <unistd.h>
 #include <fmt/format.h>
 
 static const char *NotificationWho = " ";
@@ -1877,8 +1879,12 @@ TEST_F(GroupChatTest, AccountDeleted)
     ASSERT_NE(nullptr, theirs);
     ASSERT_NE(nullptr, ourIm);
     purple_account_set_alias(account, "Me");
-    for (PurpleConversation *conv: {ours, theirs, ourIm})
+    // Their logs, stand-ins of libpurple's, open
+    static int log;
+    for (PurpleConversation *conv: {ours, theirs, ourIm}) {
         purple_conversation_set_logging(conv, TRUE);
+        conv->logs = g_list_append(nullptr, &log);
+    }
     prpl.discardEvents();
     takeLastNotifyMessage();
     // Connected once the program is running
@@ -1904,9 +1910,13 @@ TEST_F(GroupChatTest, AccountDeleted)
     ASSERT_EQ(standIn, purple_conversation_get_account(ourIm));
     ASSERT_STREQ(purple_account_get_username(account), purple_account_get_username(standIn));
     ASSERT_STREQ("Me", purple_account_get_alias(standIn));
-    for (PurpleConversation *conv: {ours, ourIm})
+    for (PurpleConversation *conv: {ours, ourIm}) {
         ASSERT_FALSE(purple_conversation_is_logging(conv));
+        ASSERT_EQ(nullptr, conv->logs);
+    }
     ASSERT_TRUE(purple_conversation_is_logging(theirs));
+    ASSERT_NE(nullptr, theirs->logs);
+    purple_conversation_close_logs(theirs);
 
     // The stand-in goes once its last tab is closed, after
     purple_conversation_destroy(ours);
@@ -1951,11 +1961,13 @@ TEST_F(GroupChatTest, AccountDataDeleted)
     makeFile(database + "/db.sqlite", 5);
     takeRequestCheckBoxes();
     takeLastNotifyMessage();
-    const std::vector<std::pair<std::string, std::string>> checkBoxes = {
-        {"logs", "Chat logs (" + formatSize(10) + ")"},
-        {"media", "Downloaded pictures, videos and voice messages (" + formatSize(100) + ")"},
-        {"files", "Downloaded documents and other files (" + formatSize(1000) + ")"},
-        {"database", "Telegram's database of the account: its messages, contacts and sign-in (" + formatSize(5) + ")"},
+    // None ticked, so that nothing goes unless chosen
+    const std::vector<RequestCheckBox> checkBoxes = {
+        {"logs", "Chat logs (" + formatSize(10) + ")", false},
+        {"media", "Downloaded pictures, videos and voice messages (" + formatSize(100) + ")", false},
+        {"files", "Downloaded documents and other files (" + formatSize(1000) + ")", false},
+        {"database", "Telegram's database of the account: its messages, contacts and sign-in (" + formatSize(5) + ")",
+         false},
     };
     // Connected once the program is running
     while (g_main_context_iteration(nullptr, FALSE)) {}
@@ -1980,7 +1992,7 @@ TEST_F(GroupChatTest, AccountDataDeleted)
     // The rest ticked too: the account's folder goes with it; the logs, gone, are not offered
     setRequestAnswers({{{"files", "1"}, {"database", "1"}}});
     emitAccountRemoved(account);
-    const std::vector<std::pair<std::string, std::string>> rest(checkBoxes.begin() + 2, checkBoxes.end());
+    const std::vector<RequestCheckBox> rest(checkBoxes.begin() + 2, checkBoxes.end());
     ASSERT_EQ(rest, takeRequestCheckBoxes());
     ASSERT_FALSE(g_file_test(database.c_str(), G_FILE_TEST_EXISTS));
     ASSERT_EQ("Account deleted\nDeleted, " + formatSize(1005) + " freed.\n", takeLastNotifyMessage());
@@ -1989,6 +2001,18 @@ TEST_F(GroupChatTest, AccountDataDeleted)
     emitAccountRemoved(account);
     ASSERT_TRUE(takeRequestCheckBoxes().empty());
     ASSERT_EQ("", takeLastNotifyMessage());
+
+    // The account's folder a link to one elsewhere, which may hold more: not looked into
+    const std::string elsewhere = std::string(purple_user_dir()) + "/elsewhere";
+    makeFile(elsewhere + "/photos/1.jpg", 100);
+    ASSERT_EQ(0, symlink("../elsewhere", database.c_str()));
+    emitAccountRemoved(account);
+    ASSERT_TRUE(takeRequestCheckBoxes().empty());
+    ASSERT_TRUE(g_file_test((elsewhere + "/photos/1.jpg").c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_EQ(0, g_remove(database.c_str()));
+    ASSERT_EQ(0, g_remove((elsewhere + "/photos/1.jpg").c_str()));
+    ASSERT_EQ(0, g_rmdir((elsewhere + "/photos").c_str()));
+    ASSERT_EQ(0, g_rmdir(elsewhere.c_str()));
 }
 
 TEST_F(GroupChatTest, ReportMember)
