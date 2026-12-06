@@ -1847,6 +1847,10 @@ PurpleRequestFieldGroup *purple_request_field_group_new(const char *)
     return nullptr;
 }
 
+void purple_request_fields_destroy(PurpleRequestFields *)
+{
+}
+
 PurpleRequestField *purple_request_field_string_new(const char *,
 												const char *,
 												const char *,
@@ -1917,9 +1921,17 @@ gboolean purple_request_fields_get_bool(const PurpleRequestFields *, const char 
     return g_requestAnswer && g_requestAnswer->count(id) && (g_requestAnswer->at(id) == "1");
 }
 
-PurpleRequestField *purple_request_field_bool_new(const char *, const char *, gboolean)
+static std::vector<std::pair<std::string, std::string>> g_requestCheckBoxes;
+
+PurpleRequestField *purple_request_field_bool_new(const char *id, const char *text, gboolean)
 {
+    g_requestCheckBoxes.emplace_back(id, text);
     return nullptr;
+}
+
+std::vector<std::pair<std::string, std::string>> takeRequestCheckBoxes()
+{
+    return std::move(g_requestCheckBoxes);
 }
 
 void purple_request_field_set_required(PurpleRequestField *, gboolean)

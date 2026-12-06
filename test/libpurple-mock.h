@@ -31,6 +31,8 @@ void emitAccountRemoved(PurpleAccount *account);
 void emitConversationUpdated(PurpleConversation *conv, PurpleConvUpdateType type);
 // The title, primary and secondary text of the last information or error dialog, a line each; forgotten then
 std::string takeLastNotifyMessage();
+// The check boxes of the dialogs asked since last taken, by their ids and texts; forgotten then
+std::vector<std::pair<std::string, std::string>> takeRequestCheckBoxes();
 // The chats asked to be entered, by their components, since last asked; forgotten then
 std::vector<std::map<std::string, std::string>> takeJoinChatRequests();
 void emitBlistNodeAdded(PurpleBlistNode *node);
