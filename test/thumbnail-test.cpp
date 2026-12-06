@@ -77,3 +77,30 @@ TEST_F(ThumbnailTest, NoThumbnailer)
     EXPECT_EQ("", find("text/plain"));
     EXPECT_EQ("", find("application/pdf"));
 }
+
+// One taking too long is given up on: told once, at once, that there is none, and not again as it
+// is stopped
+TEST_F(ThumbnailTest, TakesTooLong)
+{
+    addThumbnailer("slow", "Exec=sh -c 'trap \"\" TERM; sleep 30'\nMimeType=text/plain;\n");
+    setThumbnailerTimeout(100);
+    int         told = 0;
+    std::string png  = "unset";
+    gint64      start = g_get_monotonic_time();
+    findThumbnail(file, "text/plain", 85, [&](const std::string &made) {
+        told++;
+        png = made;
+    });
+    for (int i = 0; !told && (i < 1000); i++)
+        g_main_context_iteration(nullptr, TRUE);
+    EXPECT_EQ(1, told);
+    EXPECT_EQ("", png);
+    EXPECT_LT(g_get_monotonic_time() - start, 5 * G_USEC_PER_SEC);
+
+    // Its end, once killed, tells no one
+    gint64 until = g_get_monotonic_time() + G_USEC_PER_SEC / 2;
+    while (g_get_monotonic_time() < until)
+        g_main_context_iteration(nullptr, FALSE);
+    EXPECT_EQ(1, told);
+    setThumbnailerTimeout(0);
+}

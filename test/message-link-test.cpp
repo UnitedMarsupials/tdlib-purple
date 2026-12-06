@@ -2072,11 +2072,22 @@ TEST_F(ConversationInfoTest, DocumentPreviews)
     g_rmdir(directory.c_str());
 }
 
-// Pictures still coming as the account goes, the tab says so, and chosen again, asks again
+// Pictures still coming as the account goes, as a document's thumbnail, the tab says so, and
+// chosen again, asks again; the thumbnail, given up on later, is not put over that
 TEST_F(ConversationInfoTest, PreviewsComingWhenDisconnected)
 {
     if (!canShowInfoWindows())
         GTEST_SKIP() << "Built without Pidgin, which has the window";
+    gchar *dir = g_dir_make_tmp("info-preview-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    const std::string thumbnailers = dir;
+    const std::string thumbnailer  = thumbnailers + "/slow.thumbnailer";
+    g_free(dir);
+    ASSERT_TRUE(g_file_set_contents(thumbnailer.c_str(),
+                                    "[Thumbnailer Entry]\nExec=sleep 30\nMimeType=image/webp;text/plain;\n", -1,
+                                    nullptr));
+    setThumbnailerDirectories({thumbnailers});
+    setThumbnailerTimeout(100);
     loginWithOneContact();
     pluginInfo().get_info(connection, purpleUserName(0).c_str());
     tgl.verifyRequests({
@@ -2093,20 +2104,34 @@ TEST_F(ConversationInfoTest, PreviewsComingWhenDisconnected)
     chooseInfoTab(window, 1);
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterPhotoAndVideo>()));
     std::vector<object_ptr<photoSize>> sizes;
-    sizes.push_back(makePhotoSize(::makeFile(fileId, 1000), 320, 240));
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 1000, TEST_SOURCE_DIR "/test.webp"), 320, 240));
     std::vector<object_ptr<message>> found;
     found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
                                 makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText(""),
                                                  false, false, false)));
-    tgl.reply(makeFoundChatMessages(1, std::move(found)));
-    tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+    found.push_back(makeMessage(messageId + (1 << 20), userIds[0], chatIds[0], false, date,
+                                makeMessageDocument("test.webp", "image/webp",
+                                                    ::makeFile(fileId + 1, 6, TEST_SOURCE_DIR "/test.webp"), "")));
+    tgl.reply(makeFoundChatMessages(2, std::move(found)));
+    tgl.verifyNoRequests();
 
     pluginInfo().close(connection);
     prpl.discardEvents();
-    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 1));
+    const std::string notConnected = "The account is not connected. Choose this tab again once it is.";
+    EXPECT_EQ(notConnected, getInfoTabText(window, 1));
     chooseInfoTab(window, 1);
     tgl.verifyNoRequests();
-    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 1));
+    EXPECT_EQ(notConnected, getInfoTabText(window, 1));
+
+    // The thumbnailer given up on, the tab says what it did
+    gint64 until = g_get_monotonic_time() + G_USEC_PER_SEC / 2;
+    while (g_get_monotonic_time() < until)
+        g_main_context_iteration(nullptr, FALSE);
+    EXPECT_EQ(notConnected, getInfoTabText(window, 1));
+    setThumbnailerTimeout(0);
+    setThumbnailerDirectories({});
+    g_unlink(thumbnailer.c_str());
+    g_rmdir(thumbnailers.c_str());
 }
 
 TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
