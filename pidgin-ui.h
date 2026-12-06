@@ -46,9 +46,9 @@ unsigned getTextLineHeight();
 // given, as its data, scaled up to that, or a box, clear for a sticker and grey otherwise; put into
 // the image store, its id there, or 0 without Pidgin
 int makeStandInPicture(const std::string &lowGrade, int width, int height, bool clear);
-// The picture in the file, made no bigger than so many pixels either way; put into the image store,
-// its id there, or 0 without Pidgin, or if it cannot be read
-int makeShrunkPicture(const std::string &path, int size);
+// The picture, as its file's data, made no bigger than so many pixels either way; put into the
+// image store, its id there, or 0 if it is no bigger already, without Pidgin, or if it cannot be read
+int makeShrunkPicture(const std::string &data, int size);
 
 // Each message shown is bracketed in its tab by two marks, found again by its id; those of a
 // message shown again are moved. While an object of this class lives, what is written into a

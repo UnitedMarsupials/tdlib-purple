@@ -2599,6 +2599,29 @@ bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *a
         const auto &video = static_cast<const td::td_api::messageVideo &>(content);
         choosePreviewSize(*video.cover_, size, preview);
         secret = video.is_secret_;
+    } else if (content.get_id() == td::td_api::messageDocument::ID) {
+        // Not vouched for by Telegram, it is not fetched for this, nor its thumbnail; but once
+        // fetched, as asked for, the thumbnail that came with it, if here, or the desktop's
+        const auto &document = static_cast<const td::td_api::messageDocument &>(content);
+        const td::td_api::document *doc = document.document_.get();
+        if (!doc || !isHere(doc->document_.get()) ||
+            !g_file_test(doc->document_->local_->path_.c_str(), G_FILE_TEST_IS_REGULAR))
+            return false;
+        const td::td_api::thumbnail *thumbnail = doc->thumbnail_.get();
+        int32_t format = (thumbnail && thumbnail->format_) ? thumbnail->format_->get_id() : 0;
+        preview.fileId = doc->document_->id_;
+        if (isHere(thumbnail ? thumbnail->file_.get() : nullptr) &&
+            ((format == td::td_api::thumbnailFormatJpeg::ID) || (format == td::td_api::thumbnailFormatPng::ID) ||
+             (format == td::td_api::thumbnailFormatWebp::ID)))
+        {
+            preview.path   = thumbnail->file_->local_->path_;
+            preview.width  = thumbnail->width_;
+            preview.height = thumbnail->height_;
+        } else {
+            preview.document = doc->document_->local_->path_;
+            preview.mimeType = doc->mime_type_;
+        }
+        return true;
     } else {
         // Only the JPEG thumbnail, as the conversation shows it: TDLib may have it from there
         std::string lowGrade;

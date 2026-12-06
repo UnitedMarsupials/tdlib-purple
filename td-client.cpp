@@ -11,6 +11,8 @@
 #include "sticker.h"
 #include "media-variants.h"
 #include "pidgin-ui.h"
+#include "thumbnail.h"
+#include "clipboard.h"
 #include <glib/gstdio.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -3288,20 +3290,29 @@ static int32_t getPreviewSize()
     return lineHeight ? int32_t(lineHeight * PREVIEW_LINES) : PREVIEW_PIXELS;
 }
 
-// The picture of a line, put into the image store: the file's, shrunk if bigger than a preview,
-// never stretched; until it is here, the blurred one standing in for it, or a box if it is
-// coming; its id there, or 0 for none
+// The picture of a line, put into the image store: the file's, or the one found of a document,
+// shrunk if bigger than a preview, never stretched; until it is here, the blurred one standing in
+// for it, or a box if it is coming; its id there, or 0 for none
 static int makePreviewImage(const MediaPreview &preview, int32_t size, bool coming)
 {
-    if (!preview.path.empty()) {
-        int    id   = (std::max(preview.width, preview.height) > size) ? makeShrunkPicture(preview.path, size) : 0;
-        gchar *data = nullptr;
-        gsize  length = 0;
-        if (!id && g_file_get_contents(preview.path.c_str(), &data, &length, nullptr))
-            id = addImageFile(data, length, preview.path);
+    std::string data = preview.data;
+    gchar      *read = nullptr;
+    gsize       length = 0;
+    if (data.empty() && !preview.path.empty() && g_file_get_contents(preview.path.c_str(), &read, &length, nullptr)) {
+        data.assign(read, length);
+        g_free(read);
+    }
+    if (!data.empty()) {
+        int id = makeShrunkPicture(data, size);
+        if (!id) {
+            // The store takes it
+            gchar *copy = static_cast<gchar *>(g_malloc(data.size()));
+            memcpy(copy, data.data(), data.size());
+            id = purple_imgstore_add_with_id(copy, data.size(), "preview");
+        }
         return id;
     }
-    if (preview.lowGrade.empty() && !coming)
+    if (!preview.document.empty() || (preview.lowGrade.empty() && !coming))
         return 0;
     int32_t width  = (preview.width > 0) ? preview.width : size;
     int32_t height = (preview.height > 0) ? preview.height : size;
@@ -3506,29 +3517,55 @@ void PurpleTdClient::makeInfoTabLines(ChatId chatId, bool links, td::td_api::fou
 
 enum { PREVIEW_WAIT_SECONDS = 30 };
 
-// Pictures not here yet fetched for the tab, as the conversation fetches its own unasked; the tab
-// is filled again once all are here or given up on, if it is open still
+// Pictures not here yet fetched for the tab, as the conversation fetches its own unasked, and of
+// documents downloaded found as file managers have them, or made by the desktop's thumbnailers;
+// the tab is filled again once all are here or given up on, if it is open still
 void PurpleTdClient::fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &window, size_t tab,
                                           const std::shared_ptr<InfoTabLines> &list)
 {
-    const td::td_api::chat *chat = m_data.getChat(chatId);
-    if (!chat || !downloadsChatMedia(m_data, *chat))
-        return;
+    const td::td_api::chat *chat      = m_data.getChat(chatId);
+    bool                    downloads = chat && downloadsChatMedia(m_data, *chat);
+    // All counted first, as a thumbnail kept is found at once
+    for (InfoTabLines::Line &line: list->lines) {
+        const MediaPreview &preview = line.preview;
+        line.coming = preview.fileId && preview.path.empty() && (!preview.document.empty() || downloads);
+        if (line.coming)
+            list->fetching++;
+    }
+    auto done = [window, tab, list]() {
+        if ((--list->fetching == 0) && isInfoWindowOpen(window))
+            showInfoTabLines(window, tab, *list);
+    };
     for (size_t i = 0; i < list->lines.size(); i++) {
         InfoTabLines::Line &line = list->lines[i];
-        if (!line.preview.fileId || !line.preview.path.empty())
+        if (!line.coming)
             continue;
-        line.coming = true;
-        list->fetching++;
+        if (!line.preview.document.empty()) {
+            // By what the file is, rather than what its sender said it is, unless that cannot be told
+            std::string mimeType = guessMimeType(line.preview.document);
+            findThumbnail(line.preview.document, mimeType.empty() ? line.preview.mimeType : mimeType,
+                          getPreviewSize(), [list, i, done](const std::string &png) {
+                InfoTabLines::Line &found = list->lines[i];
+                gchar              *data  = nullptr;
+                gsize               length = 0;
+                found.coming = false;
+                // Removed after, if made for this
+                if (!png.empty() && g_file_get_contents(png.c_str(), &data, &length, nullptr)) {
+                    found.preview.data.assign(data, length);
+                    g_free(data);
+                }
+                done();
+            });
+            continue;
+        }
         m_transceiver.sendQueryWithTimeout(makeDownloadFile(line.preview.fileId, FILE_DOWNLOAD_PRIORITY, true),
-            [window, tab, list, i](uint64_t, TdObjectPtr object) {
-                const td::td_api::file *file = objectAs<td::td_api::file>(object);
-                InfoTabLines::Line     &done = list->lines[i];
-                done.coming = false;
+            [list, i, done](uint64_t, TdObjectPtr object) {
+                const td::td_api::file *file    = objectAs<td::td_api::file>(object);
+                InfoTabLines::Line     &fetched = list->lines[i];
+                fetched.coming = false;
                 if (file && file->local_ && file->local_->is_downloading_completed_)
-                    done.preview.path = file->local_->path_;
-                if ((--list->fetching == 0) && isInfoWindowOpen(window))
-                    showInfoTabLines(window, tab, *list);
+                    fetched.preview.path = file->local_->path_;
+                done();
             }, PREVIEW_WAIT_SECONDS);
     }
 }

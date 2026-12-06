@@ -632,8 +632,11 @@ links…"; then "Get Info" of the contact.
 * In "Photos and videos", "Voice messages" and "GIFs", each photo, video, video note and GIF has
   its picture over its line, no taller than six lines of text, never stretched: at once for those
   already fetched for the conversation, blurred or grey for the others until they come, a moment
-  later. Clicking a picture opens it as its link does. A document's line in "Files" has none,
-  even for a picture sent as a file.
+  later. Clicking a picture opens it as its link does.
+* In "Files", a document already downloaded, and still where it was saved, has a picture too: the
+  thumbnail that came with it, or else the one the file manager keeps or the desktop's
+  thumbnailers make, as for a PDF. One not downloaded has none, and choosing the tab does not
+  download it. Delete a downloaded file and choose the tab again in a new window: it has none.
 * With the window open, disable the account (Accounts, uncheck it) and choose a tab not chosen
   yet: it says the account is not connected. Enable the account, choose another tab and then that
   one again: it is asked for and filled.
