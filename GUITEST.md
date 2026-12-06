@@ -630,13 +630,18 @@ links…"; then "Get Info" of the contact.
 * A file's or a picture's link opens it as in the conversation, F10's checks and all; a link in
   "Links" opens in the browser.
 * In "Photos and videos", "Voice messages" and "GIFs", each photo, video, video note and GIF has
-  its picture over its line, no taller than six lines of text, never stretched: at once for those
-  already fetched for the conversation, blurred or grey for the others until they come, a moment
-  later. Clicking a picture opens it as its link does.
+  its picture over its line, no taller than six lines of text, never stretched. One already
+  fetched for the conversation shows at once, even in a size smaller than that. The others show
+  blurred or grey, and come a moment later where the conversation would fetch them unasked;
+  where it would not, as with a stranger's or with automatic downloads off, they stay so.
+  Clicking a picture opens it as its link does.
 * In "Files", a document already downloaded, and still where it was saved, has a picture too: the
   thumbnail that came with it, or else the one the file manager keeps or the desktop's
-  thumbnailers make, as for a PDF. One not downloaded has none, and choosing the tab does not
-  download it. Delete a downloaded file and choose the tab again in a new window: it has none.
+  thumbnailers make, as for a PDF; none if there is no thumbnailer for its type. One not
+  downloaded has none, and choosing the tab does not download it. Delete a downloaded file and
+  choose the tab again in a new window: it has none.
+* Disable the account while a tab's pictures are still coming: the tab says the account is not
+  connected, and chosen again once it is, it is filled anew.
 * With the window open, disable the account (Accounts, uncheck it) and choose a tab not chosen
   yet: it says the account is not connected. Enable the account, choose another tab and then that
   one again: it is asked for and filled.

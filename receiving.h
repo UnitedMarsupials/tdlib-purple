@@ -131,8 +131,8 @@ struct MediaPreview {
     int32_t     width  = 0;
     int32_t     height = 0;
     std::string lowGrade;      // the blurred one Telegram sends with the message, if any
-    std::string document;      // a document downloaded, which a thumbnail is to be found of instead
-    std::string mimeType;      // of the document, as its sender has it
+    std::string document;      // a document downloaded, which is shown only while it is still here
+    std::string mimeType;      // of the document, as its sender has it, if a thumbnail is to be found
     std::string data;          // the picture found of it
 };
 // The message's photo, or its video's cover or thumbnail, in the size that does for a preview so

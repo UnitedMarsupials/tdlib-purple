@@ -3295,6 +3295,9 @@ static int32_t getPreviewSize()
 // for it, or a box if it is coming; its id there, or 0 for none
 static int makePreviewImage(const MediaPreview &preview, int32_t size, bool coming)
 {
+    // A document deleted since, as the tab is filled again, has none any more
+    if (!preview.document.empty() && !g_file_test(preview.document.c_str(), G_FILE_TEST_IS_REGULAR))
+        return 0;
     std::string data = preview.data;
     gchar      *read = nullptr;
     gsize       length = 0;
@@ -3337,7 +3340,8 @@ static void showInfoTabLines(const InfoWindowRef &window, size_t tab, const Info
         }
         html += line.text + "<br>";
     }
-    setInfoTabText(window, tab, html + list.end);
+    // Asking still while pictures are coming, for the tab to be filled anew if the account goes
+    setInfoTabText(window, tab, html + list.end, list.fetching > 0);
     // The tab has them by now
     for (int id: imageIds)
         purple_imgstore_unref_by_id(id);

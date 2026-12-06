@@ -2552,8 +2552,9 @@ static bool isHere(const td::td_api::file *file)
     return file && file->local_ && file->local_->is_downloading_completed_;
 }
 
-// Of a photo, the size a preview of the given size is made of: one TDLib has already, the smallest
-// as big; else the smallest as big, or the biggest, to be fetched
+// Of a photo, the size a preview of the given size is made of: of those TDLib has already, the
+// smallest as big, or the biggest, shown at once though smaller; else the smallest as big, or the
+// biggest, to be fetched
 static void choosePreviewSize(const td::td_api::photo &photo, int32_t size, MediaPreview &preview)
 {
     const td::td_api::photoSize *chosen = nullptr, *here = nullptr;
@@ -2568,7 +2569,7 @@ static void choosePreviewSize(const td::td_api::photo &photo, int32_t size, Medi
         };
         if (better(chosen))
             chosen = photoSize.get();
-        if (isHere(photoSize->photo_.get()) && (measure >= size) && better(here))
+        if (isHere(photoSize->photo_.get()) && better(here))
             here = photoSize.get();
     }
     if (here)
@@ -2609,7 +2610,8 @@ bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *a
             return false;
         const td::td_api::thumbnail *thumbnail = doc->thumbnail_.get();
         int32_t format = (thumbnail && thumbnail->format_) ? thumbnail->format_->get_id() : 0;
-        preview.fileId = doc->document_->id_;
+        preview.fileId   = doc->document_->id_;
+        preview.document = doc->document_->local_->path_;
         if (isHere(thumbnail ? thumbnail->file_.get() : nullptr) &&
             ((format == td::td_api::thumbnailFormatJpeg::ID) || (format == td::td_api::thumbnailFormatPng::ID) ||
              (format == td::td_api::thumbnailFormatWebp::ID)))
@@ -2617,10 +2619,8 @@ bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *a
             preview.path   = thumbnail->file_->local_->path_;
             preview.width  = thumbnail->width_;
             preview.height = thumbnail->height_;
-        } else {
-            preview.document = doc->document_->local_->path_;
+        } else
             preview.mimeType = doc->mime_type_;
-        }
         return true;
     } else {
         // Only the JPEG thumbnail, as the conversation shows it: TDLib may have it from there
