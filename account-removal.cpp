@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -59,10 +60,19 @@ struct RemovalPlan {
     Found       kinds[size_t(Kind::Count)];
 };
 
+// A folder of its own, not a link to one elsewhere, which may hold more than this account's
+bool isOwnFolder(const std::string &path)
+{
+    GStatBuf status;
+    return !path.empty() && (g_lstat(path.c_str(), &status) == 0) && S_ISDIR(status.st_mode);
+}
+
 void findData(RemovalPlan &plan)
 {
-    if (!plan.logsDirectory.empty())
+    if (isOwnFolder(plan.logsDirectory))
         findAll(plan.logsDirectory, plan.kinds[size_t(Kind::Logs)]);
+    if (!isOwnFolder(plan.databaseDirectory))
+        return;
     GDir *dir = g_dir_open(plan.databaseDirectory.c_str(), 0, nullptr);
     if (!dir)
         return;

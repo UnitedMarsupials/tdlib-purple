@@ -1658,17 +1658,10 @@ static void accountRemoved(PurpleAccount *account, void *)
 {
     if (!isOurAccount(account))
         return;
-    // Asked while it is still there, its logs' folder named by it
-    offerToDeleteAccountData(account,
-                             PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S +
-                                 purple_account_get_username(account),
-                             g_plugin);
     std::vector<PurpleConversation *> ours;
     for (GList *item = purple_get_conversations(); item; item = item->next)
         if (purple_conversation_get_account(static_cast<PurpleConversation *>(item->data)) == account)
             ours.push_back(static_cast<PurpleConversation *>(item->data));
-    if (ours.empty())
-        return;
     for (PurpleConversation *conv: ours) {
         // TRANSLATOR: In-chat notification, in each conversation still open of an account being deleted.
         purple_conversation_write(conv, nullptr, _("The account was deleted. The conversation's logs are kept."),
@@ -1676,6 +1669,14 @@ static void accountRemoved(PurpleAccount *account, void *)
         purple_conversation_set_logging(conv, FALSE);
         purple_conversation_close_logs(conv);
     }
+    // Asked while it is still there, its logs' folder named by it; the logs written to last, the
+    // notices above among them
+    offerToDeleteAccountData(account,
+                             PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S +
+                                 purple_account_get_username(account),
+                             g_plugin);
+    if (ours.empty())
+        return;
     PurpleAccount *standIn = purple_account_new(purple_account_get_username(account),
                                                 purple_account_get_protocol_id(account));
     purple_account_set_alias(standIn, purple_account_get_alias(account));
