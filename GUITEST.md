@@ -637,7 +637,7 @@ links…"; then "Get Info" of the contact.
   Clicking a picture opens it as its link does.
 * In "Files", a document already downloaded, and still where it was saved, has a picture too: the
   thumbnail that came with it, or else the one the file manager keeps or the desktop's
-  thumbnailers make, as for a PDF; none if there is no thumbnailer for its type. One not
+  thumbnailers make, as for a PDF; none if no thumbnail is found. One not
   downloaded has none, and choosing the tab does not download it. Delete a downloaded file and
   choose the tab again in a new window: it has none.
 * Disable the account while a tab's pictures are still coming: the tab says the account is not
