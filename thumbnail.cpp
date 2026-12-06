@@ -10,10 +10,16 @@
 #endif
 
 // A thumbnailer taking longer is given up on
-static const guint THUMBNAILER_SECONDS = 10;
+enum { THUMBNAILER_MS = 10000 };
+static guint g_thumbnailerMs = THUMBNAILER_MS;
 
 static std::vector<std::string> g_thumbnailerDirectories;
 static bool                     g_directoriesSet = false;
+
+void setThumbnailerTimeout(unsigned milliseconds)
+{
+    g_thumbnailerMs = milliseconds ? milliseconds : THUMBNAILER_MS;
+}
 
 void setThumbnailerDirectories(const std::vector<std::string> &directories)
 {
@@ -166,7 +172,7 @@ static bool runThumbnailer(const std::string &command, const std::string &path, 
     purple_debug_misc(config::pluginId, "Making a thumbnail of %s: %s\n", path.c_str(), command.c_str());
     ThumbnailerRun *run = new ThumbnailerRun{std::move(found), output, directory, pid};
     g_free(directory);
-    run->timeout = g_timeout_add_seconds(THUMBNAILER_SECONDS, thumbnailerTooLong, run);
+    run->timeout = g_timeout_add(g_thumbnailerMs, thumbnailerTooLong, run);
     g_child_watch_add(pid, thumbnailerDone, run);
     return true;
 }

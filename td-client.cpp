@@ -3278,6 +3278,7 @@ struct InfoTabLines {
     std::vector<Line> lines;
     std::string       end;            // after them
     size_t            fetching = 0;
+    std::string       shown;          // in the tab, last; anything else there since is newer
 };
 
 // Previews this many lines of the conversation's text tall, at most, or without Pidgin, so many
@@ -3327,7 +3328,7 @@ static int makePreviewImage(const MediaPreview &preview, int32_t size, bool comi
     return makeStandInPicture(preview.lowGrade, width, height, false);
 }
 
-static void showInfoTabLines(const InfoWindowRef &window, size_t tab, const InfoTabLines &list)
+static void showInfoTabLines(const InfoWindowRef &window, size_t tab, InfoTabLines &list)
 {
     std::string      html;
     std::vector<int> imageIds;
@@ -3341,7 +3342,8 @@ static void showInfoTabLines(const InfoWindowRef &window, size_t tab, const Info
         html += line.text + "<br>";
     }
     // Asking still while pictures are coming, for the tab to be filled anew if the account goes
-    setInfoTabText(window, tab, html + list.end, list.fetching > 0);
+    list.shown = html + list.end;
+    setInfoTabText(window, tab, list.shown, list.fetching > 0);
     // The tab has them by now
     for (int id: imageIds)
         purple_imgstore_unref_by_id(id);
@@ -3551,8 +3553,9 @@ void PurpleTdClient::fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &wi
         if (line.coming)
             list->fetching++;
     }
+    // Not over what has replaced it since, as the account going, or the tab asked for again
     auto done = [window, tab, list]() {
-        if ((--list->fetching == 0) && isInfoWindowOpen(window))
+        if ((--list->fetching == 0) && isInfoWindowOpen(window) && (getInfoTabText(window, tab) == list->shown))
             showInfoTabLines(window, tab, *list);
     };
     // The lines stay as they are, while the list lives, which the callbacks keep

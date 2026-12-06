@@ -13,6 +13,9 @@
 using ThumbnailFound = std::function<void(const std::string &png)>;
 void findThumbnail(const std::string &path, const std::string &mimeType, unsigned size, ThumbnailFound found);
 
+// How long a thumbnailer is waited for, in place of ten seconds, for tests; 0 for ten seconds again
+void setThumbnailerTimeout(unsigned milliseconds);
+
 // Where thumbnailers are looked for, in place of the XDG data directories' "thumbnailers", for tests
 void setThumbnailerDirectories(const std::vector<std::string> &directories);
 
