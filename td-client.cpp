@@ -3536,22 +3536,22 @@ void PurpleTdClient::fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &wi
         if ((--list->fetching == 0) && isInfoWindowOpen(window))
             showInfoTabLines(window, tab, *list);
     };
-    for (size_t i = 0; i < list->lines.size(); i++) {
-        InfoTabLines::Line &line = list->lines[i];
+    // The lines stay as they are, while the list lives, which the callbacks keep
+    for (InfoTabLines::Line &line: list->lines) {
         if (!line.coming)
             continue;
+        InfoTabLines::Line *pending = &line;
         if (!line.preview.document.empty()) {
             // By what the file is, rather than what its sender said it is, unless that cannot be told
             std::string mimeType = guessMimeType(line.preview.document);
             findThumbnail(line.preview.document, mimeType.empty() ? line.preview.mimeType : mimeType,
-                          getPreviewSize(), [list, i, done](const std::string &png) {
-                InfoTabLines::Line &found = list->lines[i];
-                gchar              *data  = nullptr;
-                gsize               length = 0;
-                found.coming = false;
+                          getPreviewSize(), [list, pending, done](const std::string &png) {
+                gchar *data   = nullptr;
+                gsize  length = 0;
+                pending->coming = false;
                 // Removed after, if made for this
                 if (!png.empty() && g_file_get_contents(png.c_str(), &data, &length, nullptr)) {
-                    found.preview.data.assign(data, length);
+                    pending->preview.data.assign(data, length);
                     g_free(data);
                 }
                 done();
@@ -3559,12 +3559,11 @@ void PurpleTdClient::fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &wi
             continue;
         }
         m_transceiver.sendQueryWithTimeout(makeDownloadFile(line.preview.fileId, FILE_DOWNLOAD_PRIORITY, true),
-            [list, i, done](uint64_t, TdObjectPtr object) {
-                const td::td_api::file *file    = objectAs<td::td_api::file>(object);
-                InfoTabLines::Line     &fetched = list->lines[i];
-                fetched.coming = false;
+            [list, pending, done](uint64_t, TdObjectPtr object) {
+                const td::td_api::file *file = objectAs<td::td_api::file>(object);
+                pending->coming = false;
                 if (file && file->local_ && file->local_->is_downloading_completed_)
-                    fetched.preview.path = file->local_->path_;
+                    pending->preview.path = file->local_->path_;
                 done();
             }, PREVIEW_WAIT_SECONDS);
     }
