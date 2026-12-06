@@ -27,6 +27,8 @@ void emitSignal(const char *signal);
 void emitChatJoined(PurpleConversation *conv);
 // An account being deleted, as libpurple tells it before closing its conversations
 void emitAccountRemoved(PurpleAccount *account);
+// A conversation changed, as libpurple tells it once it has
+void emitConversationUpdated(PurpleConversation *conv, PurpleConvUpdateType type);
 // The title, primary and secondary text of the last information or error dialog, a line each; forgotten then
 std::string takeLastNotifyMessage();
 // The chats asked to be entered, by their components, since last asked; forgotten then

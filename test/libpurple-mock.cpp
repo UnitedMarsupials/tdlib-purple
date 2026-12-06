@@ -2429,6 +2429,14 @@ void emitAccountRemoved(PurpleAccount *account)
             reinterpret_cast<void (*)(PurpleAccount *, void *)>(handler.func)(account, handler.data);
 }
 
+void emitConversationUpdated(PurpleConversation *conv, PurpleConvUpdateType type)
+{
+    for (const SignalHandler &handler: g_signalHandlers)
+        if (handler.signal == "conversation-updated")
+            reinterpret_cast<void (*)(PurpleConversation *, PurpleConvUpdateType, void *)>(handler.func)(
+                conv, type, handler.data);
+}
+
 void emitSignal(const char *signal)
 {
     for (const SignalHandler &handler: g_signalHandlers)

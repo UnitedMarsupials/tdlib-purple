@@ -1907,6 +1907,15 @@ TEST_F(GroupChatTest, AccountDeleted)
     }
     ASSERT_TRUE(purple_conversation_is_logging(theirs));
 
+    // Logging turned on again, from Pidgin's menu, would log with no account: it stays off
+    purple_conversation_set_logging(ours, TRUE);
+    emitConversationUpdated(ours, PURPLE_CONV_UPDATE_LOGGING);
+    ASSERT_FALSE(purple_conversation_is_logging(ours));
+    purple_conversation_set_logging(theirs, FALSE);
+    purple_conversation_set_logging(theirs, TRUE);
+    emitConversationUpdated(theirs, PURPLE_CONV_UPDATE_LOGGING);
+    ASSERT_TRUE(purple_conversation_is_logging(theirs));
+
     for (PurpleConversation *conv: {ours, ourIm})
         purple_conversation_destroy(conv);
     purple_account_destroy(other);
