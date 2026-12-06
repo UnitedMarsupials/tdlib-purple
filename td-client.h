@@ -27,6 +27,8 @@ struct SentMedia {
     std::string    mimeType;
 };
 
+struct InfoTabLines;
+
 class PurpleTdClient {
 public:
     PurpleTdClient(PurpleAccount *acct, ITransceiverBackend *testBackend);
@@ -467,7 +469,9 @@ private:
                                  std::vector<int> &imageIds);
     std::string makeGroupInfoText(const td::td_api::chat &chat);
     void refreshGroupInfoTab(const td::td_api::chat &chat);
-    std::string makeFoundMessagesText(ChatId chatId, bool links, td::td_api::foundChatMessages &found);
+    void makeInfoTabLines(ChatId chatId, bool links, td::td_api::foundChatMessages &found, InfoTabLines &list);
+    void fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &window, size_t tab,
+                              const std::shared_ptr<InfoTabLines> &list);
     void finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error);
     void reportChatResponse(ChatId chatId, const std::vector<MessageId> &messageIds, ChatId reportedFrom,
                             TdObjectPtr object);

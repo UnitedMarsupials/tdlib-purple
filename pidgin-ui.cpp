@@ -1403,6 +1403,36 @@ int makeStandInPicture(const std::string &lowGrade, int width, int height, bool 
     return saved ? purple_imgstore_add_with_id(data, size, name) : 0;
 }
 
+int makeShrunkPicture(const std::string &path, int size)
+{
+    static bool found = LOOK_UP(gdk_pixbuf_new_from_file) && LOOK_UP(gdk_pixbuf_get_width) &&
+                        LOOK_UP(gdk_pixbuf_get_height) && LOOK_UP(gdk_pixbuf_scale_simple) &&
+                        LOOK_UP(gdk_pixbuf_save_to_buffer) && LOOK_UP(g_object_unref);
+    if (!g_pidginUi || !found || (size <= 0))
+        return 0;
+    GdkPixbuf *pixbuf = p_gdk_pixbuf_new_from_file(path.c_str(), nullptr);
+    if (!pixbuf)
+        return 0;
+    int width  = p_gdk_pixbuf_get_width(pixbuf);
+    int height = p_gdk_pixbuf_get_height(pixbuf);
+    if ((width > size) || (height > size)) {
+        double     scale  = double(size) / std::max(width, height);
+        GdkPixbuf *shrunk = p_gdk_pixbuf_scale_simple(pixbuf, std::max(1, int(width * scale)),
+                                                      std::max(1, int(height * scale)), GDK_INTERP_BILINEAR);
+        p_g_object_unref(pixbuf);
+        pixbuf = shrunk;
+        if (!pixbuf)
+            return 0;
+    }
+    gchar *data  = nullptr;
+    gsize  bytes = 0;
+    // Telegram's photos and thumbnails are JPEG, and so it stays
+    bool saved = p_gdk_pixbuf_save_to_buffer(pixbuf, &data, &bytes, "jpeg", nullptr, "quality", "85", nullptr);
+    p_g_object_unref(pixbuf);
+    // The store takes the data
+    return saved ? purple_imgstore_add_with_id(data, bytes, "preview.jpg") : 0;
+}
+
 unsigned getTextLineHeight()
 {
     if (!g_pidginUi)
@@ -4642,6 +4672,11 @@ unsigned getTextLineHeight()
 }
 
 int makeStandInPicture(const std::string &, int, int, bool)
+{
+    return 0;
+}
+
+int makeShrunkPicture(const std::string &, int)
 {
     return 0;
 }

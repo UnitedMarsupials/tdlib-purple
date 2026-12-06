@@ -2547,6 +2547,77 @@ static const td::td_api::file *getVideoPreview(const td::td_api::MessageContent 
     return chosen;
 }
 
+static bool isHere(const td::td_api::file *file)
+{
+    return file && file->local_ && file->local_->is_downloading_completed_;
+}
+
+// Of a photo, the size a preview of the given size is made of: one TDLib has already, the smallest
+// as big; else the smallest as big, or the biggest, to be fetched
+static void choosePreviewSize(const td::td_api::photo &photo, int32_t size, MediaPreview &preview)
+{
+    const td::td_api::photoSize *chosen = nullptr, *here = nullptr;
+    for (const auto &photoSize: photo.sizes_) {
+        if (!photoSize || !photoSize->photo_)
+            continue;
+        int32_t measure = std::max(photoSize->width_, photoSize->height_);
+        auto better = [size, measure](const td::td_api::photoSize *than) {
+            int32_t thanMeasure = than ? std::max(than->width_, than->height_) : 0;
+            return !than || ((measure >= size) && ((thanMeasure < size) || (measure < thanMeasure))) ||
+                   ((measure < size) && (thanMeasure < size) && (measure > thanMeasure));
+        };
+        if (better(chosen))
+            chosen = photoSize.get();
+        if (isHere(photoSize->photo_.get()) && (measure >= size) && better(here))
+            here = photoSize.get();
+    }
+    if (here)
+        chosen = here;
+    if (!chosen)
+        return;
+    preview.fileId = chosen->photo_->id_;
+    preview.width  = chosen->width_;
+    preview.height = chosen->height_;
+    if (isHere(chosen->photo_.get()))
+        preview.path = chosen->photo_->local_->path_;
+    if (photo.minithumbnail_)
+        preview.lowGrade = photo.minithumbnail_->data_;
+}
+
+bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *account, int32_t size,
+                     MediaPreview &preview)
+{
+    preview = MediaPreview();
+    bool secret = false;
+    if (content.get_id() == td::td_api::messagePhoto::ID) {
+        const auto &photo = static_cast<const td::td_api::messagePhoto &>(content);
+        if (photo.photo_)
+            choosePreviewSize(*photo.photo_, size, preview);
+        secret = photo.is_secret_;
+    } else if ((content.get_id() == td::td_api::messageVideo::ID) &&
+               static_cast<const td::td_api::messageVideo &>(content).cover_) {
+        const auto &video = static_cast<const td::td_api::messageVideo &>(content);
+        choosePreviewSize(*video.cover_, size, preview);
+        secret = video.is_secret_;
+    } else {
+        // Only the JPEG thumbnail, as the conversation shows it: TDLib may have it from there
+        std::string lowGrade;
+        const td::td_api::file *file = getVideoPreview(content, account, &preview.width, &preview.height,
+                                                       &lowGrade);
+        if (!file)
+            return false;
+        preview.fileId   = file->id_;
+        preview.lowGrade = std::move(lowGrade);
+        if (isHere(file))
+            preview.path = file->local_->path_;
+        return true;
+    }
+    if (secret && !purple_account_get_bool(account, AccountOptions::ShowSelfDestruct,
+                                           AccountOptions::ShowSelfDestructDefault))
+        preview = MediaPreview();
+    return (preview.fileId != 0);
+}
+
 static bool waitsForPreview(const IncomingMessage &fullMessage);
 
 void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td_api::message> message,

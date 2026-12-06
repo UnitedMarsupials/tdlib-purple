@@ -629,6 +629,11 @@ links…"; then "Get Info" of the contact.
   each with its date and sender; with more, it ends saying how many there are.
 * A file's or a picture's link opens it as in the conversation, F10's checks and all; a link in
   "Links" opens in the browser.
+* In "Photos and videos", "Voice messages" and "GIFs", each photo, video, video note and GIF has
+  its picture over its line, no taller than six lines of text, never stretched: at once for those
+  already fetched for the conversation, blurred or grey for the others until they come, a moment
+  later. Clicking a picture opens it as its link does. A document's line in "Files" has none,
+  even for a picture sent as a file.
 * With the window open, disable the account (Accounts, uncheck it) and choose a tab not chosen
   yet: it says the account is not connected. Enable the account, choose another tab and then that
   one again: it is asked for and filled.
