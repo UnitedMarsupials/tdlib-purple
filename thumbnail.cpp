@@ -77,6 +77,7 @@ struct ThumbnailerRun {
     std::string    directory;
     GPid           pid;
     guint          timeout = 0;
+    bool           told    = false;
 };
 }
 
@@ -85,8 +86,11 @@ static gboolean thumbnailerTooLong(gpointer data)
     ThumbnailerRun *run = static_cast<ThumbnailerRun *>(data);
     run->timeout = 0;
     purple_debug_misc(config::pluginId, "Thumbnailer for %s takes too long\n", run->output.c_str());
+    // Told now, and stopped for good: one that ignored SIGTERM would keep its caller waiting
+    run->told = true;
+    run->found("");
 #ifndef _WIN32
-    kill(run->pid, SIGTERM);
+    kill(run->pid, SIGKILL);
 #endif
     return FALSE;
 }
@@ -103,7 +107,8 @@ static void thumbnailerDone(GPid pid, gint status, gpointer data)
     bool succeeded = !status;
 #endif
     bool made = succeeded && g_file_test(run->output.c_str(), G_FILE_TEST_IS_REGULAR);
-    run->found(made ? run->output : "");
+    if (!run->told)
+        run->found(made ? run->output : "");
     remove(run->output.c_str());
     remove(run->directory.c_str());
 }
