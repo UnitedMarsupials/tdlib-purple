@@ -182,6 +182,12 @@ PurpleAccount *purple_account_new(const char *username, const char *protocol_id)
     return account;
 }
 
+bool isAccountKnown(PurpleAccount *account)
+{
+    return std::any_of(g_accounts.begin(), g_accounts.end(),
+                       [account](const AccountInfo &info) { return (info.account == account); });
+}
+
 PurpleBlistNode root = {
     .type = PURPLE_BLIST_OTHER_NODE,
     .prev = nullptr,
@@ -674,8 +680,11 @@ static std::vector<PurpleConversation *> *getConversationList(PurpleAccount *acc
     return (pAccount == g_accounts.end()) ? nullptr : &pAccount->conversations;
 }
 
+static void emitDeletingConversation(PurpleConversation *conv);
+
 void purple_conversation_destroy(PurpleConversation *conv)
 {
+    emitDeletingConversation(conv);
     std::vector<PurpleConversation *> *list = getConversationList(conv->account);
     ASSERT_NE(nullptr, list) << "Removing conversation with unknown account";
 
@@ -2441,12 +2450,11 @@ void emitAccountRemoved(PurpleAccount *account)
             reinterpret_cast<void (*)(PurpleAccount *, void *)>(handler.func)(account, handler.data);
 }
 
-void emitConversationUpdated(PurpleConversation *conv, PurpleConvUpdateType type)
+static void emitDeletingConversation(PurpleConversation *conv)
 {
     for (const SignalHandler &handler: g_signalHandlers)
-        if (handler.signal == "conversation-updated")
-            reinterpret_cast<void (*)(PurpleConversation *, PurpleConvUpdateType, void *)>(handler.func)(
-                conv, type, handler.data);
+        if (handler.signal == "deleting-conversation")
+            reinterpret_cast<void (*)(PurpleConversation *, void *)>(handler.func)(conv, handler.data);
 }
 
 void emitSignal(const char *signal)

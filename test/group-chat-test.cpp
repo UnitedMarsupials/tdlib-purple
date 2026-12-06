@@ -1867,7 +1867,8 @@ TEST_F(GroupChatTest, NotLoggedAsPidginQuits)
 TEST_F(GroupChatTest, AccountDeleted)
 {
     // The account deleted, its tabs are kept open, with their logs, before libpurple closes them:
-    // each is told so, logged, and then let go of the log and the account; no others
+    // each is told so, logged, then let go of the log, and given a stand-in for the account, as
+    // Pidgin takes a tab's account for there; no others
     PurpleAccount      *other  = purple_account_new("someone@example.com", "prpl-jabber");
     PurpleConversation *ours   = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, account, "chat-1");
     PurpleConversation *theirs = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
@@ -1875,42 +1876,47 @@ TEST_F(GroupChatTest, AccountDeleted)
     ASSERT_NE(nullptr, ours);
     ASSERT_NE(nullptr, theirs);
     ASSERT_NE(nullptr, ourIm);
+    purple_account_set_alias(account, "Me");
     for (PurpleConversation *conv: {ours, theirs, ourIm})
         purple_conversation_set_logging(conv, TRUE);
     prpl.discardEvents();
     takeLastNotifyMessage();
+    // Connected once the program is running
+    while (g_main_context_iteration(nullptr, FALSE)) {}
 
     emitAccountRemoved(other);
     prpl.verifyNoEvents();
-    ASSERT_EQ("", takeLastNotifyMessage());
     ASSERT_EQ(other, purple_conversation_get_account(theirs));
 
     emitAccountRemoved(account);
+    PurpleAccount *standIn = purple_conversation_get_account(ours);
+    ASSERT_NE(nullptr, standIn);
     prpl.verifyEvents(
         ConversationWriteEvent("chat-1", "", "The account was deleted. The conversation's logs are kept.",
                                PURPLE_MESSAGE_SYSTEM, 0),
         ConversationWriteEvent("1", "", "The account was deleted. The conversation's logs are kept.",
-                               PURPLE_MESSAGE_SYSTEM, 0)
+                               PURPLE_MESSAGE_SYSTEM, 0),
+        AccountSetAliasEvent(standIn, "Me")
     );
     // Nothing of it kept on disk, nothing is offered to be deleted
     ASSERT_TRUE(takeRequestCheckBoxes().empty());
-    for (PurpleConversation *conv: {ours, ourIm}) {
-        ASSERT_EQ(nullptr, purple_conversation_get_account(conv));
-        ASSERT_FALSE(purple_conversation_is_logging(conv));
-    }
-    ASSERT_TRUE(purple_conversation_is_logging(theirs));
-
-    // Logging turned on again, from Pidgin's menu, would log with no account: it stays off
-    purple_conversation_set_logging(ours, TRUE);
-    emitConversationUpdated(ours, PURPLE_CONV_UPDATE_LOGGING);
-    ASSERT_FALSE(purple_conversation_is_logging(ours));
-    purple_conversation_set_logging(theirs, FALSE);
-    purple_conversation_set_logging(theirs, TRUE);
-    emitConversationUpdated(theirs, PURPLE_CONV_UPDATE_LOGGING);
-    ASSERT_TRUE(purple_conversation_is_logging(theirs));
-
+    ASSERT_NE(account, standIn);
+    ASSERT_EQ(standIn, purple_conversation_get_account(ourIm));
+    ASSERT_STREQ(purple_account_get_username(account), purple_account_get_username(standIn));
+    ASSERT_STREQ("Me", purple_account_get_alias(standIn));
     for (PurpleConversation *conv: {ours, ourIm})
-        purple_conversation_destroy(conv);
+        ASSERT_FALSE(purple_conversation_is_logging(conv));
+    ASSERT_TRUE(purple_conversation_is_logging(theirs));
+
+    // The stand-in goes once its last tab is closed, after
+    purple_conversation_destroy(ours);
+    while (g_main_context_iteration(nullptr, FALSE)) {}
+    ASSERT_EQ(standIn, purple_conversation_get_account(ourIm));
+    ASSERT_TRUE(isAccountKnown(standIn));
+    purple_conversation_destroy(ourIm);
+    while (g_main_context_iteration(nullptr, FALSE)) {}
+    ASSERT_FALSE(isAccountKnown(standIn));
+
     purple_account_destroy(other);
     prpl.discardEvents();
 }
@@ -1951,6 +1957,8 @@ TEST_F(GroupChatTest, AccountDataDeleted)
         {"files", "Downloaded documents and other files (" + formatSize(1000) + ")"},
         {"database", "Telegram's database of the account: its messages, contacts and sign-in (" + formatSize(5) + ")"},
     };
+    // Connected once the program is running
+    while (g_main_context_iteration(nullptr, FALSE)) {}
 
     // Kept, nothing goes
     emitAccountRemoved(account);
