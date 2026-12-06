@@ -18,6 +18,8 @@ struct AccountInfo {
 };
 
 std::vector<AccountInfo>  g_accounts;
+// Conversations whose account was taken away, as libpurple leaves those of an account deleted
+static std::vector<PurpleConversation *> g_detachedConversations;
 PurplePlugin             *g_plugin;
 
 // The user's locale is only consulted: switching the process to it would change what is tested
@@ -662,15 +664,24 @@ gboolean purple_conversation_is_logging(const PurpleConversation *conv)
     return conv->logging;
 }
 
+// The list a conversation is kept in, by its account
+static std::vector<PurpleConversation *> *getConversationList(PurpleAccount *account)
+{
+    if (!account)
+        return &g_detachedConversations;
+    auto pAccount = std::find_if(g_accounts.begin(), g_accounts.end(),
+                                 [account](const AccountInfo &info) { return (info.account == account); });
+    return (pAccount == g_accounts.end()) ? nullptr : &pAccount->conversations;
+}
+
 void purple_conversation_destroy(PurpleConversation *conv)
 {
-    auto pAccount = std::find_if(g_accounts.begin(), g_accounts.end(),
-                                 [conv](const AccountInfo &info) { return (info.account == conv->account); });
-    ASSERT_FALSE(pAccount == g_accounts.end()) << "Removing conversation with unknown account";
+    std::vector<PurpleConversation *> *list = getConversationList(conv->account);
+    ASSERT_NE(nullptr, list) << "Removing conversation with unknown account";
 
-    auto it = std::find(pAccount->conversations.begin(), pAccount->conversations.end(), conv);
-    ASSERT_FALSE(it == pAccount->conversations.end()) << "Removing unkown conversation";
-    pAccount->conversations.erase(it);
+    auto it = std::find(list->begin(), list->end(), conv);
+    ASSERT_FALSE(it == list->end()) << "Removing unkown conversation";
+    list->erase(it);
 
     free(conv->name);
     free(conv->title);
@@ -720,6 +731,22 @@ PurpleConvChat *purple_conversation_get_chat_data(const PurpleConversation *conv
 PurpleAccount *purple_conversation_get_account(const PurpleConversation *conv)
 {
     return conv->account;
+}
+
+void purple_conversation_set_account(PurpleConversation *conv, PurpleAccount *account)
+{
+    std::vector<PurpleConversation *> *from = getConversationList(conv->account);
+    std::vector<PurpleConversation *> *to   = getConversationList(account);
+    ASSERT_NE(nullptr, from);
+    ASSERT_NE(nullptr, to);
+    from->erase(std::remove(from->begin(), from->end(), conv), from->end());
+    to->push_back(conv);
+    conv->account = account;
+}
+
+void purple_conversation_close_logs(PurpleConversation *conv)
+{
+    conv->logs = nullptr;
 }
 
 const char *purple_conversation_get_title(const PurpleConversation *conv)
@@ -895,6 +922,8 @@ GList *purple_get_conversations(void)
     for (const AccountInfo &info: g_accounts)
         for (PurpleConversation *conv: info.conversations)
             conversations = g_list_append(conversations, conv);
+    for (PurpleConversation *conv: g_detachedConversations)
+        conversations = g_list_append(conversations, conv);
     return conversations;
 }
 
@@ -903,13 +932,22 @@ void purple_notify_close(PurpleNotifyType type, void *)
     EVENT(NotifyCloseEvent, type);
 }
 
+static std::string g_lastNotifyMessage;
+
 void *purple_notify_message(void *, PurpleNotifyMsgType,
-						  const char *, const char *,
-						  const char *, PurpleNotifyCloseCallback,
+						  const char *title, const char *primary,
+						  const char *secondary, PurpleNotifyCloseCallback,
 						  gpointer)
 {
-    // TODO event
+    // TODO event; till then, the last one's text, for the tests that look
+    g_lastNotifyMessage = std::string(title ? title : "") + "\n" + (primary ? primary : "") + "\n" +
+                          (secondary ? secondary : "");
     return nullptr;
+}
+
+std::string takeLastNotifyMessage()
+{
+    return std::move(g_lastNotifyMessage);
 }
 
 // Custom smileys, as Pidgin has them; other front-ends turn them down
@@ -2384,10 +2422,10 @@ std::vector<std::map<std::string, std::string>> takeJoinChatRequests()
     return std::move(g_joinChatRequests);
 }
 
-void emitAccountDestroying(PurpleAccount *account)
+void emitAccountRemoved(PurpleAccount *account)
 {
     for (const SignalHandler &handler: g_signalHandlers)
-        if (handler.signal == "account-destroying")
+        if (handler.signal == "account-removed")
             reinterpret_cast<void (*)(PurpleAccount *, void *)>(handler.func)(account, handler.data);
 }
 

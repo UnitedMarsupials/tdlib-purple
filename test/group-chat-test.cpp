@@ -1866,7 +1866,8 @@ TEST_F(GroupChatTest, NotLoggedAsPidginQuits)
 
 TEST_F(GroupChatTest, AccountDeleted)
 {
-    // The account deleted, its tabs stay open, with their logs: each is told so, and no others
+    // The account deleted, its tabs are kept open, with their logs, before libpurple closes them:
+    // each is told so, logged, and then let go of the log and the account; no others
     PurpleAccount      *other  = purple_account_new("someone@example.com", "prpl-jabber");
     PurpleConversation *ours   = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, account, "chat-1");
     PurpleConversation *theirs = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
@@ -1874,19 +1875,40 @@ TEST_F(GroupChatTest, AccountDeleted)
     ASSERT_NE(nullptr, ours);
     ASSERT_NE(nullptr, theirs);
     ASSERT_NE(nullptr, ourIm);
+    for (PurpleConversation *conv: {ours, theirs, ourIm})
+        purple_conversation_set_logging(conv, TRUE);
     prpl.discardEvents();
+    takeLastNotifyMessage();
 
-    emitAccountDestroying(other);
+    emitAccountRemoved(other);
     prpl.verifyNoEvents();
+    ASSERT_EQ("", takeLastNotifyMessage());
+    ASSERT_EQ(other, purple_conversation_get_account(theirs));
 
-    emitAccountDestroying(account);
+    emitAccountRemoved(account);
     prpl.verifyEvents(
         ConversationWriteEvent("chat-1", "", "The account was deleted. The conversation's logs are kept.",
                                PURPLE_MESSAGE_SYSTEM, 0),
         ConversationWriteEvent("1", "", "The account was deleted. The conversation's logs are kept.",
                                PURPLE_MESSAGE_SYSTEM, 0)
     );
+    // Where its data is kept, as the database of an account is named
+    ASSERT_EQ("Account deleted\n"
+              "The account " + std::string(purple_account_get_username(account)) +
+              " was deleted from this program, but not its data.\n"
+              "Its messages and downloaded files are kept in " + PurpleTdClient::getBaseDatabasePath() +
+              G_DIR_SEPARATOR_S + purple_account_get_username(account) +
+              ": delete that folder to remove them. This computer also stays among the account's active "
+              "sessions in Telegram until it is ended there, as from the phone.",
+              takeLastNotifyMessage());
+    for (PurpleConversation *conv: {ours, ourIm}) {
+        ASSERT_EQ(nullptr, purple_conversation_get_account(conv));
+        ASSERT_FALSE(purple_conversation_is_logging(conv));
+    }
+    ASSERT_TRUE(purple_conversation_is_logging(theirs));
 
+    for (PurpleConversation *conv: {ours, ourIm})
+        purple_conversation_destroy(conv);
     purple_account_destroy(other);
     prpl.discardEvents();
 }
