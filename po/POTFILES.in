@@ -1,6 +1,7 @@
 # List of source files containing translatable strings.
 # Only some of them are currently used, but I want to avoid headaches down the road.
 account-data.cpp
+account-removal.cpp
 call.cpp
 client-utils.cpp
 clipboard.cpp

@@ -1,6 +1,7 @@
 #include "tdlib-purple.h"
 #include "config.h"
 #include "td-client.h"
+#include "account-removal.h"
 #include "client-utils.h"
 #include "purple-info.h"
 #include "format.h"
@@ -1631,20 +1632,11 @@ static void accountRemoved(PurpleAccount *account, void *)
 {
     if (!isOurAccount(account))
         return;
-    // What Telegram's library keeps of it stays, for the user to delete or to sign in with again
-    std::string directory = PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S +
-                            purple_account_get_username(account);
-    // TRANSLATOR: Information dialog, title, as a Telegram account is deleted.
-    purple_notify_message(nullptr, PURPLE_NOTIFY_MSG_INFO, _("Account deleted"),
-                          // TRANSLATOR: Information dialog, primary content, as a Telegram account is deleted. The argument is the account's name, as its phone number.
-                          formatMessage(_("The account {} was deleted from this program, but not its data."),
-                                        std::string(purple_account_get_username(account))).c_str(),
-                          // TRANSLATOR: Information dialog, secondary content, as a Telegram account is deleted. The argument is a folder's full path.
-                          formatMessage(_("Its messages and downloaded files are kept in {}: delete that folder to "
-                                          "remove them. This computer also stays among the account's active "
-                                          "sessions in Telegram until it is ended there, as from the phone."),
-                                        directory).c_str(),
-                          nullptr, nullptr);
+    // Asked while it is still there, its logs' folder named by it
+    offerToDeleteAccountData(account,
+                             PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S +
+                                 purple_account_get_username(account),
+                             g_plugin);
     std::vector<PurpleConversation *> ours;
     for (GList *item = purple_get_conversations(); item; item = item->next)
         if (purple_conversation_get_account(static_cast<PurpleConversation *>(item->data)) == account)
