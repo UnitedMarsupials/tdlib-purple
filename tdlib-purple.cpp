@@ -1612,6 +1612,21 @@ static void quitting(void *)
     }
 }
 
+// An account deleted, its tabs stay open, as their logs are kept: libpurple only takes the account
+// away from them, after this
+static void accountDestroying(PurpleAccount *account, void *)
+{
+    if (!isOurAccount(account))
+        return;
+    for (GList *item = purple_get_conversations(); item; item = item->next) {
+        PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
+        if (purple_conversation_get_account(conv) == account)
+            // TRANSLATOR: In-chat notification, in each conversation still open of an account being deleted.
+            purple_conversation_write(conv, nullptr, _("The account was deleted. The conversation's logs are kept."),
+                                      PURPLE_MESSAGE_SYSTEM, time(nullptr));
+    }
+}
+
 // The first of our accounts connected, if any
 static PurpleTdClient *findAnyConnected()
 {
@@ -1689,6 +1704,8 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
+    purple_signal_connect(purple_accounts_get_handle(), "account-destroying", plugin,
+                          PURPLE_CALLBACK(accountDestroying), nullptr);
     g_plugin           = plugin;
     g_chatJoinedHooked = false;
 
