@@ -1548,6 +1548,17 @@ object_ptr<photo> makePhotoWithSizes(std::vector<object_ptr<photoSize>> &&sizes)
     return result;
 }
 
+object_ptr<thumbnail> makeThumbnail(object_ptr<ThumbnailFormat> &&format, std::int32_t width, std::int32_t height,
+                                    object_ptr<file> &&file)
+{
+    auto result = make_object<thumbnail>();
+    result->format_ = std::move(format);
+    result->width_  = width;
+    result->height_ = height;
+    result->file_   = std::move(file);
+    return result;
+}
+
 object_ptr<messageDocument> makeMessageDocument(const std::string &fileName, const std::string &mimeType,
                                                 object_ptr<file> &&document, const std::string &caption)
 {

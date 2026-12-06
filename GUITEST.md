@@ -629,6 +629,22 @@ links…"; then "Get Info" of the contact.
   each with its date and sender; with more, it ends saying how many there are.
 * A file's or a picture's link opens it as in the conversation, F10's checks and all; a link in
   "Links" opens in the browser.
+* In "Photos and videos", "Voice messages" and "GIFs", each photo, video, video note and GIF has
+  its picture over its line, no taller than six lines of text, never stretched. One already
+  fetched for the conversation shows at once, even in a size smaller than that. The others show
+  blurred or grey, and come a moment later where the conversation would fetch them unasked;
+  where it would not, as with a stranger's or with automatic downloads off, they stay so.
+  Clicking a picture opens it as its link does. A photo's line names its sizes, each a link with
+  its picture's and its file's sizes, as "320×240, 16.8 KiB", as under it in the conversation;
+  one in a single size has that in its link. A video's link has them as before, its other sizes
+  following.
+* In "Files", a document already downloaded, and still where it was saved, has a picture too: the
+  thumbnail that came with it, or else the one the file manager keeps or the desktop's
+  thumbnailers make, as for a PDF; none if no thumbnail is found. One not
+  downloaded has none, and choosing the tab does not download it. Delete a downloaded file and
+  choose the tab again in a new window: it has none.
+* Disable the account while a tab's pictures are still coming: the tab says the account is not
+  connected, and chosen again once it is, it is filled anew.
 * With the window open, disable the account (Accounts, uncheck it) and choose a tab not chosen
   yet: it says the account is not connected. Enable the account, choose another tab and then that
   one again: it is asked for and filled.

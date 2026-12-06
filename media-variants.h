@@ -20,6 +20,9 @@ struct MediaVariant {
 // Smallest first; empty for a message that is neither photo nor video
 void getMediaVariants(const td::td_api::MessageContent &content, std::vector<MediaVariant> &variants);
 
+// Its picture's size, its codec, if an alternative video's, and its file's size, as "1280×960, 120 KiB"
+std::string describeVariant(const MediaVariant &variant);
+
 // A photo's biggest size, as one opened rather than shown; null if it has none
 const td::td_api::file *findBiggestPhotoSize(const td::td_api::photo &photo);
 

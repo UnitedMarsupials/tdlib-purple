@@ -53,7 +53,7 @@ void getMediaVariants(const td::td_api::MessageContent &content, std::vector<Med
     });
 }
 
-static std::string describeVariant(const MediaVariant &variant)
+std::string describeVariant(const MediaVariant &variant)
 {
     std::string result;
     if (variant.width && variant.height)

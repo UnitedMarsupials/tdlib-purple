@@ -11,6 +11,8 @@
 #include "sticker.h"
 #include "media-variants.h"
 #include "pidgin-ui.h"
+#include "thumbnail.h"
+#include "clipboard.h"
 #include <glib/gstdio.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -3264,6 +3266,88 @@ bool PurpleTdClient::showChatInfo(ChatId chatId)
     return true;
 }
 
+// A tab listing a chat's messages of a kind, a line each, which shows the pictures of some, those
+// fetched for it once they are here
+struct InfoTabLines {
+    struct Line {
+        std::string  link;            // to the message, which its picture links to too
+        std::string  text;
+        MediaPreview preview;
+        bool         coming = false;  // its picture, being fetched
+    };
+    std::vector<Line> lines;
+    std::string       end;            // after them
+    size_t            fetching = 0;
+    unsigned          request  = 0;   // of the tab, which a newer replaces
+};
+
+// Previews this many lines of the conversation's text tall, at most, or without Pidgin, so many
+// pixels
+enum { PREVIEW_LINES = 6, PREVIEW_PIXELS = 120 };
+
+static int32_t getPreviewSize()
+{
+    unsigned lineHeight = getTextLineHeight();
+    return lineHeight ? int32_t(lineHeight * PREVIEW_LINES) : PREVIEW_PIXELS;
+}
+
+// The picture of a line, put into the image store: the file's, or the one found of a document,
+// shrunk if bigger than a preview, never stretched; until it is here, the blurred one standing in
+// for it, or a box if it is coming; its id there, or 0 for none
+static int makePreviewImage(const MediaPreview &preview, int32_t size, bool coming)
+{
+    // A document deleted since, as the tab is filled again, has none any more
+    if (!preview.document.empty() && !g_file_test(preview.document.c_str(), G_FILE_TEST_IS_REGULAR))
+        return 0;
+    std::string data = preview.data;
+    gchar      *read = nullptr;
+    gsize       length = 0;
+    if (data.empty() && !preview.path.empty() && g_file_get_contents(preview.path.c_str(), &read, &length, nullptr)) {
+        data.assign(read, length);
+        g_free(read);
+    }
+    if (!data.empty()) {
+        int id = makeShrunkPicture(data, size);
+        if (!id) {
+            // The store takes it
+            gchar *copy = static_cast<gchar *>(g_malloc(data.size()));
+            memcpy(copy, data.data(), data.size());
+            id = purple_imgstore_add_with_id(copy, data.size(), "preview");
+        }
+        return id;
+    }
+    if (!preview.document.empty() || (preview.lowGrade.empty() && !coming))
+        return 0;
+    int32_t width  = (preview.width > 0) ? preview.width : size;
+    int32_t height = (preview.height > 0) ? preview.height : size;
+    if (std::max(width, height) > size) {
+        double scale = double(size) / std::max(width, height);
+        width  = std::max(1, int32_t(width * scale));
+        height = std::max(1, int32_t(height * scale));
+    }
+    return makeStandInPicture(preview.lowGrade, width, height, false);
+}
+
+static void showInfoTabLines(const InfoWindowRef &window, size_t tab, const InfoTabLines &list)
+{
+    std::string      html;
+    std::vector<int> imageIds;
+    int32_t          size = getPreviewSize();
+    for (const InfoTabLines::Line &line: list.lines) {
+        int id = line.preview.fileId ? makePreviewImage(line.preview, size, line.coming) : 0;
+        if (id) {
+            imageIds.push_back(id);
+            html += "<a href=\"" + line.link + "\">" + makeInlineImageText(id, false) + "</a><br>";
+        }
+        html += line.text + "<br>";
+    }
+    // Asking still while pictures are coming, for the tab to be filled anew if the account goes
+    setInfoTabText(window, tab, html + list.end, list.fetching > 0);
+    // The tab has them by now
+    for (int id: imageIds)
+        purple_imgstore_unref_by_id(id);
+}
+
 void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window, size_t tab)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
@@ -3309,7 +3393,10 @@ void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window,
         auto *found = (client && object && (object->get_id() == td::td_api::foundChatMessages::ID)) ?
                       static_cast<td::td_api::foundChatMessages *>(object.get()) : nullptr;
         if (found) {
-            setInfoTabText(window, tab, client->makeFoundMessagesText(chatId, kind == MessageKind::Links, *found));
+            auto list = std::make_shared<InfoTabLines>();
+            client->makeInfoTabLines(chatId, kind == MessageKind::Links, *found, *list);
+            client->fetchInfoTabPreviews(chatId, window, tab, list);
+            showInfoTabLines(window, tab, *list);
             return;
         }
         // Chosen again, it asks again
@@ -3377,11 +3464,13 @@ static void addMessageLinks(const td::td_api::formattedText &text, std::vector<s
     }
 }
 
-// A line for each message, newest first: when and from whom, then its file's link, or the links in it
-std::string PurpleTdClient::makeFoundMessagesText(ChatId chatId, bool links, td::td_api::foundChatMessages &found)
+// A line for each message, newest first: when and from whom, then its file's link, or the links in
+// it; over it, its picture, if it has one to show
+void PurpleTdClient::makeInfoTabLines(ChatId chatId, bool links, td::td_api::foundChatMessages &found,
+                                      InfoTabLines &list)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
-    std::string             html;
+    int32_t                 size = getPreviewSize();
     for (auto &message: found.messages_) {
         if (!chat || !message)
             continue;
@@ -3405,26 +3494,101 @@ std::string PurpleTdClient::makeFoundMessagesText(ChatId chatId, bool links, td:
             for (size_t i = 0; i < urls.size(); i++)
                 line += std::string(i ? ", " : "") + "<a href=\"" + escapeForDisplay(urls[i]) + "\">" +
                         escapeForDisplay(urls[i]) + "</a>";
-        } else {
+        }
+        InfoTabLines::Line listed;
+        if (!links) {
             FileInfo fileInfo;
             getFileFromMessage(fullMessage, fileInfo);
-            line += "<a href=\"" + makeMessageLink(m_account, chatId, messageId) + "\">" +
-                    escapeForDisplay(fileInfo.description) + "</a>";
+            listed.link = makeMessageLink(m_account, chatId, messageId);
+            // Its sizes, each a link, as under it in the conversation; a photo in one size, that
+            std::vector<MediaVariant> variants;
+            if (content)
+                getMediaVariants(*content, variants);
+            const std::string &sizes = fullMessage.messageInfo.mediaVariantLinks;
+            bool photo = content && (content->get_id() == td::td_api::messagePhoto::ID);
+            if (photo && !sizes.empty())
+                line += escapeForDisplay(fileInfo.description) + ": " + sizes;
+            else {
+                std::string label = fileInfo.description;
+                if (photo && (variants.size() == 1) && !describeVariant(variants[0]).empty())
+                    label += " [" + describeVariant(variants[0]) + "]";
+                line += "<a href=\"" + listed.link + "\">" + escapeForDisplay(label) + "</a>";
+                if (!sizes.empty())
+                    line += " · " + sizes;
+            }
             if (!fileInfo.caption.empty())
                 // Already markup, as the conversation shows it
                 line += " " + fileInfo.caption;
+            if (content && canShowImages())
+                getMediaPreview(*content, m_account, size, listed.preview);
         }
-        html += line + "<br>";
+        listed.text = std::move(line);
+        list.lines.push_back(std::move(listed));
     }
     if (found.messages_.empty())
         // TRANSLATOR: Content of a tab of a conversation's window of information, which has nothing of its kind.
-        html = escapeForDisplay(_("None."));
+        list.end = escapeForDisplay(_("None."));
     else if (found.total_count_ > int32_t(found.messages_.size()))
         // TRANSLATOR: At the end of a tab of a conversation's window of information. Arguments are numbers: how many are listed, and how many there are.
-        html += "<br><i>" + escapeForDisplay(formatMessage(_("The newest {0} of {1}."),
-                                                           {std::to_string(found.messages_.size()),
-                                                            std::to_string(found.total_count_)})) + "</i>";
-    return html;
+        list.end = "<br><i>" + escapeForDisplay(formatMessage(_("The newest {0} of {1}."),
+                                                              {std::to_string(found.messages_.size()),
+                                                               std::to_string(found.total_count_)})) + "</i>";
+}
+
+enum { PREVIEW_WAIT_SECONDS = 30 };
+
+// Pictures not here yet fetched for the tab, as the conversation fetches its own unasked, and of
+// documents downloaded found as file managers have them, or made by the desktop's thumbnailers;
+// the tab is filled again once all are here or given up on, if it is open still
+void PurpleTdClient::fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &window, size_t tab,
+                                          const std::shared_ptr<InfoTabLines> &list)
+{
+    const td::td_api::chat *chat      = m_data.getChat(chatId);
+    bool                    downloads = chat && downloadsChatMedia(m_data, *chat);
+    // All counted first, as a thumbnail kept is found at once
+    for (InfoTabLines::Line &line: list->lines) {
+        const MediaPreview &preview = line.preview;
+        line.coming = preview.fileId && preview.path.empty() && (!preview.document.empty() || downloads);
+        if (line.coming)
+            list->fetching++;
+    }
+    // Not over what has replaced it since, as the account going, or the tab asked for again
+    list->request = getInfoTabRequest(window, tab);
+    auto done = [window, tab, list]() {
+        if ((--list->fetching == 0) && isInfoWindowOpen(window) && (getInfoTabRequest(window, tab) == list->request))
+            showInfoTabLines(window, tab, *list);
+    };
+    // The lines stay as they are, while the list lives, which the callbacks keep
+    for (InfoTabLines::Line &line: list->lines) {
+        if (!line.coming)
+            continue;
+        InfoTabLines::Line *pending = &line;
+        if (!line.preview.document.empty()) {
+            // By what the file is, rather than what its sender said it is, unless that cannot be told
+            std::string mimeType = guessMimeType(line.preview.document);
+            findThumbnail(line.preview.document, mimeType.empty() ? line.preview.mimeType : mimeType,
+                          getPreviewSize(), [list, pending, done](const std::string &png) {
+                gchar *data   = nullptr;
+                gsize  length = 0;
+                pending->coming = false;
+                // Removed after, if made for this
+                if (!png.empty() && g_file_get_contents(png.c_str(), &data, &length, nullptr)) {
+                    pending->preview.data.assign(data, length);
+                    g_free(data);
+                }
+                done();
+            });
+            continue;
+        }
+        m_transceiver.sendQueryWithTimeout(makeDownloadFile(line.preview.fileId, FILE_DOWNLOAD_PRIORITY, true),
+            [list, pending, done](uint64_t, TdObjectPtr object) {
+                const td::td_api::file *file = objectAs<td::td_api::file>(object);
+                pending->coming = false;
+                if (file && file->local_ && file->local_->is_downloading_completed_)
+                    pending->preview.path = file->local_->path_;
+                done();
+            }, PREVIEW_WAIT_SECONDS);
+    }
 }
 
 static constexpr unsigned PROFILE_PHOTOS_WAIT_SECONDS = 10;

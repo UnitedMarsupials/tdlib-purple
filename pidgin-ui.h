@@ -46,6 +46,9 @@ unsigned getTextLineHeight();
 // given, as its data, scaled up to that, or a box, clear for a sticker and grey otherwise; put into
 // the image store, its id there, or 0 without Pidgin
 int makeStandInPicture(const std::string &lowGrade, int width, int height, bool clear);
+// The picture, as its file's data, made no bigger than so many pixels either way; put into the
+// image store, its id there, or 0 if it is no bigger already, without Pidgin, or if it cannot be read
+int makeShrunkPicture(const std::string &data, int size);
 
 // Each message shown is bracketed in its tab by two marks, found again by its id; those of a
 // message shown again are moved. While an object of this class lives, what is written into a
@@ -337,13 +340,17 @@ void          setInfoTabUnfilled(const InfoWindowRef &window, size_t tab);
 // The tabs still waiting, of the windows whose keys begin so, told the html given and left to ask
 // again, as when the account they ask through is gone
 void          abandonInfoTabs(const std::string &keyPrefix, const std::string &html);
+// What the tab was last given to show
+std::string   getInfoTabText(const InfoWindowRef &window, size_t tab);
+// Which of the tab's fillings it is at, counting each time it asks, or is left to ask again; what
+// comes for an earlier is too late
+unsigned      getInfoTabRequest(const InfoWindowRef &window, size_t tab);
 // For tests, which have no GTK: windows kept unseen, their tabs read and chosen, and closed, as the
 // user would
 void          setInfoWindowsUnseen(bool unseen);
 InfoWindowRef findInfoWindow(const std::string &key);
 void          chooseInfoTab(const InfoWindowRef &window, size_t tab);
 std::string   getInfoTabTitle(const InfoWindowRef &window, size_t tab);
-std::string   getInfoTabText(const InfoWindowRef &window, size_t tab);
 void          closeInfoWindow(const std::string &key);
 
 #endif

@@ -124,6 +124,21 @@ std::string formatMessageTime(time_t timestamp);
 // what is fetched unasked, in kilobytes, if any is (0 for none)
 const td::td_api::file *chooseShownPhotoSize(const td::td_api::photo *photo, int32_t fallbackWidth = 320,
                                              unsigned sizeLimitKb = 0);
+// A picture of a photo or video, for a list of a chat's media to show it by
+struct MediaPreview {
+    int32_t     fileId = 0;
+    std::string path;          // once TDLib has it
+    int32_t     width  = 0;
+    int32_t     height = 0;
+    std::string lowGrade;      // the blurred one Telegram sends with the message, if any
+    std::string document;      // a document downloaded, which is shown only while it is still here
+    std::string mimeType;      // of the document, as its sender has it, if a thumbnail is to be found
+    std::string data;          // the picture found of it
+};
+// The message's photo, or its video's cover or thumbnail, in the size that does for a preview so
+// big, if it has one that can be shown; a document's only once downloaded, and still here
+bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *account, int32_t size,
+                     MediaPreview &preview);
 void fetchHistory(TdAccountData &account, ChatId chatId, MessageId fetchFrom, MessageId stopAt);
 // Fills the chat's tab anew, in Pidgin, from the given message to the latest, if the tab can hold
 // that many; to show a message it does not, such as one just reacted to
