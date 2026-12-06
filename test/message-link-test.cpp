@@ -2134,6 +2134,89 @@ TEST_F(ConversationInfoTest, PreviewsComingWhenDisconnected)
     g_rmdir(thumbnailers.c_str());
 }
 
+// A thumbnail given up on for a request the account going left behind is too late for the tab asked
+// for again since, though that shows the same: the tab is waiting still, and the account going
+// again says so
+TEST_F(ConversationInfoTest, PreviewsOfEarlierRequest)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    gchar *dir = g_dir_make_tmp("info-preview-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    const std::string thumbnailers = dir;
+    const std::string thumbnailer  = thumbnailers + "/slow.thumbnailer";
+    g_free(dir);
+    ASSERT_TRUE(g_file_set_contents(thumbnailer.c_str(),
+                                    "[Thumbnailer Entry]\nExec=sleep 30\nMimeType=image/webp;text/plain;\n", -1,
+                                    nullptr));
+    setThumbnailerDirectories({thumbnailers});
+    enum { TIMEOUT_MS = 1000 };
+    setThumbnailerTimeout(TIMEOUT_MS);
+    auto runFor = [](int ms) {
+        gint64 until = g_get_monotonic_time() + ms * 1000;
+        while (g_get_monotonic_time() < until)
+            g_main_context_iteration(nullptr, FALSE);
+    };
+    auto reply = [this]() {
+        std::vector<object_ptr<message>> found;
+        found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                    makeMessageDocument("test.webp", "image/webp",
+                                                        ::makeFile(fileId, 6, TEST_SOURCE_DIR "/test.webp"), "")));
+        tgl.reply(makeFoundChatMessages(1, std::move(found)));
+    };
+
+    loginWithOneContact();
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    chooseInfoTab(window, 2);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
+    reply();
+    const std::string listed = getInfoTabText(window, 2);
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    const std::string notConnected = "The account is not connected. Choose this tab again once it is.";
+    EXPECT_EQ(notConnected, getInfoTabText(window, 2));
+
+    // Asked for again, its thumbnail coming, the first given up on meanwhile
+    runFor(TIMEOUT_MS / 2);
+    tgl.restartRequestIds();
+    login(
+        {standardUpdateUser(0), standardPrivateChat(0), makeUpdateChatListMain(chatIds[0])},
+        make_object<users>(1, std::vector<int64_t>(1, userIds[0])),
+        make_object<chats>(1, std::vector<int64_t>(1, chatIds[0])),
+        {}, {},
+        {
+            std::make_unique<UserStatusEvent>(account, purpleUserName(0), PURPLE_STATUS_AWAY),
+            std::make_unique<AccountSetAliasEvent>(account, selfFirstName + " " + selfLastName),
+            std::make_unique<ShowAccountEvent>(account)
+        }
+    );
+    chooseInfoTab(window, 2);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
+    reply();
+    EXPECT_EQ(listed, getInfoTabText(window, 2));
+    runFor(TIMEOUT_MS * 3 / 4);
+
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    EXPECT_EQ(notConnected, getInfoTabText(window, 2));
+    setThumbnailerTimeout(0);
+    setThumbnailerDirectories({});
+    runFor(TIMEOUT_MS);
+    g_unlink(thumbnailer.c_str());
+    g_rmdir(thumbnailers.c_str());
+}
+
 TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
 {
     if (!canShowInfoWindows())
