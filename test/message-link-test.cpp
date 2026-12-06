@@ -8,6 +8,7 @@
 #include "config.h"
 #include "receiving.h"
 #include "download-check.h"
+#include "thumbnail.h"
 #include <glib/gstdio.h>
 #include <algorithm>
 #if defined(HAVE_EXTATTR_SET_FILE)
@@ -1952,6 +1953,96 @@ TEST_F(ConversationInfoTest, PhotoPreviews)
     EXPECT_EQ(image(link(), first + 1) + line(link()) + image(otherLink, first + 2) + line(otherLink),
               getInfoTabText(window, 1));
     tgl.verifyNoRequests();
+}
+
+// A document has a picture only once downloaded: the thumbnail that came with it, if here, or else
+// one the desktop's thumbnailers make; nothing is fetched for it
+TEST_F(ConversationInfoTest, DocumentPreviews)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    gchar *dir = g_dir_make_tmp("info-preview-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    const std::string directory    = dir;
+    const std::string thumbnailers = directory + "/thumbnailers";
+    const std::string notes        = directory + "/notes.txt";
+    const std::string thumbnailer  = thumbnailers + "/copying.thumbnailer";
+    g_free(dir);
+    g_mkdir(thumbnailers.c_str(), 0755);
+    ASSERT_TRUE(g_file_set_contents(notes.c_str(), "Notes\n", -1, nullptr));
+    ASSERT_TRUE(g_file_set_contents(thumbnailer.c_str(),
+                                    "[Thumbnailer Entry]\nExec=cp %i %o\nMimeType=text/plain;application/octet-stream;\n",
+                                    -1, nullptr));
+    setThumbnailerDirectories({thumbnailers});
+
+    loginWithOneContact();
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    prpl.discardEvents();
+
+    const std::string picture = TEST_SOURCE_DIR "/test.webp";
+    std::vector<int64_t> ids;
+    std::vector<std::string> links;
+    for (int64_t i = 0; i < 3; i++) {
+        ids.push_back(messageId + (i << 20));
+        links.push_back("tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                        std::to_string(ids.back()));
+    }
+    chooseInfoTab(window, 2);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
+    std::vector<object_ptr<message>> found;
+    auto withThumbnail = makeMessageDocument("picture.png", "image/png", ::makeFile(fileId, 1000, picture), "");
+    withThumbnail->document_->thumbnail_ = make_object<thumbnail>(make_object<thumbnailFormatJpeg>(), 90, 60,
+                                                                  ::makeFile(fileId + 1, 100, picture));
+    found.push_back(makeMessage(ids[0], userIds[0], chatIds[0], false, date, std::move(withThumbnail)));
+    found.push_back(makeMessage(ids[1], userIds[0], chatIds[0], false, date,
+                                makeMessageDocument("notes.txt", "text/plain", ::makeFile(fileId + 2, 6, notes), "")));
+    found.push_back(makeMessage(ids[2], userIds[0], chatIds[0], false, date,
+                                makeMessageDocument("other.pdf", "application/pdf", ::makeFile(fileId + 3, 6), "")));
+    tgl.reply(makeFoundChatMessages(3, std::move(found)));
+    tgl.verifyNoRequests();
+
+    time_t    sent = date;
+    struct tm local;
+    ASSERT_NE(nullptr, localtime_r(&sent, &local));
+    auto line = [&](size_t i, const std::string &name) {
+        return "<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
+               userLastNames[0] + ": <a href=\"" + links[i] + "\">" + name + "</a><br>";
+    };
+    auto image = [&](size_t i, int id) {
+        return "<a href=\"" + links[i] + "\"><img id=\"" + std::to_string(id) + "\"></a><br>";
+    };
+    int first = getLastImgstoreId();
+    EXPECT_EQ(image(0, first) + line(0, "picture.png [image/png]") + line(1, "notes.txt [text/plain]") +
+              line(2, "other.pdf [application/pdf]"), getInfoTabText(window, 2));
+
+    std::string shown = getInfoTabText(window, 2);
+    for (int i = 0; (i < 1000) && (getInfoTabText(window, 2) == shown); i++)
+        g_main_context_iteration(nullptr, TRUE);
+    EXPECT_EQ(image(0, first + 1) + line(0, "picture.png [image/png]") + image(1, first + 2) +
+              line(1, "notes.txt [text/plain]") + line(2, "other.pdf [application/pdf]"),
+              getInfoTabText(window, 2));
+    PurpleStoredImage *made = purple_imgstore_find_by_id(first + 2);
+    ASSERT_NE(nullptr, made);
+    EXPECT_EQ("Notes\n", std::string(static_cast<const char *>(purple_imgstore_get_data(made)),
+                                     purple_imgstore_get_size(made)));
+    tgl.verifyNoRequests();
+
+    setThumbnailerDirectories({});
+    g_unlink(thumbnailer.c_str());
+    g_rmdir(thumbnailers.c_str());
+    g_unlink(notes.c_str());
+    g_rmdir(directory.c_str());
 }
 
 TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
