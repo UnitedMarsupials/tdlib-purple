@@ -634,7 +634,10 @@ links…"; then "Get Info" of the contact.
   fetched for the conversation shows at once, even in a size smaller than that. The others show
   blurred or grey, and come a moment later where the conversation would fetch them unasked;
   where it would not, as with a stranger's or with automatic downloads off, they stay so.
-  Clicking a picture opens it as its link does.
+  Clicking a picture opens it as its link does. A photo's line names its sizes, each a link with
+  its picture's and its file's sizes, as "320×240, 16.8 KiB", as under it in the conversation;
+  one in a single size has that in its link. A video's link has them as before, its other sizes
+  following.
 * In "Files", a document already downloaded, and still where it was saved, has a picture too: the
   thumbnail that came with it, or else the one the file manager keeps or the desktop's
   thumbnailers make, as for a PDF; none if no thumbnail is found. One not

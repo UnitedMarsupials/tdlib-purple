@@ -3499,7 +3499,22 @@ void PurpleTdClient::makeInfoTabLines(ChatId chatId, bool links, td::td_api::fou
             FileInfo fileInfo;
             getFileFromMessage(fullMessage, fileInfo);
             listed.link = makeMessageLink(m_account, chatId, messageId);
-            line += "<a href=\"" + listed.link + "\">" + escapeForDisplay(fileInfo.description) + "</a>";
+            // Its sizes, each a link, as under it in the conversation; a photo in one size, that
+            std::vector<MediaVariant> variants;
+            if (content)
+                getMediaVariants(*content, variants);
+            const std::string &sizes = fullMessage.messageInfo.mediaVariantLinks;
+            bool photo = content && (content->get_id() == td::td_api::messagePhoto::ID);
+            if (photo && !sizes.empty())
+                line += escapeForDisplay(fileInfo.description) + ": " + sizes;
+            else {
+                std::string label = fileInfo.description;
+                if (photo && (variants.size() == 1) && !describeVariant(variants[0]).empty())
+                    label += " [" + describeVariant(variants[0]) + "]";
+                line += "<a href=\"" + listed.link + "\">" + escapeForDisplay(label) + "</a>";
+                if (!sizes.empty())
+                    line += " · " + sizes;
+            }
             if (!fileInfo.caption.empty())
                 // Already markup, as the conversation shows it
                 line += " " + fileInfo.caption;
