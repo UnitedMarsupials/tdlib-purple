@@ -1892,6 +1892,68 @@ TEST_F(ConversationInfoTest, ClosedOnQuitting)
     EXPECT_EQ(nullptr, findInfoWindow(windowKey()));
 }
 
+// Each photo over its line, in the size TDLib has as big as a preview; one it has not fetched, as
+// the conversation fetches it, and shown once here
+TEST_F(ConversationInfoTest, PhotoPreviews)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    loginWithOneContact();
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    prpl.discardEvents();
+
+    const std::string picture   = TEST_SOURCE_DIR "/test.webp";
+    const int64_t     otherId   = messageId + (1 << 20);
+    const int32_t     otherFile = fileId + 1;
+    chooseInfoTab(window, 1);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterPhotoAndVideo>()));
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 1000, picture), 320, 240));
+    sizes.push_back(makePhotoSize(::makeFile(fileId + 2, 100000), 1280, 960));
+    std::vector<object_ptr<message>> found;
+    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText(""),
+                                                 false, false, false)));
+    sizes.clear();
+    sizes.push_back(makePhotoSize(::makeFile(otherFile, 1000), 320, 240));
+    found.push_back(makeMessage(otherId, userIds[0], chatIds[0], false, date,
+                                makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText(""),
+                                                 false, false, false)));
+    tgl.reply(makeFoundChatMessages(2, std::move(found)));
+    tgl.verifyRequest(downloadFile(otherFile, 1, 0, 0, true));
+
+    time_t    sent = date;
+    struct tm local;
+    ASSERT_NE(nullptr, localtime_r(&sent, &local));
+    std::string otherLink = "tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                            std::to_string(otherId);
+    auto line = [&](const std::string &link) {
+        return "<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
+               userLastNames[0] + ": <a href=\"" + link + "\">photo</a><br>";
+    };
+    auto image = [](const std::string &link, int id) {
+        return "<a href=\"" + link + "\"><img id=\"" + std::to_string(id) + "\"></a><br>";
+    };
+    int first = getLastImgstoreId();
+    EXPECT_EQ(image(link(), first) + line(link()) + line(otherLink), getInfoTabText(window, 1));
+
+    tgl.reply(::makeFile(otherFile, 1000, picture));
+    EXPECT_EQ(image(link(), first + 1) + line(link()) + image(otherLink, first + 2) + line(otherLink),
+              getInfoTabText(window, 1));
+    tgl.verifyNoRequests();
+}
+
 TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
 {
     if (!canShowInfoWindows())
