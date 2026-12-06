@@ -1917,6 +1917,7 @@ TEST_F(ConversationInfoTest, PhotoPreviews)
     const std::string picture   = TEST_SOURCE_DIR "/test.webp";
     const int64_t     otherId   = messageId + (1 << 20);
     const int32_t     otherFile = fileId + 1;
+    const int64_t     smallId   = messageId + (2 << 20);
     chooseInfoTab(window, 1);
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterPhotoAndVideo>()));
     std::vector<object_ptr<photoSize>> sizes;
@@ -1931,7 +1932,14 @@ TEST_F(ConversationInfoTest, PhotoPreviews)
     found.push_back(makeMessage(otherId, userIds[0], chatIds[0], false, date,
                                 makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText(""),
                                                  false, false, false)));
-    tgl.reply(makeFoundChatMessages(2, std::move(found)));
+    // Only a smaller size here, which is shown at once rather than a bigger fetched
+    sizes.clear();
+    sizes.push_back(makePhotoSize(::makeFile(fileId + 3, 100, picture), 90, 68));
+    sizes.push_back(makePhotoSize(::makeFile(fileId + 4, 100000), 1280, 960));
+    found.push_back(makeMessage(smallId, userIds[0], chatIds[0], false, date,
+                                makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText(""),
+                                                 false, false, false)));
+    tgl.reply(makeFoundChatMessages(3, std::move(found)));
     tgl.verifyRequest(downloadFile(otherFile, 1, 0, 0, true));
 
     time_t    sent = date;
@@ -1946,11 +1954,15 @@ TEST_F(ConversationInfoTest, PhotoPreviews)
     auto image = [](const std::string &link, int id) {
         return "<a href=\"" + link + "\"><img id=\"" + std::to_string(id) + "\"></a><br>";
     };
-    int first = getLastImgstoreId();
-    EXPECT_EQ(image(link(), first) + line(link()) + line(otherLink), getInfoTabText(window, 1));
+    std::string smallLink = "tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                            std::to_string(smallId);
+    int first = getLastImgstoreId() - 1;
+    EXPECT_EQ(image(link(), first) + line(link()) + line(otherLink) + image(smallLink, first + 1) + line(smallLink),
+              getInfoTabText(window, 1));
 
     tgl.reply(::makeFile(otherFile, 1000, picture));
-    EXPECT_EQ(image(link(), first + 1) + line(link()) + image(otherLink, first + 2) + line(otherLink),
+    EXPECT_EQ(image(link(), first + 2) + line(link()) + image(otherLink, first + 3) + line(otherLink) +
+              image(smallLink, first + 4) + line(smallLink),
               getInfoTabText(window, 1));
     tgl.verifyNoRequests();
 }
@@ -1967,9 +1979,11 @@ TEST_F(ConversationInfoTest, DocumentPreviews)
     const std::string thumbnailers = directory + "/thumbnailers";
     const std::string notes        = directory + "/notes.txt";
     const std::string thumbnailer  = thumbnailers + "/copying.thumbnailer";
+    const std::string downloaded   = directory + "/picture.png";
     g_free(dir);
     g_mkdir(thumbnailers.c_str(), 0755);
     ASSERT_TRUE(g_file_set_contents(notes.c_str(), "Notes\n", -1, nullptr));
+    ASSERT_TRUE(g_file_set_contents(downloaded.c_str(), "PNG", -1, nullptr));
     ASSERT_TRUE(g_file_set_contents(thumbnailer.c_str(),
                                     "[Thumbnailer Entry]\nExec=cp %i %o\nMimeType=text/plain;application/octet-stream;\n",
                                     -1, nullptr));
@@ -2001,9 +2015,9 @@ TEST_F(ConversationInfoTest, DocumentPreviews)
     chooseInfoTab(window, 2);
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterDocument>()));
     std::vector<object_ptr<message>> found;
-    auto withThumbnail = makeMessageDocument("picture.png", "image/png", ::makeFile(fileId, 1000, picture), "");
-    withThumbnail->document_->thumbnail_ = make_object<thumbnail>(make_object<thumbnailFormatJpeg>(), 90, 60,
-                                                                  ::makeFile(fileId + 1, 100, picture));
+    auto withThumbnail = makeMessageDocument("picture.png", "image/png", ::makeFile(fileId, 3, downloaded), "");
+    withThumbnail->document_->thumbnail_ = makeThumbnail(make_object<thumbnailFormatJpeg>(), 90, 60,
+                                                         ::makeFile(fileId + 1, 100, picture));
     found.push_back(makeMessage(ids[0], userIds[0], chatIds[0], false, date, std::move(withThumbnail)));
     found.push_back(makeMessage(ids[1], userIds[0], chatIds[0], false, date,
                                 makeMessageDocument("notes.txt", "text/plain", ::makeFile(fileId + 2, 6, notes), "")));
@@ -2026,13 +2040,15 @@ TEST_F(ConversationInfoTest, DocumentPreviews)
     EXPECT_EQ(image(0, first) + line(0, "picture.png [image/png]") + line(1, "notes.txt [text/plain]") +
               line(2, "other.pdf [application/pdf]"), getInfoTabText(window, 2));
 
+    // Deleted meanwhile, the first has none as the tab is filled again
+    g_unlink(downloaded.c_str());
     std::string shown = getInfoTabText(window, 2);
     for (int i = 0; (i < 1000) && (getInfoTabText(window, 2) == shown); i++)
         g_main_context_iteration(nullptr, TRUE);
-    EXPECT_EQ(image(0, first + 1) + line(0, "picture.png [image/png]") + image(1, first + 2) +
-              line(1, "notes.txt [text/plain]") + line(2, "other.pdf [application/pdf]"),
+    EXPECT_EQ(line(0, "picture.png [image/png]") + image(1, first + 1) + line(1, "notes.txt [text/plain]") +
+              line(2, "other.pdf [application/pdf]"),
               getInfoTabText(window, 2));
-    PurpleStoredImage *made = purple_imgstore_find_by_id(first + 2);
+    PurpleStoredImage *made = purple_imgstore_find_by_id(first + 1);
     ASSERT_NE(nullptr, made);
     EXPECT_EQ("Notes\n", std::string(static_cast<const char *>(purple_imgstore_get_data(made)),
                                      purple_imgstore_get_size(made)));
@@ -2043,6 +2059,43 @@ TEST_F(ConversationInfoTest, DocumentPreviews)
     g_rmdir(thumbnailers.c_str());
     g_unlink(notes.c_str());
     g_rmdir(directory.c_str());
+}
+
+// Pictures still coming as the account goes, the tab says so, and chosen again, asks again
+TEST_F(ConversationInfoTest, PreviewsComingWhenDisconnected)
+{
+    if (!canShowInfoWindows())
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    loginWithOneContact();
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    tgl.verifyRequests({
+        makeGetUserProfilePhotos(userIds[0], 0, 100),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterPhotoAndVideo>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterDocument>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterUrl>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAudio>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterVoiceAndVideoNote>()),
+        makeGetChatMessageCount(chatIds[0], make_object<searchMessagesFilterAnimation>())
+    });
+    InfoWindowRef window = findInfoWindow(windowKey());
+    ASSERT_NE(nullptr, window);
+    chooseInfoTab(window, 1);
+    tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterPhotoAndVideo>()));
+    std::vector<object_ptr<photoSize>> sizes;
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 1000), 320, 240));
+    std::vector<object_ptr<message>> found;
+    found.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                makeMessagePhoto(makePhotoWithSizes(std::move(sizes)), makeFormattedText(""),
+                                                 false, false, false)));
+    tgl.reply(makeFoundChatMessages(1, std::move(found)));
+    tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 1));
+    chooseInfoTab(window, 1);
+    tgl.verifyNoRequests();
+    EXPECT_EQ("The account is not connected. Choose this tab again once it is.", getInfoTabText(window, 1));
 }
 
 TEST_F(ConversationInfoTest, ChosenWhileDisconnected)

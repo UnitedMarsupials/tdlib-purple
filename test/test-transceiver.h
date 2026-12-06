@@ -148,6 +148,8 @@ object_ptr<file> makeFile(std::int32_t id, std::int64_t size, const std::string 
                           const std::string &uniqueId = "bleh");
 object_ptr<formattedText> makeFormattedText(const std::string &text);
 object_ptr<photo> makePhotoWithSizes(std::vector<object_ptr<photoSize>> &&sizes);
+object_ptr<thumbnail> makeThumbnail(object_ptr<ThumbnailFormat> &&format, std::int32_t width, std::int32_t height,
+                                    object_ptr<file> &&file);
 object_ptr<profilePhoto> makeProfilePhoto(std::int64_t id, object_ptr<file> &&small, object_ptr<file> &&big);
 object_ptr<chatPhoto> makeChatPhoto(std::int64_t id, std::int32_t addedDate, std::vector<object_ptr<photoSize>> &&sizes);
 object_ptr<chatPhotos> makeChatPhotos(std::vector<object_ptr<chatPhoto>> &&photos);
