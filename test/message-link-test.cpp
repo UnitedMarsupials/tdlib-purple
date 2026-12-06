@@ -1947,9 +1947,19 @@ TEST_F(ConversationInfoTest, PhotoPreviews)
     ASSERT_NE(nullptr, localtime_r(&sent, &local));
     std::string otherLink = "tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
                             std::to_string(otherId);
-    auto line = [&](const std::string &link) {
+    // A photo in several sizes, a link to each, as under it in the conversation; in one, that
+    auto line = [&](const std::string &link, const std::vector<std::string> &sizes) {
+        std::string text;
+        if (sizes.size() == 1)
+            text = "<a href=\"" + link + "\">photo [" + sizes[0] + ", purple_str_size_to_units]</a>";
+        else {
+            text = "photo: ";
+            for (size_t i = 0; i < sizes.size(); i++)
+                text += std::string(i ? " · " : "") + "<a href=\"" + link + "/pwhatever\">" + sizes[i] +
+                        ", purple_str_size_to_units</a>";
+        }
         return "<b>" + std::string(purple_date_format_long(&local)) + "</b> " + userFirstNames[0] + " " +
-               userLastNames[0] + ": <a href=\"" + link + "\">photo</a><br>";
+               userLastNames[0] + ": " + text + "<br>";
     };
     auto image = [](const std::string &link, int id) {
         return "<a href=\"" + link + "\"><img id=\"" + std::to_string(id) + "\"></a><br>";
@@ -1957,13 +1967,14 @@ TEST_F(ConversationInfoTest, PhotoPreviews)
     std::string smallLink = "tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
                             std::to_string(smallId);
     int first = getLastImgstoreId() - 1;
-    EXPECT_EQ(image(link(), first) + line(link()) + line(otherLink) + image(smallLink, first + 1) + line(smallLink),
-              getInfoTabText(window, 1));
+    const std::string first1 = line(link(), {"320×240", "1280×960"});
+    const std::string other  = line(otherLink, {"320×240"});
+    const std::string small  = line(smallLink, {"90×68", "1280×960"});
+    EXPECT_EQ(image(link(), first) + first1 + other + image(smallLink, first + 1) + small, getInfoTabText(window, 1));
 
     tgl.reply(::makeFile(otherFile, 1000, picture));
-    EXPECT_EQ(image(link(), first + 2) + line(link()) + image(otherLink, first + 3) + line(otherLink) +
-              image(smallLink, first + 4) + line(smallLink),
-              getInfoTabText(window, 1));
+    EXPECT_EQ(image(link(), first + 2) + first1 + image(otherLink, first + 3) + other + image(smallLink, first + 4) +
+              small, getInfoTabText(window, 1));
     tgl.verifyNoRequests();
 }
 
