@@ -1612,18 +1612,38 @@ static void quitting(void *)
     }
 }
 
-// An account deleted, its tabs stay open, as their logs are kept: libpurple only takes the account
-// away from them, after this
-static void accountDestroying(PurpleAccount *account, void *)
+// An account deleted, libpurple closes its tabs next, and frees it after. They stay open, as their
+// logs are kept: told so while it is still there to log it, then let go of the log, which points
+// at the account, and of the account itself, which libpurple's loop closing them goes by.
+static void accountRemoved(PurpleAccount *account, void *)
 {
     if (!isOurAccount(account))
         return;
-    for (GList *item = purple_get_conversations(); item; item = item->next) {
-        PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
-        if (purple_conversation_get_account(conv) == account)
-            // TRANSLATOR: In-chat notification, in each conversation still open of an account being deleted.
-            purple_conversation_write(conv, nullptr, _("The account was deleted. The conversation's logs are kept."),
-                                      PURPLE_MESSAGE_SYSTEM, time(nullptr));
+    // What Telegram's library keeps of it stays, for the user to delete or to sign in with again
+    std::string directory = PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S +
+                            purple_account_get_username(account);
+    // TRANSLATOR: Information dialog, title, as a Telegram account is deleted.
+    purple_notify_message(nullptr, PURPLE_NOTIFY_MSG_INFO, _("Account deleted"),
+                          // TRANSLATOR: Information dialog, primary content, as a Telegram account is deleted. The argument is the account's name, as its phone number.
+                          formatMessage(_("The account {} was deleted from this program, but not its data."),
+                                        std::string(purple_account_get_username(account))).c_str(),
+                          // TRANSLATOR: Information dialog, secondary content, as a Telegram account is deleted. The argument is a folder's full path.
+                          formatMessage(_("Its messages and downloaded files are kept in {}: delete that folder to "
+                                          "remove them. This computer also stays among the account's active "
+                                          "sessions in Telegram until it is ended there, as from the phone."),
+                                        directory).c_str(),
+                          nullptr, nullptr);
+    std::vector<PurpleConversation *> ours;
+    for (GList *item = purple_get_conversations(); item; item = item->next)
+        if (purple_conversation_get_account(static_cast<PurpleConversation *>(item->data)) == account)
+            ours.push_back(static_cast<PurpleConversation *>(item->data));
+    for (PurpleConversation *conv: ours) {
+        // TRANSLATOR: In-chat notification, in each conversation still open of an account being deleted.
+        purple_conversation_write(conv, nullptr, _("The account was deleted. The conversation's logs are kept."),
+                                  PURPLE_MESSAGE_SYSTEM, time(nullptr));
+        purple_conversation_set_logging(conv, FALSE);
+        purple_conversation_close_logs(conv);
+        purple_conversation_set_account(conv, nullptr);
     }
 }
 
@@ -1704,8 +1724,8 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
-    purple_signal_connect(purple_accounts_get_handle(), "account-destroying", plugin,
-                          PURPLE_CALLBACK(accountDestroying), nullptr);
+    purple_signal_connect(purple_accounts_get_handle(), "account-removed", plugin,
+                          PURPLE_CALLBACK(accountRemoved), nullptr);
     g_plugin           = plugin;
     g_chatJoinedHooked = false;
 

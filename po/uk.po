@@ -12,7 +12,7 @@ msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/"
 "issues/new \n"
-"POT-Creation-Date: 2026-12-06 15:35-0500\n"
+"POT-Creation-Date: 2026-12-06 15:59-0500\n"
 "PO-Revision-Date: 2026-11-16 19:00-0500\n"
 "Last-Translator: Claude Opus 5.5 (effort medium), 2026\n"
 "Language-Team: Ukrainian\n"
@@ -77,7 +77,7 @@ msgstr "{} хоче вам зателефонувати."
 #: ../call.cpp:227 ../td-client.cpp:776 ../td-client.cpp:1043
 #: ../td-client.cpp:1111 ../td-client.cpp:1146 ../td-client.cpp:2143
 #: ../td-client.cpp:2269 ../td-client.cpp:5825 ../tdlib-purple.cpp:812
-#: ../tdlib-purple.cpp:2021 ../tdlib-purple.cpp:2112
+#: ../tdlib-purple.cpp:2041 ../tdlib-purple.cpp:2132
 msgid "_OK"
 msgstr "_Гаразд"
 
@@ -104,7 +104,7 @@ msgstr "_Гаразд"
 #: ../td-client.cpp:2271 ../td-client.cpp:2754 ../td-client.cpp:3069
 #: ../td-client.cpp:5827 ../td-client.cpp:6138 ../td-client.cpp:6210
 #: ../td-client.cpp:6333 ../td-client.cpp:6354 ../tdlib-purple.cpp:174
-#: ../tdlib-purple.cpp:814 ../tdlib-purple.cpp:2023 ../tdlib-purple.cpp:2114
+#: ../tdlib-purple.cpp:814 ../tdlib-purple.cpp:2043 ../tdlib-purple.cpp:2134
 msgid "_Cancel"
 msgstr "_Скасувати"
 
@@ -761,7 +761,7 @@ msgid "Fetching messages from Telegram: {}"
 msgstr "Отримання повідомлень із Telegram: {}"
 
 #. TRANSLATOR: Error dialog, title, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../receiving.cpp:4197 ../td-client.cpp:5366 ../tdlib-purple.cpp:1678
+#: ../receiving.cpp:4197 ../td-client.cpp:5366 ../tdlib-purple.cpp:1698
 msgid "Cannot follow the link"
 msgstr "Посилання не вдається відкрити"
 
@@ -908,7 +908,7 @@ msgstr ""
 #. TRANSLATOR: Database password dialog, title
 #: ../td-client.cpp:773 ../td-client.cpp:792 ../td-client.cpp:826
 #: ../td-client.cpp:845 ../td-client.cpp:863 ../td-client.cpp:874
-#: ../td-client.cpp:886 ../tdlib-purple.cpp:2110
+#: ../td-client.cpp:886 ../tdlib-purple.cpp:2130
 msgid "Database password"
 msgstr "Пароль бази даних"
 
@@ -1811,7 +1811,7 @@ msgstr ""
 #. TRANSLATOR: 2FA failure notification, title
 #. TRANSLATOR: 2FA settings, title
 #: ../td-client.cpp:5817 ../td-client.cpp:5837 ../td-client.cpp:5863
-#: ../td-client.cpp:5886 ../td-client.cpp:5890 ../tdlib-purple.cpp:2019
+#: ../td-client.cpp:5886 ../td-client.cpp:5890 ../tdlib-purple.cpp:2039
 msgid "Two-factor authentication"
 msgstr "Двофакторна автентифікація"
 
@@ -2237,40 +2237,64 @@ msgstr "Повідомлення не показано"
 msgid "It is no longer in this conversation's window."
 msgstr "Його вже немає у вікні цієї розмови."
 
+#. TRANSLATOR: Information dialog, title, as a Telegram account is deleted.
+#: ../tdlib-purple.cpp:1626
+msgid "Account deleted"
+msgstr "Обліковий запис вилучено"
+
+#. TRANSLATOR: Information dialog, primary content, as a Telegram account is deleted. The argument is the account's name, as its phone number.
+#: ../tdlib-purple.cpp:1628
+#, c++-format
+msgid "The account {} was deleted from this program, but not its data."
+msgstr "Обліковий запис {} вилучено з програми, але не його дані."
+
+#. TRANSLATOR: Information dialog, secondary content, as a Telegram account is deleted. The argument is a folder's full path.
+#: ../tdlib-purple.cpp:1631
+#, c++-format
+msgid ""
+"Its messages and downloaded files are kept in {}: delete that folder to "
+"remove them. This computer also stays among the account's active sessions in "
+"Telegram until it is ended there, as from the phone."
+msgstr ""
+"Його повідомлення та завантажені файли лишаються в {}: вилучіть цю теку, щоб "
+"позбутися їх. Цей комп'ютер також лишається серед активних сеансів "
+"облікового запису в Telegram, доки сеанс не завершать там, наприклад із "
+"телефону."
+
 #. TRANSLATOR: In-chat notification, in each conversation still open of an account being deleted.
-#: ../tdlib-purple.cpp:1625
+#: ../tdlib-purple.cpp:1642
 msgid "The account was deleted. The conversation's logs are kept."
 msgstr "Обліковий запис вилучено. Журнали розмови збережено."
 
-#: ../tdlib-purple.cpp:1679
+#: ../tdlib-purple.cpp:1699
 msgid "No Telegram account is connected."
 msgstr "Жоден обліковий запис Telegram не під’єднано."
 
 #. TRANSLATOR: Error dialog, secondary content. Argument is the account's name.
-#: ../tdlib-purple.cpp:1681
+#: ../tdlib-purple.cpp:1701
 #, c++-format
 msgid "The Telegram account {} is not connected."
 msgstr "Обліковий запис Telegram {} не під’єднано."
 
 #. TRANSLATOR: Command description, the initial "kick <user>" must remain verbatim!
-#: ../tdlib-purple.cpp:1716
+#: ../tdlib-purple.cpp:1736
 msgid "kick <user>: Kick a user from the room using name or internal id"
 msgstr ""
 "kick <user>: вилучити користувача з кімнати за ім'ям або внутрішнім "
 "ідентифікатором"
 
 #. TRANSLATOR: Command description, the initial "hangup" must remain verbatim!
-#: ../tdlib-purple.cpp:1722
+#: ../tdlib-purple.cpp:1742
 msgid "hangup: Terminate any active call (with any user)"
 msgstr "hangup: завершити будь-який активний дзвінок (з будь-ким)"
 
 #. TRANSLATOR: Command description, the initial "cancel" must remain verbatim!
-#: ../tdlib-purple.cpp:1728
+#: ../tdlib-purple.cpp:1748
 msgid "cancel: Leave the message being edited as it was"
 msgstr "cancel: Лишити редаговане повідомлення як було"
 
 #. TRANSLATOR: Command description, the initial "paste" must remain verbatim!
-#: ../tdlib-purple.cpp:1734
+#: ../tdlib-purple.cpp:1754
 msgid ""
 "paste: Attach the files copied to the clipboard, or its picture, to the "
 "message being written"
@@ -2279,7 +2303,7 @@ msgstr ""
 "обміну, або його зображення"
 
 #. TRANSLATOR: Tdlib crash dialog, secondary content. Argument is a filesystem path. Please keep the space after it!
-#: ../tdlib-purple.cpp:1754
+#: ../tdlib-purple.cpp:1774
 #, c++-format
 msgid ""
 "The error may be caused by corrupt account data. If this is the case, it "
@@ -2291,172 +2315,172 @@ msgstr ""
 "знову ввійти до облікового запису."
 
 #. TRANSLATOR: Tdlib crash dialog, title
-#: ../tdlib-purple.cpp:1764
+#: ../tdlib-purple.cpp:1784
 msgid "Fatal error encountered in telegram plugin"
 msgstr "У додатку Telegram сталася критична помилка"
 
 #. TRANSLATOR: Account settings, value for file downloads (hyperlink link file:///tmp/asdf)
-#: ../tdlib-purple.cpp:1884 ../tdlib-purple.cpp:1889
+#: ../tdlib-purple.cpp:1904 ../tdlib-purple.cpp:1909
 msgid "Inline (hyperlinks in chat)"
 msgstr "У розмові (як посилання)"
 
 #. TRANSLATOR: Account settings, value for file downloads (file transfer dialog)
-#: ../tdlib-purple.cpp:1886 ../tdlib-purple.cpp:1888
+#: ../tdlib-purple.cpp:1906 ../tdlib-purple.cpp:1908
 msgid "Standard file transfers"
 msgstr "Стандартне передавання файлів"
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:1893
+#: ../tdlib-purple.cpp:1913
 msgid "File downloads"
 msgstr "Завантаження файлів"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:1898
+#: ../tdlib-purple.cpp:1918
 msgid "Download media automatically (each conversation can override this)"
 msgstr "Завантажувати медіа автоматично (кожна розмова може це змінити)"
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:1903
+#: ../tdlib-purple.cpp:1923
 msgid "Inline auto-download size limit, MB (0 for unlimited)"
 msgstr "Обмеження автозавантаження в розмові, МБ (0 — без обмежень)"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"; "the auto-download limit" is the option "Inline auto-download size limit".
-#: ../tdlib-purple.cpp:1912
+#: ../tdlib-purple.cpp:1932
 msgid "Highest resolution within the auto-download limit (if one is set)"
 msgstr ""
 "Найвища роздільність у межах ліміту автозавантаження (якщо його задано)"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos": the highest resolution, or nothing if that is above the auto-download limit.
-#: ../tdlib-purple.cpp:1915
+#: ../tdlib-purple.cpp:1935
 msgid "Highest resolution only"
 msgstr "Лише найвища роздільність"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"
-#: ../tdlib-purple.cpp:1917
+#: ../tdlib-purple.cpp:1937
 msgid "Smallest file"
 msgstr "Найменший файл"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"
-#: ../tdlib-purple.cpp:1919
+#: ../tdlib-purple.cpp:1939
 msgid "Don't prefetch"
 msgstr "Не завантажувати наперед"
 
 #. TRANSLATOR: Account settings, key (choice). Videos are downloaded beforehand, so that they play as soon as clicked.
-#: ../tdlib-purple.cpp:1921
+#: ../tdlib-purple.cpp:1941
 msgid "Prefetch videos"
 msgstr "Завантажувати відео наперед"
 
 #. TRANSLATOR: Account settings, check box label
-#: ../tdlib-purple.cpp:1925
+#: ../tdlib-purple.cpp:1945
 msgid "Do not clean up inline downloads"
 msgstr "Не прибирати файли, завантажені в розмові"
 
 #. TRANSLATOR: Account settings, value for large file downloads
-#: ../tdlib-purple.cpp:1934
+#: ../tdlib-purple.cpp:1954
 msgid "Ask"
 msgstr "Запитати"
 
 #. TRANSLATOR: Account settings, value for large file downloads
-#: ../tdlib-purple.cpp:1936
+#: ../tdlib-purple.cpp:1956
 msgid "Discard"
 msgstr "Відкинути"
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:1939
+#: ../tdlib-purple.cpp:1959
 msgid "Bigger inline file downloads"
 msgstr "Файли понад обмеження"
 
 #. TRANSLATOR: Account settings, key (boolean). The password is the one of the account's settings, not Telegram's two-step verification password.
-#: ../tdlib-purple.cpp:1943
+#: ../tdlib-purple.cpp:1963
 msgid ""
 "Encrypt the local database with the password (takes effect at reconnect)"
 msgstr "Шифрувати локальну базу даних паролем (діє після перепідключення)"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:1948
+#: ../tdlib-purple.cpp:1968
 msgid "Enable secret chats (takes effect at reconnect)"
 msgstr "Увімкнути секретні розмови (діє після перепідключення)"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:1955
+#: ../tdlib-purple.cpp:1975
 msgid "Show animated stickers"
 msgstr "Показувати анімовані наліпки"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:1961
+#: ../tdlib-purple.cpp:1981
 msgid "Show self-destructing messages anyway"
 msgstr "Усе одно показувати повідомлення, що самознищуються"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:1966
+#: ../tdlib-purple.cpp:1986
 msgid "Strike out deleted messages in Pidgin, rather than remove them"
 msgstr "Перекреслювати видалені повідомлення в Pidgin, а не прибирати їх"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:1971
+#: ../tdlib-purple.cpp:1991
 msgid "Show messages from channels and groups you have not joined"
 msgstr "Показувати повідомлення з каналів і груп, до яких ви не приєдналися"
 
 #. TRANSLATOR: Account settings, key (boolean). Of a file sent by file transfer ("Send File..."): told by its content, as a pasted one is; otherwise it goes as a file.
-#: ../tdlib-purple.cpp:1977
+#: ../tdlib-purple.cpp:1997
 msgid "Send a file as a picture, video or voice message when it is one"
 msgstr ""
 "Надсилати файл як зображення, відео чи голосове повідомлення, якщо він ним є"
 
 #. TRANSLATOR: Account settings, key (boolean). Custom emoji are pictures of their own, each standing for an ordinary emoji.
-#: ../tdlib-purple.cpp:1983
+#: ../tdlib-purple.cpp:2003
 msgid "Show custom emoji in reactions as ordinary emoji"
 msgstr "Показувати власні емодзі в реакціях як звичайні"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:1990
+#: ../tdlib-purple.cpp:2010
 msgid "Send read receipts"
 msgstr "Надсилати сповіщення про прочитання"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2005
+#: ../tdlib-purple.cpp:2025
 msgid "Current password"
 msgstr "Поточний пароль"
 
 #. TRANSLATOR: 2FA settings, key
 #. TRANSLATOR: Database password dialog, key
-#: ../tdlib-purple.cpp:2007 ../tdlib-purple.cpp:2098
+#: ../tdlib-purple.cpp:2027 ../tdlib-purple.cpp:2118
 msgid "New password"
 msgstr "Новий пароль"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2009
+#: ../tdlib-purple.cpp:2029
 msgid "Repeat password"
 msgstr "Повторіть пароль"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2011
+#: ../tdlib-purple.cpp:2031
 msgid "Password hint"
 msgstr "Підказка до пароля"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2013
+#: ../tdlib-purple.cpp:2033
 msgid "Recovery e-mail"
 msgstr "Адреса для відновлення"
 
 #. TRANSLATOR: 2FA settings, primary content (after mistype)
 #. TRANSLATOR: Database password dialog, primary content (after mistype)
-#: ../tdlib-purple.cpp:2032 ../tdlib-purple.cpp:2074
+#: ../tdlib-purple.cpp:2052 ../tdlib-purple.cpp:2094
 msgid "Please enter same password twice"
 msgstr "Введіть той самий пароль двічі"
 
 #. TRANSLATOR: 2FA settings, primary content
-#: ../tdlib-purple.cpp:2063
+#: ../tdlib-purple.cpp:2083
 msgid "Enter new password and recovery e-mail address"
 msgstr "Введіть новий пароль та адресу електронної пошти для відновлення"
 
 #. TRANSLATOR: Database password dialog, key
-#: ../tdlib-purple.cpp:2100
+#: ../tdlib-purple.cpp:2120
 msgid "Confirm password"
 msgstr "Підтвердження пароля"
 
 #. TRANSLATOR: Database password dialog, secondary content
-#: ../tdlib-purple.cpp:2106
+#: ../tdlib-purple.cpp:2126
 msgid ""
 "The local database is encrypted with the new password, which becomes the "
 "account's."
@@ -2465,17 +2489,17 @@ msgstr ""
 "запису."
 
 #. TRANSLATOR: Database password dialog, primary content
-#: ../tdlib-purple.cpp:2121
+#: ../tdlib-purple.cpp:2141
 msgid "Change the local database's password"
 msgstr "Змінити пароль локальної бази даних"
 
 #. TRANSLATOR: 2FA settings, title
-#: ../tdlib-purple.cpp:2130
+#: ../tdlib-purple.cpp:2150
 msgid "Configure two-factor authentication..."
 msgstr "Налаштувати двофакторну автентифікацію..."
 
 #. TRANSLATOR: Account action, opening the dialog of the database's password
-#: ../tdlib-purple.cpp:2134
+#: ../tdlib-purple.cpp:2154
 msgid "Change the database password..."
 msgstr "Змінити пароль бази даних..."
 
