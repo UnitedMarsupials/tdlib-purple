@@ -1612,6 +1612,18 @@ static void quitting(void *)
     }
 }
 
+// A tab kept of an account deleted: logging, as Pidgin's menu still turns on, would log with no
+// account, which libpurple's logger cannot do
+static const char DELETED_ACCOUNT_KEY[]       = "tdlib-purple-account-deleted";
+static bool       g_conversationUpdatedHooked = false;
+
+static void conversationUpdated(PurpleConversation *conv, PurpleConvUpdateType type, void *)
+{
+    if ((type == PURPLE_CONV_UPDATE_LOGGING) && purple_conversation_get_data(conv, DELETED_ACCOUNT_KEY) &&
+        purple_conversation_is_logging(conv))
+        purple_conversation_set_logging(conv, FALSE);
+}
+
 // An account deleted, libpurple closes its tabs next, and frees it after. They stay open, as their
 // logs are kept: told so while it is still there to log it, then let go of the log, which points
 // at the account, and of the account itself, which libpurple's loop closing them goes by.
@@ -1644,7 +1656,12 @@ static void accountRemoved(PurpleAccount *account, void *)
         purple_conversation_set_logging(conv, FALSE);
         purple_conversation_close_logs(conv);
         purple_conversation_set_account(conv, nullptr);
+        purple_conversation_set_data(conv, DELETED_ACCOUNT_KEY, GINT_TO_POINTER(1));
     }
+    if (!ours.empty() && !g_conversationUpdatedHooked && g_plugin)
+        g_conversationUpdatedHooked = purple_signal_connect(purple_conversations_get_handle(), "conversation-updated",
+                                                            g_plugin, PURPLE_CALLBACK(conversationUpdated),
+                                                            nullptr) != 0;
 }
 
 // The first of our accounts connected, if any
@@ -1726,8 +1743,9 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
     purple_signal_connect(purple_accounts_get_handle(), "account-removed", plugin,
                           PURPLE_CALLBACK(accountRemoved), nullptr);
-    g_plugin           = plugin;
-    g_chatJoinedHooked = false;
+    g_plugin                    = plugin;
+    g_chatJoinedHooked          = false;
+    g_conversationUpdatedHooked = false;
 
     purple_cmd_register("kick", "s", PURPLE_CMD_P_PLUGIN,
                         (PurpleCmdFlag)(PURPLE_CMD_FLAG_CHAT | PURPLE_CMD_FLAG_PRPL_ONLY),
