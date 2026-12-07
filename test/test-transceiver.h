@@ -143,6 +143,9 @@ object_ptr<updateMessageSendSucceeded> makeUpdateMessageSendSucceeded(object_ptr
                                                                       std::int64_t oldMessageId);
 object_ptr<updateChatTitle> makeUpdateChatTitle(std::int64_t chatId, const std::string &title);
 object_ptr<error> makeError(std::int32_t code, const std::string &message);
+object_ptr<updateMessageSendFailed> makeUpdateMessageSendFailed(object_ptr<message> &&message,
+                                                                std::int64_t oldMessageId, std::int32_t code,
+                                                                const std::string &errorMessage);
 // A file Telegram has, downloaded here if it has a path
 object_ptr<file> makeFile(std::int32_t id, std::int64_t size, const std::string &path = "",
                           const std::string &uniqueId = "bleh");

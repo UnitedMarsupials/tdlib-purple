@@ -1501,6 +1501,17 @@ object_ptr<updateChatTitle> makeUpdateChatTitle(std::int64_t chatId, const std::
     return result;
 }
 
+object_ptr<updateMessageSendFailed> makeUpdateMessageSendFailed(object_ptr<message> &&message,
+                                                                std::int64_t oldMessageId, std::int32_t code,
+                                                                const std::string &errorMessage)
+{
+    auto result = make_object<updateMessageSendFailed>();
+    result->message_        = std::move(message);
+    result->old_message_id_ = oldMessageId;
+    result->error_          = makeError(code, errorMessage);
+    return result;
+}
+
 object_ptr<error> makeError(std::int32_t code, const std::string &message)
 {
     auto result = make_object<error>();

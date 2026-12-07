@@ -23,7 +23,7 @@ protected:
     void confirmSent(uint64_t sending, const std::string &path, size_t size = 10000)
     {
         tgl.reply(sending, makeMessage(10, selfId, chatIds[0], true, 1, makeTextMessage("")));
-        tgl.update(make_object<updateMessageSendSucceeded>(
+        tgl.update(makeUpdateMessageSendSucceeded(
             makeMessage(20, selfId, chatIds[0], true, 1, makeTextMessage("")), 10));
         prpl.verifyEvents(XferCompletedEvent(path, TRUE, size), XferEndEvent(path));
     }
@@ -428,7 +428,7 @@ TEST_F(FileTransferTest, SendFile_DoneWhenSent)
     tgl.reply(sending, makeMessage(sendingId, selfId, chatIds[0], true, 1, makeTextMessage("")));
     prpl.verifyNoEvents();
 
-    tgl.update(make_object<updateMessageSendSucceeded>(
+    tgl.update(makeUpdateMessageSendSucceeded(
         makeMessage(20, selfId, chatIds[0], true, 1, makeTextMessage("")), sendingId));
     prpl.verifyEvents(XferCompletedEvent(PATH, TRUE, 10000), XferEndEvent(PATH));
 }
@@ -440,9 +440,8 @@ TEST_F(FileTransferTest, SendFile_SendFailed)
 
     uint64_t sending = sendDocument();
     tgl.reply(sending, makeMessage(sendingId, selfId, chatIds[0], true, 1, makeTextMessage("")));
-    tgl.update(make_object<updateMessageSendFailed>(
-        makeMessage(20, selfId, chatIds[0], true, 2, makeTextMessage("")), sendingId,
-        make_object<error>(100, "error")));
+    tgl.update(makeUpdateMessageSendFailed(makeMessage(20, selfId, chatIds[0], true, 2, makeTextMessage("")),
+                                           sendingId, 100, "error"));
     prpl.verifyEvents(
         XferRemoteCancelEvent(PATH),
         NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
@@ -463,7 +462,24 @@ TEST_F(FileTransferTest, SendFile_CancelledWhileSending)
     prpl.verifyEvents(XferLocalCancelEvent(PATH));
     tgl.verifyRequest(td::td_api::deleteMessages(chatIds[0], {sendingId}, true));
 
-    tgl.update(make_object<updateDeleteMessages>(chatIds[0], std::vector<int64_t>{sendingId}, true, false));
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], sendingId, true, false));
+    prpl.verifyNoEvents();
+}
+
+// Its message deleted elsewhere while being sent, the transfer is not done
+TEST_F(FileTransferTest, SendFile_DeletedWhileSending)
+{
+    const int64_t sendingId = 10;
+    loginWithOneContact();
+
+    uint64_t sending = sendDocument();
+    tgl.reply(sending, makeMessage(sendingId, selfId, chatIds[0], true, 1, makeTextMessage("")));
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], sendingId, true, false));
+    prpl.verifyEvents(XferRemoteCancelEvent(PATH));
+    tgl.verifyNoRequests();
+
+    tgl.update(makeUpdateMessageSendSucceeded(makeMessage(20, selfId, chatIds[0], true, 1, makeTextMessage("")),
+                                              sendingId));
     prpl.verifyNoEvents();
 }
 

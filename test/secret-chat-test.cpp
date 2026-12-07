@@ -239,7 +239,7 @@ TEST_F(SecretChatTest, SendFile)
         )
     ));
     tgl.reply(sending, makeMessage(10, selfId, secretChatChatId, true, 1, makeTextMessage("")));
-    tgl.update(make_object<updateMessageSendSucceeded>(
+    tgl.update(makeUpdateMessageSendSucceeded(
         makeMessage(20, selfId, secretChatChatId, true, 1, makeTextMessage("")), 10));
     prpl.verifyEvents(XferCompletedEvent(PATH, TRUE, 9000), XferEndEvent(PATH));
 }
