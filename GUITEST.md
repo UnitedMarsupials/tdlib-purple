@@ -255,6 +255,13 @@ Open the dialog once more and look through the list.
   forwarding joins the room" under it. Forward to a closed WhatsApp group: its window opens and the
   message arrives there.
 
+Forward a video with a caption to a WhatsApp group, open and closed, and to an IRC room.
+
+* In the WhatsApp group the caption arrives, then the video, as a file sent there. Log: `Sending
+  <path> to <group> of <account>`.
+* To IRC, which sends no files into rooms, neither goes: the Telegram chat says "The message was not
+  forwarded to …: files cannot be sent there".
+
 ### M3. Files of a message
 
 On a photo: "Copy the image", paste into another program; "Save Image...", check the name it

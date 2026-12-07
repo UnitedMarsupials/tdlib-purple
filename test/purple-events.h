@@ -98,6 +98,8 @@ enum class PurpleEventType: uint8_t {
     ServGotChat,
     ServGotIm,
     ConversationSend,
+    SendFile,
+    ChatSendFile,
     ServGotJoinedChat,
     BuddyTypingStart,
     BuddyTypingStop,
@@ -454,6 +456,24 @@ struct ConversationSendEvent: PurpleEvent {
     ConversationSendEvent(PurpleConversationType type, PurpleAccount *account, const std::string &name,
                           const std::string &message)
     : PurpleEvent(PurpleEventType::ConversationSend), type(type), account(account), name(name), message(message) {}
+};
+
+struct SendFileEvent: PurpleEvent {
+    PurpleAccount *account;
+    std::string    who;
+    std::string    file;
+
+    SendFileEvent(PurpleAccount *account, const std::string &who, const std::string &file)
+    : PurpleEvent(PurpleEventType::SendFile), account(account), who(who), file(file) {}
+};
+
+struct ChatSendFileEvent: PurpleEvent {
+    PurpleAccount *account;
+    int            id;
+    std::string    file;
+
+    ChatSendFileEvent(PurpleAccount *account, int id, const std::string &file)
+    : PurpleEvent(PurpleEventType::ChatSendFile), account(account), id(id), file(file) {}
 };
 
 struct ServGotJoinedChatEvent: public PurpleEvent {

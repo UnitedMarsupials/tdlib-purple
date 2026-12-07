@@ -1107,7 +1107,7 @@ TEST_F(MessageLinkTest, ForwardToAnotherAccount)
 
     // A buddy of another, connected, account
     PurpleAccount   *other = purple_account_new("other", "prpl-other");
-    PurpleConnection otherConnection;
+    PurpleConnection otherConnection = {};
     otherConnection.state   = PURPLE_CONNECTED;
     otherConnection.account = other;
     other->gc = &otherConnection;
@@ -1127,15 +1127,15 @@ TEST_F(MessageLinkTest, ForwardToAnotherAccount)
                               "<b>Forwarded from Gottfried Leibniz:</b>\nhello")
     );
 
-    // A file cannot go where files cannot be sent: said so, in the message's chat
+    // A file cannot go where files cannot be sent, nor its caption without it: said so, in the
+    // message's chat
     client->forwardMessage(chat, message, to);
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
     tgl.reply(makeDocumentMessage(10000, "", false));
     prpl.verifyEvents(
-        ConversationSendEvent(PURPLE_CONV_TYPE_IM, other, "friend", "<b>Forwarded from Gottfried Leibniz:</b>\ncaption"),
         NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
         ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
-                               "The file of the message was not forwarded to Friend (other): files cannot be sent there.",
+                               "The message was not forwarded to Friend (other): files cannot be sent there",
                                PURPLE_MESSAGE_ERROR, 0)
     );
 
@@ -1184,7 +1184,7 @@ TEST_F(MessageLinkTest, ForwardToClosedChat)
     const MessageId message = MessageId::fromString("1");
 
     PurpleAccount   *other = otherAccount = purple_account_new("elsewhere", "prpl-other");
-    PurpleConnection otherConnection;
+    PurpleConnection otherConnection = {};
     otherConnection.state   = PURPLE_CONNECTED;
     otherConnection.account = other;
     other->gc = &otherConnection;
@@ -1232,6 +1232,97 @@ TEST_F(MessageLinkTest, ForwardToClosedChat)
     prpl.verifyEvents(ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "Room",
                                             "<b>Forwarded from Gottfried Leibniz:</b>\nagain"));
     purple_conversation_destroy(elsewhere);
+    purple_conversation_destroy(room);
+    prpl.discardEvents();
+    other->gc = nullptr;
+}
+
+// Whether the other protocol's chats take files, as its prpl tells
+static gboolean g_otherChatTakesFiles = TRUE;
+static gboolean otherChatCanReceiveFile(PurpleConnection *, int)
+{
+    return g_otherChatTakesFiles;
+}
+// Only told, by serv_chat_send_file's mock
+static void otherChatSendFile(PurpleConnection *, int, const char *)
+{
+}
+
+TEST_F(MessageLinkTest, ForwardFileToChat)
+{
+    loginWithOneContact();
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    const ChatId    chat    = ChatId::fromString(std::to_string(chatIds[0]).c_str());
+    const MessageId message = MessageId::fromString("1");
+
+    // A protocol whose chats take files
+    PurplePluginProtocolInfo otherInfo = {};
+    otherInfo.struct_size           = sizeof(otherInfo);
+    otherInfo.chat_send_file        = otherChatSendFile;
+    otherInfo.chat_can_receive_file = otherChatCanReceiveFile;
+    PurplePluginInfo otherPluginInfo = {};
+    otherPluginInfo.extra_info       = &otherInfo;
+    PurplePlugin otherPrpl = {};
+    otherPrpl.info         = &otherPluginInfo;
+    PurpleAccount   *other = otherAccount = purple_account_new("elsewhere", "prpl-other");
+    PurpleConnection otherConnection = {};
+    otherConnection.state   = PURPLE_CONNECTED;
+    otherConnection.account = other;
+    otherConnection.prpl    = &otherPrpl;
+    other->gc = &otherConnection;
+    PurpleTdClient::ForwardDestination to;
+    to.accountName = "elsewhere";
+    to.protocolId  = "prpl-other";
+    to.isChat      = true;
+    to.name        = "room";
+    to.label       = "Room (other)";
+    to.components  = {{"channel", "room"}};
+    PurpleConversation *room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
+    purple_conversation_get_chat_data(room)->id = 7;
+    prpl.discardEvents();
+
+    // Nothing until the file is fetched; then the caption, and the file into the chat by its id
+    client->forwardMessage(chat, message, to);
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+    prpl.verifyNoEvents();
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+    prpl.verifyEvents(
+        ConversationSendEvent(PURPLE_CONV_TYPE_CHAT, other, "room", "<b>Forwarded from Gottfried Leibniz:</b>\ncaption"),
+        ChatSendFileEvent(other, 7, "/path/video.mp4")
+    );
+
+    // Left while the file is fetched: neither goes, it is said so, and the chat is not entered again
+    client->forwardMessage(chat, message, to);
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    purple_conv_chat_left(purple_conversation_get_chat_data(room));
+    tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                               "The message was not forwarded to Room (other): the chat is no longer open",
+                               PURPLE_MESSAGE_ERROR, 0)
+    );
+    EXPECT_TRUE(takeJoinChatRequests().empty());
+    purple_conversation_destroy(room);
+
+    // A chat that takes no files gets neither, and it is said so
+    room = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, other, "room");
+    prpl.discardEvents();
+    g_otherChatTakesFiles = FALSE;
+    client->forwardMessage(chat, message, to);
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0), "The message was not forwarded to Room (other): files cannot be sent there",
+        PURPLE_MESSAGE_ERROR, 0
+    ));
+    tgl.verifyNoRequests();
+    g_otherChatTakesFiles = TRUE;
     purple_conversation_destroy(room);
     prpl.discardEvents();
     other->gc = nullptr;

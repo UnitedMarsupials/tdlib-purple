@@ -2883,15 +2883,22 @@ void PurpleTdClient::forwardToChat(ChatId chatId, MessageId messageId, ChatId to
     });
 }
 
-// Whether the account's protocol can send the buddy a file
-static bool canSendFile(PurpleAccount *account, const char *who)
+// Whether the account's protocol can send a file to the buddy, or into the chat where one is given
+static bool canSendFile(PurpleAccount *account, const char *who, PurpleConversation *chat)
 {
     PurpleConnection *gc   = purple_account_get_connection(account);
     PurplePlugin     *prpl = gc ? purple_connection_get_prpl(gc) : nullptr;
     if (!prpl)
         return false;
     PurplePluginProtocolInfo *info = PURPLE_PLUGIN_PROTOCOL_INFO(prpl);
-    return info && info->send_file && (!info->can_receive_file || info->can_receive_file(gc, who));
+    if (!info)
+        return false;
+    if (!chat)
+        return info->send_file && (!info->can_receive_file || info->can_receive_file(gc, who));
+    if (!PURPLE_PROTOCOL_PLUGIN_HAS_FUNC(info, chat_send_file) || !info->chat_send_file)
+        return false;
+    return !PURPLE_PROTOCOL_PLUGIN_HAS_FUNC(info, chat_can_receive_file) || !info->chat_can_receive_file ||
+           info->chat_can_receive_file(gc, purple_conv_chat_get_id(purple_conversation_get_chat_data(chat)));
 }
 
 // Forwards waiting for the chats they go to to be entered
@@ -2992,6 +2999,22 @@ void PurpleTdClient::forgetEnteringChats()
     g_enteringChats.clear();
 }
 
+// Into the chat, open; to the buddy, in a conversation opened if need be
+static void sendForwardedText(PurpleAccount *account, const PurpleTdClient::ForwardDestination &to,
+                              const std::string &html)
+{
+    if (to.isChat) {
+        PurpleConversation *conv = findOpenChat(account, to.name.c_str());
+        if (conv)
+            purple_conv_chat_send(purple_conversation_get_chat_data(conv), html.c_str());
+        return;
+    }
+    PurpleConversation *conv = purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, to.name.c_str(), account);
+    if (!conv)
+        conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, to.name.c_str());
+    purple_conv_im_send(purple_conversation_get_im_data(conv), html.c_str());
+}
+
 void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const ForwardDestination &to,
                                       TdObjectPtr object)
 {
@@ -3009,14 +3032,12 @@ void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const 
     // A chat left counts as closed
     PurpleConversation *conv = to.isChat ? findOpenChat(account, to.name.c_str()) :
                                purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, to.name.c_str(), account);
-    if (!conv && !to.isChat)
-        conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, to.name.c_str());
-    if (!conv && to.components.empty()) {
+    if (!conv && to.isChat && to.components.empty()) {
         // TRANSLATOR: In-chat error message, the reason a message was not forwarded to another account's chat.
         showForwardFailure(chatId, to.label, _("the chat is no longer open"));
         return;
     }
-    if (!conv) {
+    if (!conv && to.isChat) {
         // Closed: entered first, then sent to, as it is told joined
         enterChat(chatId, messageId, to, account, std::move(object));
         return;
@@ -3048,30 +3069,38 @@ void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const 
     std::string html = formatMessage(_("<b>Forwarded from {}:</b>"), escapeForDisplay(source));
     if (text && !text->text_.empty())
         html += "\n" + getMessageText(*text, nullptr, true);
-    if (to.isChat)
-        purple_conv_chat_send(purple_conversation_get_chat_data(conv), html.c_str());
-    else
-        purple_conv_im_send(purple_conversation_get_im_data(conv), html.c_str());
-
-    if (!hasFile)
+    if (!hasFile) {
+        sendForwardedText(account, to, html);
         return;
-    if (to.isChat || !canSendFile(account, to.name.c_str())) {
-        if (chat)
-            // TRANSLATOR: In-chat error message. Argument: where the message was forwarded to.
-            showChatNotification(m_data, *chat, formatMessage(_("The file of the message was not forwarded to {}: files cannot be sent there."),
-                                                              escapeForDisplay(to.label)).c_str(), PURPLE_MESSAGE_ERROR);
+    }
+    // The text and the file go together, or neither: the text only once the file is there to follow it
+    if (!canSendFile(account, to.name.c_str(), conv)) {
+        // TRANSLATOR: In-chat error message, the reason a message with a file was not forwarded to another account's buddy or chat.
+        showForwardFailure(chatId, to.label, _("files cannot be sent there"));
         return;
     }
     fetchMessageFile(chatId, messageId, std::string(),
-        [this, chatId, to](const std::string &path, const std::string &, bool, const std::string &error) {
+        [this, chatId, to, html](const std::string &path, const std::string &, bool, const std::string &error) {
             PurpleAccount *account = purple_accounts_find(to.accountName.c_str(), to.protocolId.c_str());
             if (path.empty() || !account || !purple_account_is_connected(account)) {
                 showForwardFailure(chatId, to.label, path.empty() ? error : _("the account is not connected"));
                 return;
             }
+            // Left while the file was fetched, it is not entered again
+            PurpleConversation *conv = to.isChat ? findOpenChat(account, to.name.c_str()) : nullptr;
+            if (to.isChat && !conv) {
+                // TRANSLATOR: In-chat error message, the reason a message was not forwarded to another account's chat.
+                showForwardFailure(chatId, to.label, _("the chat is no longer open"));
+                return;
+            }
+            sendForwardedText(account, to, html);
+            PurpleConnection *gc = purple_account_get_connection(account);
             purple_debug_misc(config::pluginId, "Sending %s to %s of %s\n", path.c_str(), to.name.c_str(),
                               to.accountName.c_str());
-            serv_send_file(purple_account_get_connection(account), to.name.c_str(), path.c_str());
+            if (conv)
+                serv_chat_send_file(gc, purple_conv_chat_get_id(purple_conversation_get_chat_data(conv)), path.c_str());
+            else
+                serv_send_file(gc, to.name.c_str(), path.c_str());
         });
 }
 
