@@ -1475,12 +1475,87 @@ static void bottomReached(PurpleConversation *conv)
         tdClient->showLaterMessages(conv);
 }
 
-// The newest messages asked for, from the menu of the tabs, in a tab that stops short of them
-// The menu of the conversation's tab opened, in Pidgin
+// The buddy list's entry of a conversation, as Pidgin's Conversation > More menu finds it
+static PurpleBlistNode *findConversationNode(PurpleAccount *account, PurpleConversationType type, const char *name)
+{
+    if (type == PURPLE_CONV_TYPE_CHAT) {
+        PurpleChat *chat = purple_blist_find_chat(account, name);
+        return chat ? PURPLE_BLIST_NODE(chat) : nullptr;
+    }
+    PurpleBuddy *buddy = purple_find_buddy(account, name);
+    return buddy ? PURPLE_BLIST_NODE(buddy) : nullptr;
+}
+
+// An item of the entry's menu picked from the tab's: the entry and its menu found anew, as either
+// may be gone or changed by then, and the item by its labels
+static void pickNodeMenuItem(const std::string &accountName, PurpleConversationType type, const std::string &name,
+                             const std::vector<std::string> &labels)
+{
+    PurpleAccount   *account = purple_accounts_find(accountName.c_str(), config::pluginId);
+    PurpleBlistNode *node    = account ? findConversationNode(account, type, name.c_str()) : nullptr;
+    if (!node)
+        return;
+    GList            *menu  = tgprpl_blist_node_menu(node);
+    GList            *level = menu;
+    PurpleMenuAction *found = nullptr;
+    for (const std::string &label: labels) {
+        found = nullptr;
+        for (GList *item = level; item && !found; item = item->next) {
+            auto *action = static_cast<PurpleMenuAction *>(item->data);
+            if (action && action->label && (label == action->label))
+                found = action;
+        }
+        if (!found)
+            break;
+        level = found->children;
+    }
+    if (found && found->callback)
+        reinterpret_cast<void (*)(PurpleBlistNode *, gpointer)>(found->callback)(node, found->data);
+    g_list_free_full(menu, reinterpret_cast<GDestroyNotify>(purple_menu_action_free));
+}
+
+static void addNodeMenuItems(std::vector<MenuItem> &items, GList *menu, PurpleConversation *conv,
+                             const std::vector<std::string> &labels)
+{
+    for (GList *entry = menu; entry; entry = entry->next) {
+        auto *action = static_cast<PurpleMenuAction *>(entry->data);
+        // Separators, and what the tab's own items have already
+        if (!action || !action->label || std::any_of(items.begin(), items.end(), [action](const MenuItem &item) {
+                return item.label == action->label;
+            }))
+            continue;
+        MenuItem                 item;
+        std::vector<std::string> path = labels;
+        item.label = action->label;
+        path.push_back(item.label);
+        if (action->children)
+            addNodeMenuItems(item.submenu, action->children, conv, path);
+        else
+            item.action = [accountName = std::string(purple_account_get_username(purple_conversation_get_account(conv))),
+                           type = purple_conversation_get_type(conv), name = std::string(purple_conversation_get_name(conv)),
+                           path]() {
+                pickNodeMenuItem(accountName, type, name, path);
+            };
+        items.push_back(std::move(item));
+    }
+}
+
+// The menu of the conversation's tab opened, in Pidgin: the tab's own items, such as going to the
+// newest messages in a tab that stops short of them, then all of the buddy list's menu of its
+// entry, as Conversation > More has it
 static std::vector<MenuItem> tabMenuAsked(PurpleConversation *conv)
 {
-    PurpleTdClient *tdClient = getTdClient(conv);
-    return tdClient ? tdClient->getTabMenu(conv) : std::vector<MenuItem>();
+    PurpleTdClient       *tdClient = getTdClient(conv);
+    std::vector<MenuItem> items    = tdClient ? tdClient->getTabMenu(conv) : std::vector<MenuItem>();
+    PurpleBlistNode      *node     = findConversationNode(purple_conversation_get_account(conv),
+                                                          purple_conversation_get_type(conv),
+                                                          purple_conversation_get_name(conv));
+    if (node) {
+        GList *menu = tgprpl_blist_node_menu(node);
+        addNodeMenuItems(items, menu, conv, {});
+        g_list_free_full(menu, reinterpret_cast<GDestroyNotify>(purple_menu_action_free));
+    }
+    return items;
 }
 
 // A tab shown or no longer shown, in Pidgin

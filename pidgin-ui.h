@@ -256,6 +256,8 @@ struct MenuItem {
 // Asked for the items of ours in the menu of a window's tabs, as it opens on the conversation's tab
 using TabMenuHandler = std::vector<MenuItem> (*)(PurpleConversation *conv);
 void setTabMenuHandler(TabMenuHandler handler);
+// Ours of the tab's menu, as it would be opened on the conversation's tab; none without Pidgin
+std::vector<MenuItem> getTabMenuItems(PurpleConversation *conv);
 
 // The menu GTK opens on a tab's text, right-clicked within a message: a placeholder at its end
 // waits for the message's items, which are added only if the menu is still there by then

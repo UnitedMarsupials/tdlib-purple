@@ -2,6 +2,8 @@
 #include "fixture.h"
 #include "libpurple-mock.h"
 #include "td-client.h"
+#include "pidgin-ui.h"
+#include <algorithm>
 #include <glib/gstrfuncs.h>
 #include <glib/gstdio.h>
 #include <unistd.h>
@@ -166,6 +168,41 @@ TEST_F(GroupChatTest, BasicGroupReceiveTextAndReply)
 }
 
 #ifndef NoPidgin
+// The tab's menu has all of the group's own menu in the buddy list, each item doing the same
+TEST_F(GroupChatTest, TabMenuHasGroupMenu)
+{
+    loginWithBasicGroup();
+    tgl.update(standardUpdateUserNoPhone(0));
+    tgl.update(make_object<updateNewMessage>(
+        makeMessage(10000, userIds[0], groupChatId, false, 12345, makeTextMessage("Hello"))
+    ));
+    tgl.verifyRequest(viewMessages(groupChatId, {10000}, nullptr, true));
+    prpl.discardEvents();
+    PurpleConversation *conv = purple_find_chat(connection, 1);
+    PurpleChat         *chat = purple_blist_find_chat(account, groupChatPurpleName.c_str());
+    ASSERT_NE(nullptr, conv);
+    ASSERT_NE(nullptr, chat);
+
+    std::vector<MenuItem> tabMenu = getTabMenuItems(conv);
+    GList                *actions = pluginInfo().blist_node_menu(&chat->node);
+    ASSERT_NE(nullptr, actions);
+    for (GList *entry = actions; entry; entry = entry->next) {
+        auto *action = static_cast<PurpleMenuAction *>(entry->data);
+        if (action && action->label)
+            EXPECT_EQ(1, std::count_if(tabMenu.begin(), tabMenu.end(), [action](const MenuItem &item) {
+                return item.label == action->label;
+            })) << action->label;
+    }
+    g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+
+    auto mediaItem = std::find_if(tabMenu.begin(), tabMenu.end(), [](const MenuItem &item) {
+        return item.label == "Stop downloading media automatically";
+    });
+    ASSERT_NE(tabMenu.end(), mediaItem);
+    mediaItem->action();
+    EXPECT_STREQ("no", purple_blist_node_get_string(&chat->node, "tdlib-download-media"));
+}
+
 TEST_F(GroupChatTest, BasicGroupReceivePhoto)
 {
     const int32_t date         = 12345;

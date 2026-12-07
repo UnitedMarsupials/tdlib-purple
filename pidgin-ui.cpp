@@ -3462,6 +3462,11 @@ void setTabMenuHandler(TabMenuHandler handler)
     g_tabMenuHandler = handler;
 }
 
+std::vector<MenuItem> getTabMenuItems(PurpleConversation *conv)
+{
+    return (g_tabMenuHandler && isOurConversation(conv)) ? g_tabMenuHandler(conv) : std::vector<MenuItem>();
+}
+
 static void deleteTabItems(gpointer data)
 {
     delete static_cast<std::vector<GtkWidget *> *>(data);
@@ -3506,9 +3511,7 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
         PidginConversation *gtkconv = p_pidgin_conv_window_get_gtkconv_at_index(
             win, p_pidgin_conv_get_tab_at_xy(win, event->x_root, event->y_root, nullptr));
         PurpleConversation *conv    = gtkconv ? gtkconv->active_conv : nullptr;
-        std::vector<MenuItem> items;
-        if (isOurConversation(conv))
-            items = g_tabMenuHandler(conv);
+        std::vector<MenuItem> items = getTabMenuItems(conv);
         if (!items.empty()) {
             GtkWidget *separator = p_gtk_separator_menu_item_new();
             p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), separator);
@@ -4974,6 +4977,11 @@ void setBottomReachedHandler(BottomReachedHandler)
 
 void setTabMenuHandler(TabMenuHandler)
 {
+}
+
+std::vector<MenuItem> getTabMenuItems(PurpleConversation *)
+{
+    return {};
 }
 
 void fillOpenMenu(const OpenMenuRef &, const std::vector<MenuItem> &)
