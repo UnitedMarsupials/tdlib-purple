@@ -537,6 +537,12 @@ being received.
 * Log: `Started uploading`, `Finishing uploading`, then `send succeeded` for its message;
   `Cancelling download` for the one cancelled.
 
+Open a document from its link in a conversation, then choose the account's "Open the folder of
+downloaded files" from Pidgin's Accounts menu.
+
+* The desktop's file manager, or whatever is set to open folders, opens the account's folder
+  (`~/.purple/tdlib/+<phone>`); the document is in its `documents` folder.
+
 ### F5. Stickers and custom emoji
 
 Have someone send an animated sticker, a video sticker and a message with custom emoji: the

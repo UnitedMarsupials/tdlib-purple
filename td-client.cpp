@@ -3689,6 +3689,23 @@ void PurpleTdClient::openPhotoFile(const td::td_api::file *photo, FileUse use)
         });
 }
 
+void PurpleTdClient::openDownloadsFolder()
+{
+    // TDLib keeps what is downloaded, each kind in a folder of its own, next to its database
+    std::string folder = getBaseDatabasePath() + G_DIR_SEPARATOR_S + purple_account_get_username(m_account);
+    if (!g_file_test(folder.c_str(), G_FILE_TEST_IS_DIR)) {
+        // TRANSLATOR: Error dialog, after the account action opening the folder of downloaded files. Argument is its full path.
+        std::string message = formatMessage(_("There is no folder {} yet."), folder);
+        purple_notify_error(purple_account_get_connection(m_account), config::pluginName,
+                            // TRANSLATOR: Error dialog, primary content, after the account action opening the folder of downloaded files.
+                            _("Cannot open the folder of downloaded files"), message.c_str());
+        return;
+    }
+    std::string uri = makeFileUri(folder);
+    purple_debug_misc(config::pluginId, "Opening %s\n", uri.c_str());
+    purple_notify_uri(purple_account_get_connection(m_account), uri.c_str());
+}
+
 void PurpleTdClient::finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error)
 {
     std::string reason = error;
