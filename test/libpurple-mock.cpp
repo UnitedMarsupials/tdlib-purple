@@ -2183,10 +2183,12 @@ void serv_send_file(PurpleConnection *gc, const char *who, const char *file)
     EVENT(SendFileEvent, gc->account, who, file);
 }
 
+#if PURPLE_VERSION_CHECK(2,14,0)
 void serv_chat_send_file(PurpleConnection *gc, int id, const char *file)
 {
     EVENT(ChatSendFileEvent, gc->account, id, file);
 }
+#endif
 
 void purple_conv_im_send(PurpleConvIm *im, const char *message)
 {

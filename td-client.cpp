@@ -2895,10 +2895,15 @@ static bool canSendFile(PurpleAccount *account, const char *who, PurpleConversat
         return false;
     if (!chat)
         return info->send_file && (!info->can_receive_file || info->can_receive_file(gc, who));
+#if PURPLE_VERSION_CHECK(2,14,0)
     if (!PURPLE_PROTOCOL_PLUGIN_HAS_FUNC(info, chat_send_file) || !info->chat_send_file)
         return false;
     return !PURPLE_PROTOCOL_PLUGIN_HAS_FUNC(info, chat_can_receive_file) || !info->chat_can_receive_file ||
            info->chat_can_receive_file(gc, purple_conv_chat_get_id(purple_conversation_get_chat_data(chat)));
+#else
+    // Files into chats came with libpurple 2.14
+    return false;
+#endif
 }
 
 // Forwards waiting for the chats they go to to be entered
@@ -3074,7 +3079,7 @@ void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const 
         return;
     }
     // The text and the file go together, or neither: the text only once the file is there to follow it
-    if (!canSendFile(account, to.name.c_str(), conv)) {
+    if (!canSendFile(account, to.name.c_str(), to.isChat ? conv : nullptr)) {
         // TRANSLATOR: In-chat error message, the reason a message with a file was not forwarded to another account's buddy or chat.
         showForwardFailure(chatId, to.label, _("files cannot be sent there"));
         return;
@@ -3097,10 +3102,12 @@ void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const 
             PurpleConnection *gc = purple_account_get_connection(account);
             purple_debug_misc(config::pluginId, "Sending %s to %s of %s\n", path.c_str(), to.name.c_str(),
                               to.accountName.c_str());
-            if (conv)
-                serv_chat_send_file(gc, purple_conv_chat_get_id(purple_conversation_get_chat_data(conv)), path.c_str());
-            else
+            if (!conv)
                 serv_send_file(gc, to.name.c_str(), path.c_str());
+#if PURPLE_VERSION_CHECK(2,14,0)
+            else
+                serv_chat_send_file(gc, purple_conv_chat_get_id(purple_conversation_get_chat_data(conv)), path.c_str());
+#endif
         });
 }
 

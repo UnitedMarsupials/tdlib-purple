@@ -1237,6 +1237,65 @@ TEST_F(MessageLinkTest, ForwardToClosedChat)
     other->gc = nullptr;
 }
 
+// Only told, by serv_send_file's mock
+static void otherSendFile(PurpleConnection *, const char *, const char *)
+{
+}
+
+// A buddy's file goes by the protocol's buddy files, its conversation open or not, though its chats
+// take none
+TEST_F(MessageLinkTest, ForwardFileToBuddy)
+{
+    loginWithOneContact();
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    const ChatId    chat    = ChatId::fromString(std::to_string(chatIds[0]).c_str());
+    const MessageId message = MessageId::fromString("1");
+
+    PurplePluginProtocolInfo otherInfo = {};
+    otherInfo.struct_size = sizeof(otherInfo);
+    otherInfo.send_file   = otherSendFile;
+    PurplePluginInfo otherPluginInfo = {};
+    otherPluginInfo.extra_info       = &otherInfo;
+    PurplePlugin otherPrpl = {};
+    otherPrpl.info         = &otherPluginInfo;
+    PurpleAccount   *other = otherAccount = purple_account_new("elsewhere", "prpl-other");
+    PurpleConnection otherConnection = {};
+    otherConnection.state   = PURPLE_CONNECTED;
+    otherConnection.account = other;
+    otherConnection.prpl    = &otherPrpl;
+    other->gc = &otherConnection;
+    PurpleTdClient::ForwardDestination to;
+    to.accountName = "elsewhere";
+    to.protocolId  = "prpl-other";
+    to.name        = "friend";
+    to.label       = "Friend (other)";
+
+    for (bool open: {false, true}) {
+        client->forwardMessage(chat, message, to);
+        tgl.verifyRequest(getMessage(chatIds[0], messageId));
+        tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+        prpl.verifyNoEvents();
+        tgl.verifyRequest(getMessage(chatIds[0], messageId));
+        tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+        if (!open)
+            prpl.verifyEvents(
+                NewConversationEvent(PURPLE_CONV_TYPE_IM, other, "friend"),
+                ConversationSendEvent(PURPLE_CONV_TYPE_IM, other, "friend",
+                                      "<b>Forwarded from Gottfried Leibniz:</b>\ncaption"),
+                SendFileEvent(other, "friend", "/path/video.mp4")
+            );
+        else
+            prpl.verifyEvents(
+                ConversationSendEvent(PURPLE_CONV_TYPE_IM, other, "friend",
+                                      "<b>Forwarded from Gottfried Leibniz:</b>\ncaption"),
+                SendFileEvent(other, "friend", "/path/video.mp4")
+            );
+    }
+    other->gc = nullptr;
+}
+
+#if PURPLE_VERSION_CHECK(2,14,0)
 // Whether the other protocol's chats take files, as its prpl tells
 static gboolean g_otherChatTakesFiles = TRUE;
 static gboolean otherChatCanReceiveFile(PurpleConnection *, int)
@@ -1327,6 +1386,7 @@ TEST_F(MessageLinkTest, ForwardFileToChat)
     prpl.discardEvents();
     other->gc = nullptr;
 }
+#endif
 
 // Telegram's own links, handed to libpurple as by a web browser's handler for tg: links
 class TelegramLinkTest: public CommTest {
