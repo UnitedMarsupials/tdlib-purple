@@ -193,6 +193,11 @@ FRONT_END_FUNCTION(pidgin_create_prpl_icon);
 FRONT_END_FUNCTION(gtk_cell_renderer_pixbuf_new);
 FRONT_END_FUNCTION(gdk_pixbuf_get_type);
 static bool g_chooserIcons = false;
+FRONT_END_FUNCTION(gtk_tree_model_get_path);
+FRONT_END_FUNCTION(gtk_tree_path_free);
+FRONT_END_FUNCTION(gtk_tree_path_compare);
+FRONT_END_FUNCTION(gtk_tree_view_scroll_to_cell);
+static bool g_chooserArrows = false;
 FRONT_END_FUNCTION(gtk_text_buffer_get_tag_table);
 FRONT_END_FUNCTION(gtk_text_tag_table_lookup);
 FRONT_END_FUNCTION(gtk_text_buffer_create_tag);
@@ -757,6 +762,8 @@ void pidginUiLoad(PurplePlugin *plugin)
                 LOOK_UP(gtk_scrolled_window_set_policy) && LOOK_UP(gtk_box_pack_start) &&
                 LOOK_UP(gtk_widget_show_all) && LOOK_UP(gtk_widget_destroy) &&
                 LOOK_UP(g_signal_connect_data) && LOOK_UP(gtk_container_add);
+    g_chooserArrows = g_chooser && LOOK_UP(gtk_tree_model_get_path) && LOOK_UP(gtk_tree_path_free) &&
+                      LOOK_UP(gtk_tree_path_compare) && LOOK_UP(gtk_tree_view_scroll_to_cell);
     // The protocols' icons only if all of these are there
     g_chooserIcons = LOOK_UP(pidgin_create_prpl_icon) && LOOK_UP(gtk_cell_renderer_pixbuf_new) &&
                      LOOK_UP(gdk_pixbuf_get_type);
@@ -4233,6 +4240,52 @@ static void listSearchChanged(GtkEditable *, gpointer data)
                                          &first);
 }
 
+// Up and Down in the search field go through the list as narrowed down, what is typed staying where
+// it is, so that the one picked can be changed without leaving it
+static gboolean listSearchKeyPressed(GtkWidget *, GdkEventKey *event, gpointer data)
+{
+    const bool up   = (event->keyval == GDK_Up) || (event->keyval == GDK_KP_Up);
+    const bool down = (event->keyval == GDK_Down) || (event->keyval == GDK_KP_Down);
+    if ((!up && !down) || (event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_MOD1_MASK)))
+        return FALSE;
+    ListChooser      *chooser   = static_cast<ListChooser *>(data);
+    GtkTreeView      *view      = reinterpret_cast<GtkTreeView *>(chooser->view);
+    GtkTreeSelection *selection = p_gtk_tree_view_get_selection(view);
+    GtkTreeModel     *model     = chooser->filter;
+    GtkTreeIter       selected, next;
+    bool              found     = false;
+    if (!p_gtk_tree_selection_get_selected(selection, nullptr, &selected))
+        found = p_gtk_tree_model_get_iter_first(model, &next);
+    else if (down) {
+        next  = selected;
+        found = p_gtk_tree_model_iter_next(model, &next);
+    } else {
+        // GTK 2 has no way back but from the first
+        GtkTreePath *target = p_gtk_tree_model_get_path(model, &selected);
+        GtkTreeIter  iter;
+        for (bool more = p_gtk_tree_model_get_iter_first(model, &iter); more;
+             more = p_gtk_tree_model_iter_next(model, &iter))
+        {
+            GtkTreePath *path = p_gtk_tree_model_get_path(model, &iter);
+            bool         last = (p_gtk_tree_path_compare(path, target) == 0);
+            p_gtk_tree_path_free(path);
+            if (last)
+                break;
+            next  = iter;
+            found = true;
+        }
+        p_gtk_tree_path_free(target);
+    }
+    if (found) {
+        p_gtk_tree_selection_select_iter(selection, &next);
+        GtkTreePath *path = p_gtk_tree_model_get_path(model, &next);
+        p_gtk_tree_view_scroll_to_cell(view, path, nullptr, FALSE, 0, 0);
+        p_gtk_tree_path_free(path);
+    }
+    // Not to the next widget, as GTK takes Up and Down to mean, at either end
+    return TRUE;
+}
+
 static void listItemActivated(GtkTreeView *, GtkTreePath *, GtkTreeViewColumn *, gpointer data)
 {
     p_gtk_dialog_response(reinterpret_cast<GtkDialog *>(data), GTK_RESPONSE_OK);
@@ -4363,6 +4416,9 @@ bool chooseFromList(const std::string &title, const std::string &prompt, const s
     p_gtk_entry_set_activates_default(reinterpret_cast<GtkEntry *>(chooser->entry), TRUE);
     p_g_signal_connect_data(chooser->entry, "changed", G_CALLBACK(listSearchChanged), chooser, nullptr,
                             GConnectFlags(0));
+    if (g_chooserArrows)
+        p_g_signal_connect_data(chooser->entry, "key-press-event", G_CALLBACK(listSearchKeyPressed), chooser,
+                                nullptr, GConnectFlags(0));
 
     GtkWidget *scrolled = p_gtk_scrolled_window_new(nullptr, nullptr);
     p_gtk_scrolled_window_set_policy(reinterpret_cast<GtkScrolledWindow *>(scrolled), GTK_POLICY_NEVER,

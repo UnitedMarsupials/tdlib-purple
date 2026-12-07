@@ -238,6 +238,12 @@ other's, tick that too, and press OK.
 * The first one stays ticked while the list shows only the second.
 * It arrives at both; with none ticked, Enter forwards it to the one picked, as before.
 
+Forward one more, typing a few letters that leave several in the list, then pressing Down and Up
+in the field, past both ends too.
+
+* The one picked moves down and up the list, scrolled to; the text typed and the cursor stay in
+  the field, and at either end the pick stays put. Enter forwards to the one picked.
+
 Open the dialog once more and look through the list.
 
 * This account's buddies and chats are named alone; other accounts' have their protocol and
