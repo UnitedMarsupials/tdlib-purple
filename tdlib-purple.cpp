@@ -2199,6 +2199,13 @@ static void changeDatabasePassword(PurplePluginAction *action)
     requestDatabasePassword(static_cast<PurpleConnection *>(action->context), _("Change the local database's password"));
 }
 
+static void openDownloadsFolder(PurplePluginAction *action)
+{
+    PurpleTdClient *tdClient = getTdClient(purple_connection_get_account(static_cast<PurpleConnection *>(action->context)));
+    if (tdClient)
+        tdClient->openDownloadsFolder();
+}
+
 static GList *tgprpl_actions (PurplePlugin *, gpointer)
 {
     GList *actionsList = nullptr;
@@ -2210,6 +2217,9 @@ static GList *tgprpl_actions (PurplePlugin *, gpointer)
     actionsList = g_list_append(actionsList, action);
     // TRANSLATOR: Account action, opening the dialog of the database's password
     action = purple_plugin_action_new(_("Change the database password..."), changeDatabasePassword);
+    actionsList = g_list_append(actionsList, action);
+    // TRANSLATOR: Account action, opening the folder where Telegram's files are downloaded to, in the desktop's file manager
+    action = purple_plugin_action_new(_("Open the folder of downloaded files"), openDownloadsFolder);
     actionsList = g_list_append(actionsList, action);
 
     return actionsList;

@@ -4,6 +4,7 @@
 #include "receiving.h"
 #include "td-client.h"
 #include "client-utils.h"
+#include "config.h"
 #include <glib/gstdio.h>
 
 class FileTransferTest: public CommTest {
@@ -1782,4 +1783,28 @@ TEST_F(FileTransferTest, SendFile_ByContent)
         g_unlink(file.c_str());
     g_rmdir(dir);
     g_free(dir);
+}
+
+// The account action opens TDLib's folder of the account, where downloads go, as a file's link is
+TEST_F(FileTransferTest, OpenDownloadsFolder)
+{
+    login();
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    const std::string folder = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber;
+    const std::string away   = folder + ".away";
+    ASSERT_EQ(0, g_mkdir_with_parents(folder.c_str(), 0700));
+
+    client->openDownloadsFolder();
+    prpl.verifyEvents(NotifyUriEvent("file://" + folder));
+
+    // Not made yet: said so
+    takeLastNotifyMessage();
+    ASSERT_EQ(0, g_rename(folder.c_str(), away.c_str()));
+    client->openDownloadsFolder();
+    ASSERT_EQ(0, g_rename(away.c_str(), folder.c_str()));
+    prpl.verifyNoEvents();
+    ASSERT_EQ(std::string(config::pluginName) + "\nCannot open the folder of downloaded files\nThere is no folder " +
+                  folder + " yet.",
+              takeLastNotifyMessage());
 }

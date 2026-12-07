@@ -111,6 +111,8 @@ public:
     void sendFileToChat(PurpleXfer *xfer, const char *purpleName, PurpleConversationType type,
                         int purpleChatId);
     void cancelUpload(PurpleXfer *xfer);
+    // In the desktop's file manager, or whatever opens folders
+    void openDownloadsFolder();
     // Placeholders of what is pasted, which messages sent have it in place of
     std::vector<const PastedAttachment *> addPasted(const ClipboardContent &content);
     // The edit of a message, as written in its HTML, the number its media went by, if any: the text or
