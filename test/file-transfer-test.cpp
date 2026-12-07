@@ -9,13 +9,29 @@
 class FileTransferTest: public CommTest {
 protected:
     // Sends the file to the first contact by file transfer, uploaded as the type given, and checks
-    // the message it goes in once uploaded
-    void sendFile(const std::string &path, object_ptr<FileType> uploadedAs,
-                  object_ptr<InputMessageContent> message);
+    // the message it goes in once uploaded; the request of that
+    uint64_t sendFile(const std::string &path, object_ptr<FileType> uploadedAs,
+                      object_ptr<InputMessageContent> message);
+    // A document, as /path
+    uint64_t sendDocument()
+    {
+        return sendFile(PATH, make_object<fileTypeDocument>(),
+                        makeInputMessageDocument(make_object<inputFileId>(1234), nullptr, false,
+                                                 make_object<formattedText>()));
+    }
+    // The message of that request made and sent, as TDLib does it: the transfer is done
+    void confirmSent(uint64_t sending, const std::string &path, size_t size = 10000)
+    {
+        tgl.reply(sending, makeMessage(10, selfId, chatIds[0], true, 1, makeTextMessage("")));
+        tgl.update(make_object<updateMessageSendSucceeded>(
+            makeMessage(20, selfId, chatIds[0], true, 1, makeTextMessage("")), 10));
+        prpl.verifyEvents(XferCompletedEvent(path, TRUE, size), XferEndEvent(path));
+    }
+    static constexpr const char *PATH = "/path";
 };
 
-void FileTransferTest::sendFile(const std::string &path, object_ptr<FileType> uploadedAs,
-                                object_ptr<InputMessageContent> message)
+uint64_t FileTransferTest::sendFile(const std::string &path, object_ptr<FileType> uploadedAs,
+                                    object_ptr<InputMessageContent> message)
 {
     const int32_t fileId = 1234;
     setFakeFileSize(path.c_str(), 10000);
@@ -44,8 +60,8 @@ void FileTransferTest::sendFile(const std::string &path, object_ptr<FileType> up
     tgl.reply(uploading(true, 0));
     prpl.verifyEvents(XferStartEvent(path), XferProgressEvent(path, 0));
     tgl.update(make_object<updateFile>(uploading(false, 10000)));
-    prpl.verifyEvents(XferCompletedEvent(path, TRUE, 10000), XferEndEvent(path));
-    tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr, std::move(message)));
+    prpl.verifyEvents(XferProgressEvent(path, 10000));
+    return tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr, std::move(message)));
 }
 
 TEST_F(FileTransferTest, Document_AlreadyDownloaded)
@@ -369,10 +385,7 @@ TEST_F(FileTransferTest, SendFile_SendMessageResponseError)
         make_object<localFile>(PATH, false, false, false, true, 0, 10000, 10000),
         make_object<remoteFile>("", "", false, false, 10000)
     )));
-    prpl.verifyEvents(
-        XferCompletedEvent(PATH, TRUE, 9000),
-        XferEndEvent(PATH)
-    );
+    prpl.verifyEvents(XferProgressEvent(PATH, 9000));
     tgl.verifyRequest(*makeSendMessage(
         chatIds[0],
         0,
@@ -395,6 +408,7 @@ TEST_F(FileTransferTest, SendFile_SendMessageResponseError)
 
     tgl.reply(make_object<error>(100, "error"));
     prpl.verifyEvents(
+        XferRemoteCancelEvent(PATH),
         NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
         ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
@@ -402,6 +416,81 @@ TEST_F(FileTransferTest, SendFile_SendMessageResponseError)
             PURPLE_MESSAGE_SYSTEM, 0
         )
     );
+}
+
+// Uploaded, the file is not sent till its message is: the transfer is done then
+TEST_F(FileTransferTest, SendFile_DoneWhenSent)
+{
+    const int64_t sendingId = 10;
+    loginWithOneContact();
+
+    uint64_t sending = sendDocument();
+    tgl.reply(sending, makeMessage(sendingId, selfId, chatIds[0], true, 1, makeTextMessage("")));
+    prpl.verifyNoEvents();
+
+    tgl.update(make_object<updateMessageSendSucceeded>(
+        makeMessage(20, selfId, chatIds[0], true, 1, makeTextMessage("")), sendingId));
+    prpl.verifyEvents(XferCompletedEvent(PATH, TRUE, 10000), XferEndEvent(PATH));
+}
+
+TEST_F(FileTransferTest, SendFile_SendFailed)
+{
+    const int64_t sendingId = 10;
+    loginWithOneContact();
+
+    uint64_t sending = sendDocument();
+    tgl.reply(sending, makeMessage(sendingId, selfId, chatIds[0], true, 1, makeTextMessage("")));
+    tgl.update(make_object<updateMessageSendFailed>(
+        makeMessage(20, selfId, chatIds[0], true, 2, makeTextMessage("")), sendingId,
+        make_object<error>(100, "error")));
+    prpl.verifyEvents(
+        XferRemoteCancelEvent(PATH),
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Failed to send message: code 100 (error)",
+                               PURPLE_MESSAGE_SYSTEM, 2)
+    );
+}
+
+// Cancelled while its message is being sent, the message is deleted, which stops that
+TEST_F(FileTransferTest, SendFile_CancelledWhileSending)
+{
+    const int64_t sendingId = 10;
+    loginWithOneContact();
+
+    uint64_t sending = sendDocument();
+    tgl.reply(sending, makeMessage(sendingId, selfId, chatIds[0], true, 1, makeTextMessage("")));
+    purple_xfer_cancel_local(prpl.getLastXfer());
+    prpl.verifyEvents(XferLocalCancelEvent(PATH));
+    tgl.verifyRequest(td::td_api::deleteMessages(chatIds[0], {sendingId}, true));
+
+    tgl.update(make_object<updateDeleteMessages>(chatIds[0], std::vector<int64_t>{sendingId}, true, false));
+    prpl.verifyNoEvents();
+}
+
+// Cancelled before the message is made, it is deleted once it is
+TEST_F(FileTransferTest, SendFile_CancelledBeforeMessage)
+{
+    const int64_t sendingId = 10;
+    loginWithOneContact();
+
+    uint64_t sending = sendDocument();
+    purple_xfer_cancel_local(prpl.getLastXfer());
+    prpl.verifyEvents(XferLocalCancelEvent(PATH));
+    tgl.verifyNoRequests();
+
+    tgl.reply(sending, makeMessage(sendingId, selfId, chatIds[0], true, 1, makeTextMessage("")));
+    tgl.verifyRequest(td::td_api::deleteMessages(chatIds[0], {sendingId}, true));
+}
+
+// Its message being sent at logout, TDLib sends it after the next login
+TEST_F(FileTransferTest, SendFile_LogoutWhileSending)
+{
+    loginWithOneContact();
+
+    uint64_t sending = sendDocument();
+    tgl.reply(sending, makeMessage(10, selfId, chatIds[0], true, 1, makeTextMessage("")));
+    pluginInfo().close(connection);
+    prpl.verifyEvents(XferCompletedEvent(PATH, TRUE, 10000), XferEndEvent(PATH));
 }
 
 TEST_F(FileTransferTest, SendFile_UnknownUser)
@@ -1002,11 +1091,8 @@ TEST_F(FileTransferTest, SendFileToNonContact)
         make_object<localFile>(PATH, false, false, false, true, 0, 10000, 10000),
         make_object<remoteFile>("", "", false, false, 10000)
     )));
-    prpl.verifyEvents(
-        XferCompletedEvent(PATH, TRUE, 10000),
-        XferEndEvent(PATH)
-    );
-    tgl.verifyRequest(*makeSendMessage(
+    prpl.verifyEvents(XferProgressEvent(PATH, 10000));
+    uint64_t sending = tgl.verifyRequest(*makeSendMessage(
         chatIds[0],
         0,
         nullptr,
@@ -1037,6 +1123,7 @@ TEST_F(FileTransferTest, SendFileToNonContact)
             false
         )
     ));
+    confirmSent(sending, PATH);
 }
 
 TEST_F(FileTransferTest, SendFileToNonContact_CreatePrivateChatFail)
@@ -1763,20 +1850,27 @@ TEST_F(FileTransferTest, SendFile_ByContent)
     ASSERT_TRUE(g_file_set_contents(notes.c_str(), "Notes, of no picture at all\n", -1, nullptr));
 
     for (const std::string &file: {voice, video, photo, notes})
-        sendFile(file, make_object<fileTypeDocument>(),
-                 makeInputMessageDocument(make_object<inputFileId>(1234), nullptr, false,
-                                          make_object<formattedText>()));
+        confirmSent(sendFile(file, make_object<fileTypeDocument>(),
+                             makeInputMessageDocument(make_object<inputFileId>(1234), nullptr, false,
+                                                      make_object<formattedText>())),
+                    file);
 
     purple_account_set_bool(account, "send-files-by-content", TRUE);
-    sendFile(voice, make_object<fileTypeVoiceNote>(),
-             makeInputMessageVoiceNote(make_object<inputFileId>(1234), 12, make_object<formattedText>()));
-    sendFile(video, make_object<fileTypeVideo>(),
-             makeInputMessageVideo(make_object<inputFileId>(1234), make_object<formattedText>()));
-    sendFile(photo, make_object<fileTypePhoto>(),
-             makeInputMessagePhoto(make_object<inputFileId>(1234), nullptr, std::vector<std::int32_t>(), 0, 0,
-                                   make_object<formattedText>(), false, nullptr, false));
-    sendFile(notes, make_object<fileTypeDocument>(),
-             makeInputMessageDocument(make_object<inputFileId>(1234), nullptr, false, make_object<formattedText>()));
+    confirmSent(sendFile(voice, make_object<fileTypeVoiceNote>(),
+                         makeInputMessageVoiceNote(make_object<inputFileId>(1234), 12,
+                                                   make_object<formattedText>())),
+                voice);
+    confirmSent(sendFile(video, make_object<fileTypeVideo>(),
+                         makeInputMessageVideo(make_object<inputFileId>(1234), make_object<formattedText>())),
+                video);
+    confirmSent(sendFile(photo, make_object<fileTypePhoto>(),
+                         makeInputMessagePhoto(make_object<inputFileId>(1234), nullptr, std::vector<std::int32_t>(),
+                                               0, 0, make_object<formattedText>(), false, nullptr, false)),
+                photo);
+    confirmSent(sendFile(notes, make_object<fileTypeDocument>(),
+                         makeInputMessageDocument(make_object<inputFileId>(1234), nullptr, false,
+                                                  make_object<formattedText>())),
+                notes);
 
     for (const std::string &file: {voice, video, photo, notes})
         g_unlink(file.c_str());

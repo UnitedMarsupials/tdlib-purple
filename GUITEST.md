@@ -533,7 +533,9 @@ Send a large file with "Send File...", and have someone send you one; cancel ano
 being received.
 
 * The transfer dialog's progress advances and the file arrives whole; the one cancelled stops.
-* Log: `Started uploading`, `Finishing uploading`; `Cancelling download` for the one cancelled.
+* The upload is "Completed" only once its message shows as sent, not at once when the bar is full.
+* Log: `Started uploading`, `Finishing uploading`, then `send succeeded` for its message;
+  `Cancelling download` for the one cancelled.
 
 ### F5. Stickers and custom emoji
 

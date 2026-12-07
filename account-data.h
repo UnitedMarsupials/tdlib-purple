@@ -121,9 +121,10 @@ class SendMessageRequest: public PendingRequest {
 public:
     ChatId      chatId;
     std::string tempFile;
+    PurpleXfer *upload; // ref'd: the transfer whose file the message carries
 
-    SendMessageRequest(uint64_t requestId, ChatId chatId, const char *tempFile)
-    : PendingRequest(requestId), chatId(chatId), tempFile(tempFile ? tempFile : "") {}
+    SendMessageRequest(uint64_t requestId, ChatId chatId, const char *tempFile, PurpleXfer *upload = nullptr)
+    : PendingRequest(requestId), chatId(chatId), tempFile(tempFile ? tempFile : ""), upload(upload) {}
 };
 
 // Checking whether TDLib still needs an image file sent in an earlier session
@@ -551,6 +552,13 @@ public:
     bool                       getFileIdForTransfer(PurpleXfer *xfer, int &fileId);
     void                       removeFileTransfer(int32_t fileId);
     void                       removeAllFileTransfers(std::vector<PurpleXfer *> &transfers);
+    // An upload is done once the message carrying its file is sent; until then it is kept by the
+    // message, ref'd
+    void                       addSendingUpload(ChatId chatId, MessageId messageId, PurpleXfer *xfer);
+    PurpleXfer *               extractSendingUpload(ChatId chatId, MessageId messageId);
+    bool                       extractSendingUpload(PurpleXfer *xfer, ChatId &chatId, MessageId &messageId);
+    // Those, with those of messages not answered yet
+    void                       extractSendingUploads(std::vector<PurpleXfer *> &transfers);
 
     void                       addSecretChat(td::td_api::object_ptr<td::td_api::secretChat> secretChat);
     const td::td_api::secretChat *getSecretChat(SecretChatId id);
@@ -671,6 +679,12 @@ private:
         AttachmentKind kind;
     };
 
+    struct SendingUpload {
+        ChatId      chatId;
+        MessageId   messageId;
+        PurpleXfer *xfer;
+    };
+
     using ChatMap = std::map<ChatId, ChatInfo>;
     using UserMap = std::map<UserId, UserInfo>;
     UserMap                            m_userInfo;
@@ -694,6 +708,7 @@ private:
 
     // Currently active file transfers for which PurpleXfer is used
     std::vector<FileTransferInfo>      m_fileTransfers;
+    std::vector<SendingUpload>         m_sendingUploads;
 
     // Voice call data
     std::unique_ptr<tgvoip::VoIPController> m_callData;

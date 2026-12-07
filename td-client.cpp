@@ -40,6 +40,23 @@ PurpleTdClient::PurpleTdClient(PurpleAccount *acct, ITransceiverBackend *testBac
 }
 
 // Its windows' keys begin with the account's name
+// An upload whose message is sent, or is to be by TDLib
+static void endSentUpload(PurpleXfer *xfer)
+{
+    if (!purple_xfer_is_canceled(xfer)) {
+        purple_xfer_set_completed(xfer, TRUE);
+        purple_xfer_end(xfer);
+    }
+    purple_xfer_unref(xfer);
+}
+
+static void endUnsentUpload(PurpleXfer *xfer)
+{
+    if (!purple_xfer_is_canceled(xfer))
+        purple_xfer_cancel_remote(xfer);
+    purple_xfer_unref(xfer);
+}
+
 static std::string getInfoWindowKey(const std::string &accountName, ChatId chatId)
 {
     return accountName + '/' + std::to_string(chatId.value());
@@ -68,6 +85,10 @@ PurpleTdClient::~PurpleTdClient()
         purple_xfer_unref(xfer);
         purple_xfer_cancel_local(xfer);
     }
+    // Their messages are kept by TDLib, and sent once connected again
+    m_data.extractSendingUploads(transfers);
+    for (PurpleXfer *xfer: transfers)
+        endSentUpload(xfer);
 
     std::vector<IncomingMessage> messages;
     m_data.pendingMessages.flush(messages);
@@ -207,6 +228,10 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                           sendSucceeded.old_message_id_);
         if (sendSucceeded.message_) {
             removeTempFile(getChatId(*sendSucceeded.message_), sendSucceeded.old_message_id_);
+            PurpleXfer *upload =
+                m_data.extractSendingUpload(getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded));
+            if (upload)
+                endSentUpload(upload);
             m_data.renameShownMessage(getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                                       getId(*sendSucceeded.message_));
             renameMessageMarks(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
@@ -231,8 +256,13 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                           deleteUpdate.message_ids_.size());
         // Deleting a message that is still being sent cancels the sending, without another update
         if (deleteUpdate.is_permanent_ && !deleteUpdate.from_cache_)
-            for (int64_t messageId: deleteUpdate.message_ids_)
-                removeTempFile(getChatId(deleteUpdate), messageId);
+            for (unsigned i = 0; i < deleteUpdate.message_ids_.size(); i++) {
+                removeTempFile(getChatId(deleteUpdate), deleteUpdate.message_ids_[i]);
+                PurpleXfer *upload = m_data.extractSendingUpload(getChatId(deleteUpdate),
+                                                                 getMessageId(deleteUpdate, i));
+                if (upload)
+                    endUnsentUpload(upload);
+            }
         deleteMessages(m_data, deleteUpdate);
         break;
     }
@@ -266,6 +296,11 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                           sendFailed.old_message_id_);
         if (sendFailed.message_) {
             removeTempFile(getChatId(*sendFailed.message_), sendFailed.old_message_id_);
+            PurpleXfer *upload =
+                m_data.extractSendingUpload(getChatId(*sendFailed.message_), getOldMessageId(sendFailed));
+            // Why is said in the chat, by notifySendFailed
+            if (upload)
+                endUnsentUpload(upload);
             // Never sent, it is not logged
             UnloggedSent unsent;
             m_data.extractUnloggedSent(getChatId(*sendFailed.message_), getOldMessageId(sendFailed), unsent);
@@ -4344,14 +4379,21 @@ void PurpleTdClient::sendMessageResponse(uint64_t requestId, td::td_api::object_
     if (object && (object->get_id() == td::td_api::messages::ID)) {
         // An album
     } else if (object && (object->get_id() == td::td_api::message::ID)) {
-        if (!request->tempFile.empty()) {
-            const td::td_api::message &message = static_cast<td::td_api::message &>(*object);
+        const td::td_api::message &message = static_cast<td::td_api::message &>(*object);
+        if (!request->tempFile.empty())
             m_data.addTempFileUpload(request->chatId, message.id_, request->tempFile);
-        }
+        if (request->upload && purple_xfer_is_canceled(request->upload)) {
+            // Cancelled before it could be: deleting the message stops its sending
+            deleteMessage(request->chatId, getId(message), true);
+            purple_xfer_unref(request->upload);
+        } else if (request->upload)
+            m_data.addSendingUpload(request->chatId, getId(message), request->upload);
     } else {
         // No message, so no update will come to say the file can go
         if (!request->tempFile.empty())
             remove(request->tempFile.c_str());
+        if (request->upload)
+            endUnsentUpload(request->upload);
         // TRANSLATOR: In-chat error message, argument will be a user-sent message
         std::string errorMessage = formatMessage(_("Failed to send message: {}"), getDisplayedError(object));
         const td::td_api::chat *chat = m_data.getChat(request->chatId);
@@ -6018,9 +6060,18 @@ PlaceholderUse PurpleTdClient::findPasted(const std::string &placeholder)
 
 void PurpleTdClient::cancelUpload(PurpleXfer *xfer)
 {
+    ChatId    chatId;
+    MessageId messageId;
+    if (m_data.extractSendingUpload(xfer, chatId, messageId)) {
+        purple_debug_misc(config::pluginId, "Cancelling the sending of %s\n", purple_xfer_get_local_filename(xfer));
+        // Uploaded, its message not sent yet: deleting it stops that
+        deleteMessage(chatId, messageId, true);
+        purple_xfer_unref(xfer);
+        return;
+    }
     int32_t fileId;
-    // Not known yet, the upload not answered: uploadResponse will find the transfer cancelled. Or
-    // it was cancelled for an error, and there is nothing more to do.
+    // Not known yet, the upload or its message not answered: their responses find the transfer
+    // cancelled. Or it was cancelled for an error, and there is nothing more to do.
     if (!m_data.getFileIdForTransfer(xfer, fileId))
         return;
     purple_debug_misc(config::pluginId, "Cancelling upload of %s (file id %d)\n",
