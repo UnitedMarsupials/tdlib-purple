@@ -219,6 +219,20 @@ static void compare(const ConversationSendEvent &actual, const ConversationSendE
     COMPARE(message);
 }
 
+static void compare(const SendFileEvent &actual, const SendFileEvent &expected)
+{
+    COMPARE(account);
+    COMPARE(who);
+    COMPARE(file);
+}
+
+static void compare(const ChatSendFileEvent &actual, const ChatSendFileEvent &expected)
+{
+    COMPARE(account);
+    COMPARE(id);
+    COMPARE(file);
+}
+
 static void compare(const ServGotImEvent &actual, const ServGotImEvent &expected)
 {
     COMPARE(connection);
@@ -411,6 +425,8 @@ static void compareEvents(const PurpleEvent &actual, const PurpleEvent &expected
         C(ServGotChat)
         C(ServGotIm)
         C(ConversationSend)
+        C(SendFile)
+        C(ChatSendFile)
         C(ServGotJoinedChat)
         C(BuddyTypingStart)
         C(BuddyTypingStop)
@@ -567,6 +583,8 @@ std::string PurpleEvent::toString() const
     C(ServGotChat)
     C(ServGotIm)
     C(ConversationSend)
+    C(SendFile)
+    C(ChatSendFile)
     C(ServGotJoinedChat)
     C(BuddyTypingStart)
     C(BuddyTypingStop)

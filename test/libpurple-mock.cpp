@@ -2167,9 +2167,10 @@ GList *purple_get_chats(void)
     return chats;
 }
 
-PurplePlugin *purple_connection_get_prpl(const PurpleConnection *)
+// None unless a test gives the connection one
+PurplePlugin *purple_connection_get_prpl(const PurpleConnection *gc)
 {
-    return nullptr;
+    return gc ? gc->prpl : nullptr;
 }
 
 const gchar *purple_plugin_get_name(const PurplePlugin *plugin)
@@ -2177,9 +2178,17 @@ const gchar *purple_plugin_get_name(const PurplePlugin *plugin)
     return (plugin && plugin->info) ? plugin->info->name : nullptr;
 }
 
-void serv_send_file(PurpleConnection *, const char *, const char *)
+void serv_send_file(PurpleConnection *gc, const char *who, const char *file)
 {
+    EVENT(SendFileEvent, gc->account, who, file);
 }
+
+#if PURPLE_VERSION_CHECK(2,14,0)
+void serv_chat_send_file(PurpleConnection *gc, int id, const char *file)
+{
+    EVENT(ChatSendFileEvent, gc->account, id, file);
+}
+#endif
 
 void purple_conv_im_send(PurpleConvIm *im, const char *message)
 {
