@@ -1544,11 +1544,8 @@ TEST_F(GroupChatTest, SendFile)
         make_object<localFile>(PATH, false, false, false, true, 0, 10000, 10000),
         make_object<remoteFile>("", "", false, false, 10000)
     )));
-    prpl.verifyEvents(
-        XferCompletedEvent(PATH, TRUE, 10000),
-        XferEndEvent(PATH)
-    );
-    tgl.verifyRequest(*makeSendMessage(
+    prpl.verifyEvents(XferProgressEvent(PATH, 10000));
+    uint64_t sending = tgl.verifyRequest(*makeSendMessage(
         groupChatId,
         0,
         nullptr,
@@ -1561,6 +1558,10 @@ TEST_F(GroupChatTest, SendFile)
             make_object<formattedText>()
         )
     ));
+    tgl.reply(sending, makeMessage(10, selfId, groupChatId, true, 1, makeTextMessage("")));
+    tgl.update(makeUpdateMessageSendSucceeded(
+        makeMessage(20, selfId, groupChatId, true, 1, makeTextMessage("")), 10));
+    prpl.verifyEvents(XferCompletedEvent(PATH, TRUE, 10000), XferEndEvent(PATH));
 }
 #endif
 

@@ -984,6 +984,50 @@ void TdAccountData::removeAllFileTransfers(std::vector<PurpleXfer *>& transfers)
     m_fileTransfers.clear();
 }
 
+void TdAccountData::addSendingUpload(ChatId chatId, MessageId messageId, PurpleXfer *xfer)
+{
+    m_sendingUploads.push_back(SendingUpload{chatId, messageId, xfer});
+}
+
+PurpleXfer *TdAccountData::extractSendingUpload(ChatId chatId, MessageId messageId)
+{
+    auto it = std::find_if(m_sendingUploads.begin(), m_sendingUploads.end(), [&](const SendingUpload &upload) {
+        return (upload.chatId == chatId) && (upload.messageId == messageId);
+    });
+    if (it == m_sendingUploads.end())
+        return nullptr;
+    PurpleXfer *xfer = it->xfer;
+    m_sendingUploads.erase(it);
+    return xfer;
+}
+
+bool TdAccountData::extractSendingUpload(PurpleXfer *xfer, ChatId &chatId, MessageId &messageId)
+{
+    auto it = std::find_if(m_sendingUploads.begin(), m_sendingUploads.end(),
+                           [xfer](const SendingUpload &upload) { return (upload.xfer == xfer); });
+    if (it == m_sendingUploads.end())
+        return false;
+    chatId    = it->chatId;
+    messageId = it->messageId;
+    m_sendingUploads.erase(it);
+    return true;
+}
+
+void TdAccountData::extractSendingUploads(std::vector<PurpleXfer *> &transfers)
+{
+    transfers.clear();
+    for (const SendingUpload &upload: m_sendingUploads)
+        transfers.push_back(upload.xfer);
+    m_sendingUploads.clear();
+    for (auto &request: m_requests) {
+        auto *sendRequest = dynamic_cast<SendMessageRequest *>(request.get());
+        if (sendRequest && sendRequest->upload) {
+            transfers.push_back(sendRequest->upload);
+            sendRequest->upload = nullptr;
+        }
+    }
+}
+
 void TdAccountData::addSecretChat(td::td_api::object_ptr<td::td_api::secretChat> secretChat)
 {
     if (secretChat)

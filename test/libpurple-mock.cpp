@@ -956,7 +956,7 @@ void *purple_notify_message(void *, PurpleNotifyMsgType,
     return nullptr;
 }
 
-std::string takeLastNotifyMessage()
+extern "C++" std::string takeLastNotifyMessage()
 {
     return std::move(g_lastNotifyMessage);
 }
@@ -1940,7 +1940,7 @@ PurpleRequestField *purple_request_field_bool_new(const char *id, const char *te
     return nullptr;
 }
 
-std::vector<RequestCheckBox> takeRequestCheckBoxes()
+extern "C++" std::vector<RequestCheckBox> takeRequestCheckBoxes()
 {
     return std::move(g_requestCheckBoxes);
 }
@@ -2443,7 +2443,7 @@ void serv_join_chat(PurpleConnection *, GHashTable *data)
     g_joinChatRequests.push_back(std::move(copy));
 }
 
-std::vector<std::map<std::string, std::string>> takeJoinChatRequests()
+extern "C++" std::vector<std::map<std::string, std::string>> takeJoinChatRequests()
 {
     return std::move(g_joinChatRequests);
 }

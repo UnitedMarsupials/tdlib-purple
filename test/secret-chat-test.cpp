@@ -224,11 +224,8 @@ TEST_F(SecretChatTest, SendFile)
         make_object<localFile>(PATH, false, false, false, true, 0, 10000, 10000),
         make_object<remoteFile>("", "", false, false, 10000)
     )));
-    prpl.verifyEvents(
-        XferCompletedEvent(PATH, TRUE, 9000),
-        XferEndEvent(PATH)
-    );
-    tgl.verifyRequest(*makeSendMessage(
+    prpl.verifyEvents(XferProgressEvent(PATH, 9000));
+    uint64_t sending = tgl.verifyRequest(*makeSendMessage(
         secretChatChatId,
         0,
         nullptr,
@@ -241,6 +238,10 @@ TEST_F(SecretChatTest, SendFile)
             make_object<formattedText>()
         )
     ));
+    tgl.reply(sending, makeMessage(10, selfId, secretChatChatId, true, 1, makeTextMessage("")));
+    tgl.update(makeUpdateMessageSendSucceeded(
+        makeMessage(20, selfId, secretChatChatId, true, 1, makeTextMessage("")), 10));
+    prpl.verifyEvents(XferCompletedEvent(PATH, TRUE, 9000), XferEndEvent(PATH));
 }
 
 TEST_F(SecretChatTest, Download_Inline_Progress)

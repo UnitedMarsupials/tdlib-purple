@@ -123,15 +123,13 @@ static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfe
             purple_xfer_set_bytes_sent(upload, std::min(fileSize, bytesSent));
             purple_xfer_update_progress(upload);
         } else if (file.local_ && (file.remote_->uploaded_size_ == file.local_->downloaded_size_)) {
-            // Its file, read for a recording's length, is named before the transfer ends, which can
-            // free it
+            // Its file is read for a recording's length
             const char       *localName = purple_xfer_get_local_filename(upload);
             const std::string path      = localName ? localName : "";
             purple_debug_misc(config::pluginId, "Finishing uploading %s\n", path.c_str());
+            // Done once the message is sent, which can still fail: until then, all there but open
             purple_xfer_set_bytes_sent(upload, fileSize);
-            purple_xfer_set_completed(upload, TRUE);
-            purple_xfer_end(upload);
-            purple_xfer_unref(upload);
+            purple_xfer_update_progress(upload);
             account.removeFileTransfer(file.id_);
             auto sendMessageRequest = td::td_api::make_object<td::td_api::sendMessage>();
             sendMessageRequest->input_message_content_ =
@@ -140,7 +138,7 @@ static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfe
             sendMessageRequest->chat_id_ = chatId.value();
 
             uint64_t requestId = account.transceiver.sendQuery(std::move(sendMessageRequest), sendMessageResponse);
-            account.addPendingRequest<SendMessageRequest>(requestId, chatId, nullptr);
+            account.addPendingRequest<SendMessageRequest>(requestId, chatId, nullptr, upload);
         }
     } else {
         purple_xfer_cancel_remote(upload);
