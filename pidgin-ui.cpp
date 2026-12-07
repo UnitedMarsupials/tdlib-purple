@@ -198,8 +198,10 @@ FRONT_END_FUNCTION(gtk_tree_path_free);
 FRONT_END_FUNCTION(gtk_tree_path_compare);
 FRONT_END_FUNCTION(gtk_tree_view_scroll_to_cell);
 static bool g_chooserArrows = false;
-// GTK 2.22 on; an input method's own use of the arrows is not known without it
-FRONT_END_FUNCTION(gtk_entry_im_context_filter_keypress);
+// GTK 2.22 on, typed here for older headers; an input method's own use of the arrows is not known
+// without it
+using EntryImFilter = gboolean (*)(GtkEntry *, GdkEventKey *);
+static EntryImFilter p_gtk_entry_im_context_filter_keypress = nullptr;
 FRONT_END_FUNCTION(gtk_text_buffer_get_tag_table);
 FRONT_END_FUNCTION(gtk_text_tag_table_lookup);
 FRONT_END_FUNCTION(gtk_text_buffer_create_tag);
@@ -768,7 +770,8 @@ void pidginUiLoad(PurplePlugin *plugin)
                       LOOK_UP(gtk_tree_path_compare) && LOOK_UP(gtk_tree_view_scroll_to_cell);
     if (g_chooser && !g_chooserArrows)
         purple_debug_warning(config::pluginId, "Cannot move through lists from their search: some of GTK is not found\n");
-    LOOK_UP(gtk_entry_im_context_filter_keypress);
+    p_gtk_entry_im_context_filter_keypress =
+        reinterpret_cast<EntryImFilter>(findFrontEndSymbol("gtk_entry_im_context_filter_keypress"));
     // The protocols' icons only if all of these are there
     g_chooserIcons = LOOK_UP(pidgin_create_prpl_icon) && LOOK_UP(gtk_cell_renderer_pixbuf_new) &&
                      LOOK_UP(gdk_pixbuf_get_type);
