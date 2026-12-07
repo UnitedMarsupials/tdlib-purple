@@ -29,6 +29,12 @@ void emitChatJoined(PurpleConversation *conv);
 void emitAccountRemoved(PurpleAccount *account);
 // Made and not yet destroyed
 bool isAccountKnown(PurpleAccount *account);
+void emitBlistNodeAdded(PurpleBlistNode *node);
+// As libpurple's purple_got_protocol_handler_uri does; whether a handler took it
+bool emitUriHandler(const char *proto, const char *cmd, GHashTable *params);
+
+};
+
 // The title, primary and secondary text of the last information or error dialog, a line each; forgotten then
 std::string takeLastNotifyMessage();
 // The check boxes of the dialogs asked since last taken, by their ids, texts and whether ticked at
@@ -45,11 +51,6 @@ struct RequestCheckBox {
 std::vector<RequestCheckBox> takeRequestCheckBoxes();
 // The chats asked to be entered, by their components, since last asked; forgotten then
 std::vector<std::map<std::string, std::string>> takeJoinChatRequests();
-void emitBlistNodeAdded(PurpleBlistNode *node);
-// As libpurple's purple_got_protocol_handler_uri does; whether a handler took it
-bool emitUriHandler(const char *proto, const char *cmd, GHashTable *params);
-
-};
 
 // What the mock GdkPixbuf has loaders for, out of "webp", "tgs" and "webm"; WebP by default, as
 // Pidgin mostly has
