@@ -12,6 +12,7 @@
 #include "media-variants.h"
 #include "pidgin-ui.h"
 #include "thumbnail.h"
+#include "file-opener.h"
 #include "clipboard.h"
 #include <glib/gstdio.h>
 #include <unistd.h>
@@ -3701,9 +3702,11 @@ void PurpleTdClient::openDownloadsFolder()
                             _("Cannot open the folder of downloaded files"), message.c_str());
         return;
     }
-    std::string uri = makeFileUri(folder);
-    purple_debug_misc(config::pluginId, "Opening %s\n", uri.c_str());
-    purple_notify_uri(purple_account_get_connection(m_account), uri.c_str());
+    openLocalFile(purple_account_get_connection(m_account), folder, [](const std::string &reason) {
+        // TRANSLATOR: Error dialog, primary content, after the account action opening the folder of downloaded files.
+        purple_notify_error(nullptr, config::pluginName, _("Cannot open the folder of downloaded files"),
+                            reason.c_str());
+    });
 }
 
 void PurpleTdClient::finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error)
@@ -3714,9 +3717,10 @@ void PurpleTdClient::finishOpeningUserPhoto(FileUse use, const std::string &path
             return;
         reason = _("there is no clipboard to put it on");
     } else if (!path.empty()) {
-        std::string uri = makeFileUri(path);
-        purple_debug_misc(config::pluginId, "Opening %s\n", uri.c_str());
-        purple_notify_uri(purple_account_get_connection(m_account), uri.c_str());
+        openLocalFile(purple_account_get_connection(m_account), path, [](const std::string &reason) {
+            // TRANSLATOR: Error dialog, primary content, after a link to a contact's picture was clicked.
+            purple_notify_error(nullptr, config::pluginName, _("Cannot open the picture"), reason.c_str());
+        });
         return;
     }
     purple_notify_error(purple_account_get_connection(m_account), config::pluginName,
@@ -3795,9 +3799,17 @@ void PurpleTdClient::finishOpeningFile(ChatId chatId, MessageId messageId, const
     if (!path.empty() && (use == FileUse::Open)) {
         // From now on, the grace period runs
         m_openedFiles[key] = OpenedFile{false, time(nullptr)};
-        std::string uri = makeFileUri(path);
-        purple_debug_misc(config::pluginId, "Opening %s\n", uri.c_str());
-        purple_notify_uri(purple_account_get_connection(m_account), uri.c_str());
+        // A failure told where the link was clicked, by the account, which may be gone by then
+        std::string accountName = purple_account_get_username(m_account);
+        openLocalFile(purple_account_get_connection(m_account), path,
+                      [accountName, chatId, key, description](const std::string &reason) {
+                          PurpleTdClient *client = findConnected(accountName.c_str());
+                          if (!client)
+                              return;
+                          // Nothing was opened, so another click may try again at once
+                          client->m_openedFiles.erase(key);
+                          client->showFileError(chatId, FileUse::Open, description, reason);
+                      });
         return;
     }
 

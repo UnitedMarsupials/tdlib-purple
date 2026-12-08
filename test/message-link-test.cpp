@@ -5,6 +5,7 @@
 #include "buildopt.h"
 #include "rich-message.h"
 #include "td-client.h"
+#include "file-opener.h"
 #include "config.h"
 #include "receiving.h"
 #include "download-check.h"
@@ -114,6 +115,46 @@ TEST_F(MessageLinkTest, OpenDownloaded)
     tgprpl_open_message_link(link().c_str());
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+}
+
+// The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where
+// the link was clicked, with what it said; another click tries again
+TEST_F(MessageLinkTest, OpenerFailed)
+{
+    loginWithOneContact();
+    tgl.update(make_object<updateNewMessage>(makeDocumentMessage(10000, "/path/video.mp4", true)));
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    prpl.discardEvents();
+
+    auto waitForOpener = [this](int tries) {
+        for (int i = 0; (i < tries) && !prpl.hasEvents(); i++) {
+            g_main_context_iteration(nullptr, FALSE);
+            g_usleep(10000);
+        }
+    };
+    setFileOpener(TEST_SOURCE_DIR "/failing-opener.sh");
+    for (int click = 0; click < 2; click++) {
+        tgprpl_open_message_link(link().c_str());
+        tgl.verifyRequest(getMessage(chatIds[0], messageId));
+        tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+        prpl.verifyNoEvents();
+        waitForOpener(500);
+        prpl.verifyEvents(ConversationWriteEvent(
+            purpleUserName(0), purpleUserName(0),
+            "Could not open video.mp4 [video/mp4]: " TEST_SOURCE_DIR "/failing-opener.sh failed with exit code 3: "
+            "xdg-open: no method available for opening 'file:///path/video.mp4'",
+            PURPLE_MESSAGE_SYSTEM, 0
+        ));
+    }
+
+    // One that succeeds says nothing
+    setFileOpener("true");
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+    waitForOpener(50);
+    prpl.verifyNoEvents();
+    setFileOpener("");
 }
 
 TEST_F(MessageLinkTest, OpenNotDownloaded)

@@ -84,6 +84,7 @@ add_library(telegram-tdlib SHARED
     ${CMAKE_BINARY_DIR}/config.cpp
     client-utils.cpp
     receiving.cpp
+    file-opener.cpp
     format.cpp
     sticker.cpp
     custom-emoji.cpp
