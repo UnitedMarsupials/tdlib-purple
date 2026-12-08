@@ -275,8 +275,11 @@ error and ends with `exit 3`, as `xdg-open` does where nothing opens the file. C
 link in the test group, then choose the account's "Open the folder of downloaded files".
 
 * The conversation says "Could not open <file>: xdg-open failed with exit code 3: …", with what
-  `xdg-open` wrote; clicking again tries again. For the folder, an error dialog says the same.
+  `xdg-open` wrote; clicking again tries again. For the folder, an error dialog says "Cannot open
+  the folder of downloaded files", above "xdg-open failed with exit code 3: …".
   Log: `Opener xdg-open: …`.
+
+Then restart Pidgin with its usual `PATH`, so that the tests after this one open files.
 
 ### M4. Giving up an edit
 

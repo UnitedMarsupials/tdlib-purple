@@ -17,5 +17,7 @@ void openLocalFile(PurpleConnection *gc, const std::string &path, OpenFailed fai
 // Another program than xdg-open run as the opener, given the file's URI, even without Pidgin; for
 // tests. Empty for xdg-open again.
 void setFileOpener(const std::string &program);
+// How many openers have ended so far, failed or not, as told; for tests
+unsigned getOpenersEnded();
 
 #endif

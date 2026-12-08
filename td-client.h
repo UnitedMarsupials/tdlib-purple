@@ -415,8 +415,9 @@ private:
     // Files being opened, or opened lately, so that clicking a link again while the program for the
     // file is still starting does not start another
     struct OpenedFile {
-        bool   inProgress;
-        time_t openedAt;
+        bool     inProgress;
+        time_t   openedAt;
+        unsigned attempt = 0; // which handing to the opener it is, of all of any account's
     };
     // By the link clicked: the chat, the message, the variant and the use
     std::map<std::string, OpenedFile> m_openedFiles;

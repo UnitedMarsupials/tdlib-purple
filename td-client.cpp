@@ -3798,16 +3798,23 @@ void PurpleTdClient::finishOpeningFile(ChatId chatId, MessageId messageId, const
     }
     if (!path.empty() && (use == FileUse::Open)) {
         // From now on, the grace period runs
-        m_openedFiles[key] = OpenedFile{false, time(nullptr)};
+        // Counted across accounts and logins, so that no other attempt has the same number
+        static unsigned openAttempts = 0;
+        unsigned        attempt      = ++openAttempts;
+        m_openedFiles[key] = OpenedFile{false, time(nullptr), attempt};
         // A failure told where the link was clicked, by the account, which may be gone by then
         std::string accountName = purple_account_get_username(m_account);
         openLocalFile(purple_account_get_connection(m_account), path,
-                      [accountName, chatId, key, description](const std::string &reason) {
+                      [accountName, chatId, key, description, attempt](const std::string &reason) {
                           PurpleTdClient *client = findConnected(accountName.c_str());
                           if (!client)
                               return;
-                          // Nothing was opened, so another click may try again at once
-                          client->m_openedFiles.erase(key);
+                          // Nothing was opened, so another click may try again at once, unless one
+                          // has since
+                          auto opened = client->m_openedFiles.find(key);
+                          if ((opened != client->m_openedFiles.end()) &&
+                              (opened->second.attempt == attempt))
+                              client->m_openedFiles.erase(opened);
                           client->showFileError(chatId, FileUse::Open, description, reason);
                       });
         return;

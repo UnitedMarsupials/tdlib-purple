@@ -13,6 +13,12 @@
 #endif
 
 static std::string g_opener;
+static unsigned    g_openersEnded = 0;
+
+unsigned getOpenersEnded()
+{
+    return g_openersEnded;
+}
 
 void setFileOpener(const std::string &program)
 {
@@ -60,6 +66,7 @@ void openerExited(GPid pid, gint status, gpointer data)
 {
     std::unique_ptr<Opening> opening(static_cast<Opening *>(data));
     g_spawn_close_pid(pid);
+    g_openersEnded++;
     if (WIFEXITED(status) && (WEXITSTATUS(status) == 0)) {
         close(opening->errors);
         return;

@@ -126,11 +126,14 @@ TEST_F(MessageLinkTest, OpenerFailed)
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
     prpl.discardEvents();
 
-    auto waitForOpener = [this](int tries) {
-        for (int i = 0; (i < tries) && !prpl.hasEvents(); i++) {
+    // Until the opener has ended and been told of, or 5 seconds
+    auto waitForOpener = []() {
+        unsigned ended = getOpenersEnded();
+        for (int i = 0; (i < 500) && (getOpenersEnded() == ended); i++) {
             g_main_context_iteration(nullptr, FALSE);
             g_usleep(10000);
         }
+        EXPECT_NE(ended, getOpenersEnded());
     };
     setFileOpener(TEST_SOURCE_DIR "/failing-opener.sh");
     for (int click = 0; click < 2; click++) {
@@ -138,7 +141,7 @@ TEST_F(MessageLinkTest, OpenerFailed)
         tgl.verifyRequest(getMessage(chatIds[0], messageId));
         tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
         prpl.verifyNoEvents();
-        waitForOpener(500);
+        waitForOpener();
         prpl.verifyEvents(ConversationWriteEvent(
             purpleUserName(0), purpleUserName(0),
             "Could not open video.mp4 [video/mp4]: " TEST_SOURCE_DIR "/failing-opener.sh failed with exit code 3: "
@@ -152,7 +155,7 @@ TEST_F(MessageLinkTest, OpenerFailed)
     tgprpl_open_message_link(link().c_str());
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
     tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
-    waitForOpener(50);
+    waitForOpener();
     prpl.verifyNoEvents();
     setFileOpener("");
 }
