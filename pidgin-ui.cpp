@@ -160,6 +160,8 @@ FRONT_END_FUNCTION(gtk_notebook_new);
 FRONT_END_FUNCTION(gtk_notebook_append_page);
 FRONT_END_FUNCTION(gtk_notebook_set_tab_label_text);
 FRONT_END_FUNCTION(gtk_notebook_page_num);
+FRONT_END_FUNCTION(gtk_notebook_get_n_pages);
+FRONT_END_FUNCTION(gtk_menu_reorder_child);
 FRONT_END_FUNCTION(pidgin_create_imhtml);
 FRONT_END_FUNCTION(gtk_imhtml_set_format_functions);
 FRONT_END_FUNCTION(gtk_entry_new);
@@ -3517,8 +3519,13 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
             p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), separator);
             ours->push_back(separator);
             addMenuItems(menu, items, 0, ours);
-            for (GtkWidget *menuItem: *ours)
+            // Right after the tabs' own entries, ahead of Pidgin's, which it adds only on the
+            // first right-click, after this
+            gint position = p_gtk_notebook_get_n_pages(tabs);
+            for (GtkWidget *menuItem: *ours) {
+                p_gtk_menu_reorder_child(reinterpret_cast<GtkMenu *>(menu), menuItem, position++);
                 p_gtk_widget_show_all(menuItem);
+            }
         }
         break;
     }
@@ -3531,7 +3538,7 @@ static void connectTabMenu()
         !LOOK_UP(pidgin_conv_window_get_gtkconv_at_index) || !LOOK_UP(gtk_separator_menu_item_new) ||
         !lookUpHookFunctions() || !LOOK_UP(g_value_get_object) ||
         !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed) || !LOOK_UP(gtk_widget_get_parent) ||
-        !LOOK_UP(gtk_notebook_page_num))
+        !LOOK_UP(gtk_notebook_page_num) || !LOOK_UP(gtk_notebook_get_n_pages) || !LOOK_UP(gtk_menu_reorder_child))
     {
         purple_debug_warning(config::pluginId, "Cannot add to the menu of tabs: some of GTK is not found\n");
         return;

@@ -307,7 +307,9 @@ When a stranger writes first, as spammers do, right-click their message, and the
 * Every tab's menu, of a contact, a group or a channel not joined, also has all the items its
   buddy list entry's menu has, once each: "Download media automatically" picked there ticks the
   same setting as in the entry's menu (it reads "Stop downloading media automatically" there
-  afterwards), and pictures on screen are fetched at once.
+  afterwards), and pictures on screen are fetched at once. They come right after the list of
+  tabs, ahead of Pidgin's "Close other tabs" and the rest, on the first right-click as on later
+  ones.
 * Chosen and confirmed, it asks nothing more: the tab says "Reported to Telegram's moderators.", and the buddy
   stays under "Telegram: not in contacts", also after a restart, and after we answer them.
 * Before reporting, restart Pidgin: the buddy is under "Telegram: not in contacts" again, and
