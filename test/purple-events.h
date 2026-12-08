@@ -29,6 +29,7 @@ public:
 
     void verifyEvents2(std::initializer_list<std::unique_ptr<PurpleEvent>> events);
     void verifyNoEvents();
+    bool hasEvents() const { return !m_events.empty(); }
     void discardEvents();
 
     void inputEnter(const gchar *value);

@@ -277,6 +277,17 @@ video or picture, where it has one.
   reactions, "Forward…", "Report the message to Telegram…" and the rest, with no second
   "Copy the file" of the same file. A photo's keeps its "Copy the image".
 
+Start Pidgin with a `PATH` whose first `xdg-open` is a script that writes a line to its standard
+error and ends with `exit 3`, as `xdg-open` does where nothing opens the file. Click a file's
+link in the test group, then choose the account's "Open the folder of downloaded files".
+
+* The conversation says "Could not open <file>: xdg-open failed with exit code 3: …", with what
+  `xdg-open` wrote; clicking again tries again. For the folder, an error dialog says "Cannot open
+  the folder of downloaded files", above "xdg-open failed with exit code 3: …".
+  Log: `Opener xdg-open: …`.
+
+Then restart Pidgin with its usual `PATH`, so that the tests after this one open files.
+
 ### M4. Giving up an edit
 
 Type a message without sending it, then start editing one of ours from its menu, and press

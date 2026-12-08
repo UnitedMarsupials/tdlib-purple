@@ -7,6 +7,7 @@ client-utils.cpp
 clipboard.cpp
 custom-emoji.cpp
 download-check.cpp
+file-opener.cpp
 file-transfer.cpp
 format.cpp
 identifiers.cpp

@@ -39,6 +39,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ${CMAKE_BINARY_DIR}/config.cpp
     ../client-utils.cpp
     ../receiving.cpp
+    ../file-opener.cpp
     ../format.cpp
     ../sticker.cpp
     ../custom-emoji.cpp
