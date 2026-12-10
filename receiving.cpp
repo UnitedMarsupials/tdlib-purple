@@ -1065,11 +1065,11 @@ bool isStickerAnimated(const std::string &filePath)
     return (filePath.size() >= 4) && !strcmp(filePath.c_str() + filePath.size() - 4, ".tgs");
 }
 
-bool shouldConvertAnimatedSticker(const TgMessageInfo &message, const PurpleAccount *purpleAccount)
+bool shouldConvertAnimatedSticker(const PurpleAccount *purpleAccount)
 {
 #ifndef NoLottie
-    // Not for a front-end that shows no pictures anyway
-    return !message.outgoing && canShowImages() &&
+    // Not for a front-end that shows no pictures anyway; one's own too, sent from here or elsewhere
+    return canShowImages() &&
            purple_account_get_bool(purpleAccount, AccountOptions::AnimatedStickers,
                                    AccountOptions::AnimatedStickersDefault);
 #else
@@ -1460,7 +1460,7 @@ static void showSticker(const td::td_api::chat &chat, IncomingMessage &fullMessa
         showStickerFile(chat, message, file.local_->path_, fileDesc, account);
         return;
     }
-    bool convert = shouldConvertAnimatedSticker(message, account.purpleAccount) &&
+    bool convert = shouldConvertAnimatedSticker(account.purpleAccount) &&
                    !(here && account.hasConversionFailed(file.id_));
     if (here && convert) {
         int converted = account.getConvertedSticker(file.id_);

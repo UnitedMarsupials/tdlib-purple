@@ -47,7 +47,7 @@ void showDownloadedFileInline(ChatId chatId, TgMessageInfo &message,
                               const std::string &preview,
                               TdAccountData &account);
 bool isStickerAnimated(const std::string &filePath);
-bool shouldConvertAnimatedSticker(const TgMessageInfo &message, const PurpleAccount *purpleAccount);
+bool shouldConvertAnimatedSticker(const PurpleAccount *purpleAccount);
 void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
                  TdAccountData &account);
 void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account);

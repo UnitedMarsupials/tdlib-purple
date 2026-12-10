@@ -641,6 +641,41 @@ TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecode)
     });
 }
 
+// One's own, as sent from another device, is animated too
+#if !defined(NoLottie) && !defined(NoPidgin)
+TEST_F(FileTransferTest, AnimatedStickerDecodeOutgoing)
+#else
+TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecodeOutgoing)
+#endif
+{
+    const int32_t date    = 10001;
+    const int32_t fileId  = 1234;
+    loginWithOneContact();
+
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        1,
+        selfId,
+        chatIds[0],
+        true,
+        date,
+        make_object<messageSticker>(makeSticker(320, 200, "",
+            make_object<file>(
+                fileId, 10000, 10000,
+                make_object<localFile>(TEST_SOURCE_DIR "/test.tgs", true, true, false, true, 0, 10000, 10000),
+                make_object<remoteFile>("beh", "bleh", false, true, 10000)
+            )), false)
+    )));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), selfFirstName + " " + selfLastName, "[sticker]",
+                               PURPLE_MESSAGE_SEND, date)
+    );
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<getMessage>(chatIds[0], 1)
+    });
+}
+
 #ifndef NoPidgin
 TEST_F(FileTransferTest, Sticker_AnimatedDisabled_AlreadyDownloaded)
 {
