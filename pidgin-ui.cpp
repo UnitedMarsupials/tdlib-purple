@@ -3474,6 +3474,23 @@ static void deleteTabItems(gpointer data)
     delete static_cast<std::vector<GtkWidget *> *>(data);
 }
 
+// The conversation whose page is given, if the widget is in the bar over it with its name
+static PidginConversation *findInfoPaneConversation(PidginWindow *win, GtkWidget *page, GtkWidget *widget)
+{
+    for (GList *item = win->gtkconvs; item; item = item->next) {
+        PidginConversation *gtkconv = static_cast<PidginConversation *>(item->data);
+        if (gtkconv->tab_cont != page)
+            continue;
+        // The bar is an event box, with the name's box in it
+        GtkWidget *bar = gtkconv->infopane_hbox ? p_gtk_widget_get_parent(gtkconv->infopane_hbox) : nullptr;
+        for (GtkWidget *within = widget; bar && within && (within != page); within = p_gtk_widget_get_parent(within))
+            if (within == bar)
+                return gtkconv;
+        return nullptr;
+    }
+    return nullptr;
+}
+
 // The right button pressed on a window's tabs: ahead of Pidgin and of GTK, which opens the menu
 static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GValue *params, gpointer)
 {
@@ -3495,8 +3512,16 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
         if (!within)
             continue;
         // A press in a tab's page, passed up to the notebook or not, has the page's own menu, and
-        // the tab under it would be guessed from the x alone
-        if (child ? (p_gtk_notebook_page_num(tabs, child) >= 0) : (event->window != tabs->event_window))
+        // the tab under it would be guessed from the x alone; but for the bar over it with the
+        // conversation's name, which a window of one conversation has in place of its tab. Pidgin
+        // gives a buddy's bar the buddy's menu, and passes a chat's on to the notebook, for the
+        // tabs' menu.
+        PidginConversation *gtkconv = nullptr;
+        if (child && (p_gtk_notebook_page_num(tabs, child) >= 0)) {
+            gtkconv = findInfoPaneConversation(win, child, widget);
+            if (!gtkconv)
+                break;
+        } else if (!child && (event->window != tabs->event_window))
             break;
         GtkWidget *menu = tabs->menu;
         if (!menu)
@@ -3510,8 +3535,9 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
             p_gtk_widget_destroy(menuItem);
         ours->clear();
 
-        PidginConversation *gtkconv = p_pidgin_conv_window_get_gtkconv_at_index(
-            win, p_pidgin_conv_get_tab_at_xy(win, event->x_root, event->y_root, nullptr));
+        if (!gtkconv)
+            gtkconv = p_pidgin_conv_window_get_gtkconv_at_index(
+                win, p_pidgin_conv_get_tab_at_xy(win, event->x_root, event->y_root, nullptr));
         PurpleConversation *conv    = gtkconv ? gtkconv->active_conv : nullptr;
         std::vector<MenuItem> items = getTabMenuItems(conv);
         if (!items.empty()) {
