@@ -791,10 +791,25 @@ TEST_F(PrivateChatTest, PhotoNotDownloaded)
     client->messagesViewed(conv, {MessageId::fromString("1")});
     tgl.verifyNoRequests();
 
-    // The conversation's own setting: fetched as it is seen, then shown again with it
+    // The conversation's own setting, from its tab's menu, which has all of its buddy's: fetched
+    // as it is seen, then shown again with it
+    std::vector<MenuItem> tabMenu = getTabMenuItems(conv);
+    for (const char *label: {"Start secret chat", "Keep deleted messages, struck out", "Download media automatically"})
+        EXPECT_TRUE(std::any_of(tabMenu.begin(), tabMenu.end(), [label](const MenuItem &item) {
+            return item.label == label;
+        })) << label;
+    auto mediaItem = std::find_if(tabMenu.begin(), tabMenu.end(), [](const MenuItem &item) {
+        return item.label == "Download media automatically";
+    });
+    ASSERT_NE(tabMenu.end(), mediaItem);
+    mediaItem->action();
     PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
     ASSERT_NE(nullptr, buddy);
-    purple_blist_node_set_string(PURPLE_BLIST_NODE(buddy), "tdlib-download-media", "yes");
+    EXPECT_STREQ("yes", purple_blist_node_get_string(PURPLE_BLIST_NODE(buddy), "tdlib-download-media"));
+    tabMenu = getTabMenuItems(conv);
+    EXPECT_TRUE(std::any_of(tabMenu.begin(), tabMenu.end(), [](const MenuItem &item) {
+        return item.label == "Stop downloading media automatically";
+    }));
     client->messagesViewed(conv, {MessageId::fromString("1")});
     uint64_t download = tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
     tgl.reply(download, ::makeFile(fileId, 10000, TEST_SOURCE_DIR "/test.webp"));

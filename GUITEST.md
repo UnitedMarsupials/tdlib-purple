@@ -322,6 +322,13 @@ When a stranger writes first, as spammers do, right-click their message, and the
   "id…" or nothing; so does the question asked then. Another account's tab has nothing of ours.
   The tab's menu has it whether the tab is right-clicked on its name, its icon or beside them,
   with several tabs in the window, and on a tab other than the one shown.
+* Every tab's menu, of a contact, a group or a channel not joined, also has all the items its
+  buddy list entry's menu has, once each: "Download media automatically" picked there ticks the
+  same setting as in the entry's menu (it reads "Stop downloading media automatically" there
+  afterwards), and pictures on screen are fetched at once. They come right after the list of
+  tabs, ahead of Pidgin's "Close other tabs" and the rest, on the first right-click as on later
+  ones. A window of one group alone has no tabs, but a bar with its name: right-clicked, it has
+  them too (a contact's bar has the contact's own menu).
 * Chosen and confirmed, it asks nothing more: the tab says "Reported to Telegram's moderators.", and the buddy
   stays under "Telegram: not in contacts", also after a restart, and after we answer them.
 * Before reporting, restart Pidgin: the buddy is under "Telegram: not in contacts" again, and

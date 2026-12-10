@@ -160,6 +160,8 @@ FRONT_END_FUNCTION(gtk_notebook_new);
 FRONT_END_FUNCTION(gtk_notebook_append_page);
 FRONT_END_FUNCTION(gtk_notebook_set_tab_label_text);
 FRONT_END_FUNCTION(gtk_notebook_page_num);
+FRONT_END_FUNCTION(gtk_notebook_get_n_pages);
+FRONT_END_FUNCTION(gtk_menu_reorder_child);
 FRONT_END_FUNCTION(pidgin_create_imhtml);
 FRONT_END_FUNCTION(gtk_imhtml_set_format_functions);
 FRONT_END_FUNCTION(gtk_entry_new);
@@ -3462,9 +3464,31 @@ void setTabMenuHandler(TabMenuHandler handler)
     g_tabMenuHandler = handler;
 }
 
+std::vector<MenuItem> getTabMenuItems(PurpleConversation *conv)
+{
+    return (g_tabMenuHandler && isOurConversation(conv)) ? g_tabMenuHandler(conv) : std::vector<MenuItem>();
+}
+
 static void deleteTabItems(gpointer data)
 {
     delete static_cast<std::vector<GtkWidget *> *>(data);
+}
+
+// The conversation whose page is given, if the widget is in the bar over it with its name
+static PidginConversation *findInfoPaneConversation(PidginWindow *win, GtkWidget *page, GtkWidget *widget)
+{
+    for (GList *item = win->gtkconvs; item; item = item->next) {
+        PidginConversation *gtkconv = static_cast<PidginConversation *>(item->data);
+        if (gtkconv->tab_cont != page)
+            continue;
+        // The bar is an event box, with the name's box in it
+        GtkWidget *bar = gtkconv->infopane_hbox ? p_gtk_widget_get_parent(gtkconv->infopane_hbox) : nullptr;
+        for (GtkWidget *within = widget; bar && within && (within != page); within = p_gtk_widget_get_parent(within))
+            if (within == bar)
+                return gtkconv;
+        return nullptr;
+    }
+    return nullptr;
 }
 
 // The right button pressed on a window's tabs: ahead of Pidgin and of GTK, which opens the menu
@@ -3488,8 +3512,16 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
         if (!within)
             continue;
         // A press in a tab's page, passed up to the notebook or not, has the page's own menu, and
-        // the tab under it would be guessed from the x alone
-        if (child ? (p_gtk_notebook_page_num(tabs, child) >= 0) : (event->window != tabs->event_window))
+        // the tab under it would be guessed from the x alone; but for the bar over it with the
+        // conversation's name, which a window of one conversation has in place of its tab. Pidgin
+        // gives a buddy's bar the buddy's menu, and passes a chat's on to the notebook, for the
+        // tabs' menu.
+        PidginConversation *gtkconv = nullptr;
+        if (child && (p_gtk_notebook_page_num(tabs, child) >= 0)) {
+            gtkconv = findInfoPaneConversation(win, child, widget);
+            if (!gtkconv)
+                break;
+        } else if (!child && (event->window != tabs->event_window))
             break;
         GtkWidget *menu = tabs->menu;
         if (!menu)
@@ -3503,19 +3535,23 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
             p_gtk_widget_destroy(menuItem);
         ours->clear();
 
-        PidginConversation *gtkconv = p_pidgin_conv_window_get_gtkconv_at_index(
-            win, p_pidgin_conv_get_tab_at_xy(win, event->x_root, event->y_root, nullptr));
+        if (!gtkconv)
+            gtkconv = p_pidgin_conv_window_get_gtkconv_at_index(
+                win, p_pidgin_conv_get_tab_at_xy(win, event->x_root, event->y_root, nullptr));
         PurpleConversation *conv    = gtkconv ? gtkconv->active_conv : nullptr;
-        std::vector<MenuItem> items;
-        if (isOurConversation(conv))
-            items = g_tabMenuHandler(conv);
+        std::vector<MenuItem> items = getTabMenuItems(conv);
         if (!items.empty()) {
             GtkWidget *separator = p_gtk_separator_menu_item_new();
             p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), separator);
             ours->push_back(separator);
             addMenuItems(menu, items, 0, ours);
-            for (GtkWidget *menuItem: *ours)
+            // Right after the tabs' own entries, ahead of Pidgin's, which it adds only on the
+            // first right-click, after this
+            gint position = p_gtk_notebook_get_n_pages(tabs);
+            for (GtkWidget *menuItem: *ours) {
+                p_gtk_menu_reorder_child(reinterpret_cast<GtkMenu *>(menu), menuItem, position++);
                 p_gtk_widget_show_all(menuItem);
+            }
         }
         break;
     }
@@ -3528,7 +3564,7 @@ static void connectTabMenu()
         !LOOK_UP(pidgin_conv_window_get_gtkconv_at_index) || !LOOK_UP(gtk_separator_menu_item_new) ||
         !lookUpHookFunctions() || !LOOK_UP(g_value_get_object) ||
         !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed) || !LOOK_UP(gtk_widget_get_parent) ||
-        !LOOK_UP(gtk_notebook_page_num))
+        !LOOK_UP(gtk_notebook_page_num) || !LOOK_UP(gtk_notebook_get_n_pages) || !LOOK_UP(gtk_menu_reorder_child))
     {
         purple_debug_warning(config::pluginId, "Cannot add to the menu of tabs: some of GTK is not found\n");
         return;
@@ -4974,6 +5010,11 @@ void setBottomReachedHandler(BottomReachedHandler)
 
 void setTabMenuHandler(TabMenuHandler)
 {
+}
+
+std::vector<MenuItem> getTabMenuItems(PurpleConversation *)
+{
+    return {};
 }
 
 void fillOpenMenu(const OpenMenuRef &, const std::vector<MenuItem> &)
