@@ -1292,7 +1292,7 @@ static bool showsPictureComing([[maybe_unused]] const IncomingMessage &fullMessa
 #endif
 }
 
-static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId messageId);
+static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId linkedId);
 static void fetchPicture(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t fileId);
 
 // A picture within the limit on what is fetched unasked, shown as its stand-in, until it is here:
@@ -2977,9 +2977,11 @@ static void queueMessage(TdAccountData &account, const td::td_api::chat &chat,
 
 // A message shown already without a picture of its own come since, written again over itself where
 // Pidgin's tab shows it, not logged again, not said to be edited
-static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId messageId)
+static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId linkedId)
 {
-    auto request = makeGetMessage(chatId, messageId);
+    // Sent since its picture was asked for, as one's own may be: shown by its new id now
+    MessageId messageId = account.getSentMessageId(chatId, linkedId);
+    auto      request   = makeGetMessage(chatId, messageId);
     account.transceiver.sendQuery(std::move(request),
         [&account, chatId, messageId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             const td::td_api::chat *chat = account.getChat(chatId);
