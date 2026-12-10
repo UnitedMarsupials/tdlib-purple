@@ -580,6 +580,11 @@ Have someone send an animated sticker, a video sticker and a message with custom
 plugin cannot send stickers.
 
 * They are shown animated and transparent around the picture, not on a white square.
+* An animated sticker sent from the phone of this account is animated here too, not left as its
+  still thumbnail.
+* Clicked, an animation stops on the frame shown; clicked again, it goes on. Its menu (right
+  button) has "Pause animation", or "Play animation" once paused, which do the same. A drag of it
+  still drags its file, and pauses nothing; a custom emoji of a reaction, clicked, still reacts.
 
 ### F6. Videos
 
