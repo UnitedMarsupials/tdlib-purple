@@ -641,6 +641,68 @@ TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecode)
     });
 }
 
+static object_ptr<messageSticker> makeStickerContent(int32_t fileId, const std::string &path)
+{
+    auto content      = make_object<messageSticker>();
+    content->sticker_ = makeSticker(320, 200, "", makeFile(fileId, 10000, path));
+    return content;
+}
+
+// One's own, as sent from another device, is animated too
+#if !defined(NoLottie) && !defined(NoPidgin)
+TEST_F(FileTransferTest, AnimatedStickerDecodeOutgoing)
+#else
+TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecodeOutgoing)
+#endif
+{
+    const int32_t date    = 10001;
+    const int32_t fileId  = 1234;
+    loginWithOneContact();
+
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        1, selfId, chatIds[0], true, date, makeStickerContent(fileId, TEST_SOURCE_DIR "/test.tgs"))));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), selfFirstName + " " + selfLastName, "[sticker]",
+                               PURPLE_MESSAGE_SEND, date)
+    );
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<getMessage>(chatIds[0], 1)
+    });
+}
+
+// One's own, sent from here and fetched while being sent: asked for again by the id it has once sent
+#if !defined(NoLottie) && !defined(NoPidgin)
+TEST_F(FileTransferTest, AnimatedStickerOutgoing_SentWhileFetched)
+#else
+TEST_F(FileTransferTest, DISABLED_AnimatedStickerOutgoing_SentWhileFetched)
+#endif
+{
+    const int32_t date      = 10001;
+    const int32_t fileId    = 1234;
+    const int64_t sendingId = 10;
+    const int64_t sentId    = 20;
+    loginWithOneContact();
+
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        sendingId, selfId, chatIds[0], true, date, makeStickerContent(fileId, ""))));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), selfFirstName + " " + selfLastName, "[sticker]",
+                               PURPLE_MESSAGE_SEND, date)
+    );
+    uint64_t download = tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, sendingId), nullptr, true),
+        make_object<downloadFile>(fileId, 1, 0, 0, true)
+    })[1];
+
+    tgl.update(makeUpdateMessageSendSucceeded(
+        makeMessage(sentId, selfId, chatIds[0], true, date, makeStickerContent(fileId, "")), sendingId));
+    tgl.reply(download, makeFile(fileId, 10000, TEST_SOURCE_DIR "/test.tgs"));
+    tgl.verifyRequest(getMessage(chatIds[0], sentId));
+}
+
 #ifndef NoPidgin
 TEST_F(FileTransferTest, Sticker_AnimatedDisabled_AlreadyDownloaded)
 {

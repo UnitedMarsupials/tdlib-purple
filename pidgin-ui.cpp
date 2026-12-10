@@ -86,6 +86,15 @@ FRONT_END_FUNCTION(gtk_text_view_add_child_at_anchor);
 FRONT_END_FUNCTION(gtk_text_iter_get_child_anchor);
 FRONT_END_FUNCTION(gtk_image_new_from_icon_name);
 FRONT_END_FUNCTION(gtk_image_set_from_pixbuf);
+FRONT_END_FUNCTION(gtk_imhtml_animation_free);
+// Deprecated in GdkPixbuf, with nothing in their place, but what Pidgin animates its pictures with
+G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+FRONT_END_FUNCTION(gdk_pixbuf_animation_iter_advance);
+FRONT_END_FUNCTION(gdk_pixbuf_animation_iter_get_pixbuf);
+FRONT_END_FUNCTION(gdk_pixbuf_animation_iter_get_delay_time);
+G_GNUC_END_IGNORE_DEPRECATIONS
+FRONT_END_FUNCTION(gdk_pixbuf_copy);
+FRONT_END_FUNCTION(g_signal_connect_object);
 FRONT_END_FUNCTION(gdk_pixbuf_new_from_file_at_scale);
 FRONT_END_FUNCTION(g_object_ref);
 FRONT_END_FUNCTION(gtk_text_buffer_place_cursor);
@@ -2618,6 +2627,167 @@ static GdkPixbuf *makeDragIcon(GtkWidget *image)
                                      GDK_INTERP_BILINEAR);
 }
 
+// An animated picture, as Pidgin shows it, has its frames set in turn by a timer of its own, which
+// it removes once the picture is gone: paused, the timer is removed, and played again, one of ours,
+// doing as Pidgin's does, takes its place
+namespace {
+// The start of what Pidgin's box of a picture keeps, GtkIMHtmlImageSave
+struct PictureSave {
+    GtkIMHtmlScalable *image;
+};
+// Pressed on, and clicked if let go there, not dragged
+struct PressedPicture {
+    GtkWidget *view = nullptr;
+    GtkWidget *box  = nullptr;
+    gdouble    x    = 0;
+    gdouble    y    = 0;
+};
+}
+static PressedPicture g_pressedPicture;
+
+G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+static bool lookUpAnimationFunctions()
+{
+    static bool found = LOOK_UP(gtk_imhtml_animation_free) && LOOK_UP(gdk_pixbuf_animation_iter_advance) &&
+                        LOOK_UP(gdk_pixbuf_animation_iter_get_pixbuf) &&
+                        LOOK_UP(gdk_pixbuf_animation_iter_get_delay_time) && LOOK_UP(gdk_pixbuf_copy) &&
+                        LOOK_UP(gtk_image_get_pixbuf) && LOOK_UP(gtk_image_set_from_pixbuf) &&
+                        LOOK_UP(gdk_pixbuf_scale_simple) && LOOK_UP(gdk_pixbuf_get_width) &&
+                        LOOK_UP(gdk_pixbuf_get_height) && LOOK_UP(g_object_unref) &&
+                        LOOK_UP(g_signal_connect_object) && LOOK_UP(gtk_widget_get_parent);
+    static bool told = false;
+    if (!found && !told)
+        purple_debug_warning(config::pluginId, "Cannot pause animations: some of Pidgin or GTK is not found\n");
+    told = true;
+    return found;
+}
+
+// The animation a picture's box shows, if it is one that Pidgin animates
+static GtkIMHtmlAnimation *getBoxAnimation(GtkWidget *box)
+{
+    // Out of the text, it is being deleted, and its animation may be gone already
+    if (!box || !lookUpAnimationFunctions() || !p_gtk_widget_get_parent(box))
+        return nullptr;
+    auto              *save     = static_cast<PictureSave *>(p_g_object_get_data(G_OBJECT(box), IMAGE_SAVE_KEY));
+    GtkIMHtmlScalable *scalable = save ? save->image : nullptr;
+    if (!scalable || (scalable->free != p_gtk_imhtml_animation_free))
+        return nullptr;
+    auto *animation = reinterpret_cast<GtkIMHtmlAnimation *>(scalable);
+    // One of a single picture is shown as a still one
+    return animation->iter ? animation : nullptr;
+}
+
+static gboolean showNextFrame(gpointer data);
+
+static void scheduleNextFrame(GtkIMHtmlAnimation *animation)
+{
+    // As Pidgin's timer is; none after a frame that is to stay, at the end
+    int delay        = p_gdk_pixbuf_animation_iter_get_delay_time(animation->iter);
+    animation->timer = (delay >= 0) ? g_timeout_add(std::min(delay, 100), showNextFrame, animation) : 0;
+}
+
+static gboolean showNextFrame(gpointer data)
+{
+    auto           *animation = static_cast<GtkIMHtmlAnimation *>(data);
+    GtkIMHtmlImage *picture   = &animation->imhtmlimage;
+    if (p_gdk_pixbuf_animation_iter_advance(animation->iter, nullptr)) {
+        p_g_object_unref(picture->pixbuf);
+        picture->pixbuf = p_gdk_pixbuf_copy(p_gdk_pixbuf_animation_iter_get_pixbuf(animation->iter));
+        // As big as the frame before, which Pidgin may have made smaller, to fit the window
+        GdkPixbuf *shown  = p_gtk_image_get_pixbuf(picture->image);
+        int        width  = shown ? p_gdk_pixbuf_get_width(shown) : 0;
+        int        height = shown ? p_gdk_pixbuf_get_height(shown) : 0;
+        if ((width > 0) && (height > 0)) {
+            GdkPixbuf *scaled = p_gdk_pixbuf_scale_simple(picture->pixbuf, width, height, GDK_INTERP_BILINEAR);
+            p_gtk_image_set_from_pixbuf(picture->image, scaled);
+            p_g_object_unref(scaled);
+        } else
+            p_gtk_image_set_from_pixbuf(picture->image, picture->pixbuf);
+    }
+    scheduleNextFrame(animation);
+    return FALSE;
+}
+
+G_GNUC_END_IGNORE_DEPRECATIONS
+
+static void toggleAnimation(GtkIMHtmlAnimation *animation)
+{
+    if (animation->timer) {
+        g_source_remove(animation->timer);
+        animation->timer = 0;
+    } else
+        scheduleNextFrame(animation);
+}
+
+static void animationItemPicked(GtkWidget *, gpointer box)
+{
+    GtkIMHtmlAnimation *animation = getBoxAnimation(static_cast<GtkWidget *>(box));
+    if (animation)
+        toggleAnimation(animation);
+}
+
+// In a picture's menu, if it is animated
+static void addAnimationItem(GtkWidget *menu, GtkWidget *box)
+{
+    GtkIMHtmlAnimation *animation = getBoxAnimation(box);
+    if (!animation)
+        return;
+    // TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation.
+    GtkWidget *item = p_gtk_menu_item_new_with_label(animation->timer ? _("Pause animation") :
+                                                     // TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation, once it is paused.
+                                                     _("Play animation"));
+    // Not called once the picture is gone
+    p_g_signal_connect_object(item, "activate", G_CALLBACK(animationItemPicked), box, GConnectFlags(0));
+    p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), item);
+    p_gtk_widget_show(item);
+}
+
+// The box of the picture under the pointer, of an event in the text, if it is one
+static GtkWidget *getEventPicture(GtkWidget *view, GdkWindow *window)
+{
+    gpointer owner = nullptr;
+    p_gdk_window_get_user_data(window, &owner);
+    return (owner != view) ? static_cast<GtkWidget *>(owner) : nullptr;
+}
+
+static std::string getReactionKeyAt(const GtkTextIter &where);
+
+static void pressingPicture(GtkWidget *view, GdkEventButton *event)
+{
+    g_pressedPicture = PressedPicture();
+    GtkWidget *box   = ((event->type == GDK_BUTTON_PRESS) && (event->button == 1)) ?
+                       getEventPicture(view, event->window) : nullptr;
+    if (!getBoxAnimation(box) || !findTabConversation(view))
+        return;
+    // A reaction's custom emoji is clicked for the reaction
+    GtkTextView *textView = reinterpret_cast<GtkTextView *>(view);
+    gint         x, y;
+    GtkTextIter  where;
+    getPointerPosition(textView, x, y);
+    if (getCharAt(textView, x, y, where) && !getReactionKeyAt(where).empty())
+        return;
+    g_pressedPicture = PressedPicture{view, box, event->x_root, event->y_root};
+}
+
+static void movingOverPicture(GtkWidget *view, GdkEventMotion *event)
+{
+    if ((g_pressedPicture.view == view) &&
+        p_gtk_drag_check_threshold(view, g_pressedPicture.x, g_pressedPicture.y, event->x_root, event->y_root))
+        g_pressedPicture = PressedPicture();
+}
+
+static void releasingPicture(GtkWidget *view, GdkEventButton *event)
+{
+    PressedPicture pressed = g_pressedPicture;
+    g_pressedPicture       = PressedPicture();
+    // The same box, there still, as the event's window tells
+    if ((event->button != 1) || (pressed.view != view) || (getEventPicture(view, event->window) != pressed.box))
+        return;
+    GtkIMHtmlAnimation *animation = getBoxAnimation(pressed.box);
+    if (animation)
+        toggleAnimation(animation);
+}
+
 // The reaction the character is part of, on its message's line, if any
 static std::string getReactionKeyAt(const GtkTextIter &where)
 {
@@ -2700,6 +2870,7 @@ static void releasingReaction(GtkWidget *view, GdkEventButton *event)
 static gboolean pressingTab(GtkWidget *view, GdkEventButton *event, gpointer)
 {
     pressingReaction(view, event);
+    pressingPicture(view, event);
     g_pressedFile.reset();
     PurpleConversation *conv = (g_draggedFileHandler && (event->type == GDK_BUTTON_PRESS) && (event->button == 1))
                                ? findTabConversation(view) : nullptr;
@@ -2752,12 +2923,14 @@ static gboolean releasingTab(GtkWidget *view, GdkEventButton *event, gpointer)
 {
     g_pressedFile.reset();
     releasingReaction(view, event);
+    releasingPicture(view, event);
     return FALSE;
 }
 
 static gboolean movingOverTab(GtkWidget *view, GdkEventMotion *event, gpointer)
 {
     movingOverReaction(view, event);
+    movingOverPicture(view, event);
     std::shared_ptr<DraggedFile> pressed = g_pressedFile;
     if (!pressed || (pressed->view != view) || !(event->state & GDK_BUTTON1_MASK) ||
         !p_gtk_drag_check_threshold(view, pressed->x, pressed->y, event->x_root, event->y_root))
@@ -3049,6 +3222,7 @@ bool addLinkMessageMenu(GtkIMHtml *imhtml, GtkWidget *menu, MessageId messageId,
 struct PictureMenu {
     PurpleConversation *conv = nullptr;
     MessageId           messageId;
+    GtkWidget          *box  = nullptr;
 };
 static PictureMenu g_pictureMenu;
 static guint       g_pictureMenuSource  = 0;
@@ -3086,6 +3260,7 @@ static gboolean pictureClicked(GSignalInvocationHint *, guint paramCount, const 
         g_pictureMenuSource = g_idle_add(forgetPictureMenu, nullptr);
     g_pictureMenu.conv      = conv;
     g_pictureMenu.messageId = messageId;
+    g_pictureMenu.box       = box;
     return TRUE;
 }
 
@@ -3104,6 +3279,8 @@ static gboolean menuShown(GSignalInvocationHint *, guint paramCount, const GValu
     // picks, and so would its submenus, which hand a click of any other on to the menu, closing it
     // with nothing picked: a menu opened as the button is pressed forgets it once it is let go
     reinterpret_cast<GtkMenuShell *>(menu)->button = 0;
+    // Next to Pidgin's own items of the picture, ahead of the message's
+    addAnimationItem(menu, picture.box);
     addMessageMenu(picture.conv, menu, picture.messageId);
     return TRUE;
 }
