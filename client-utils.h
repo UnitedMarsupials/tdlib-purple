@@ -165,10 +165,11 @@ td::td_api::object_ptr<td::td_api::inputFileLocal> makeInputFileLocal(const std:
 // What TDLib uploads a file as, for a kind
 td::td_api::object_ptr<td::td_api::FileType> makeFileType(AttachmentKind kind);
 // A file going as the kind given, with its caption; the local file at the path is read for what the
-// kind needs of it, a recording's length
+// kind needs of it, a recording's length. A document goes with the thumbnail, if one was made.
 td::td_api::object_ptr<td::td_api::InputMessageContent>
 makeMediaContent(AttachmentKind kind, td::td_api::object_ptr<td::td_api::InputFile> file, const std::string &path,
-                 td::td_api::object_ptr<td::td_api::formattedText> caption);
+                 td::td_api::object_ptr<td::td_api::formattedText> caption,
+                 const SentThumbnail *thumbnail = nullptr);
 // What a pasted attachment goes as, from the file uploaded, with its caption
 td::td_api::object_ptr<td::td_api::InputMessageContent>
 makeAttachmentContent(const PlaceholderUse &use, const std::string &uploadPath,

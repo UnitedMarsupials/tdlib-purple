@@ -267,8 +267,12 @@ template <typename Document>
 static void compareDocument(const Document &actual, const Document &expected)
 {
     compare(actual.document_, expected.document_);
-    ASSERT_EQ(nullptr, expected.thumbnail_) << "not supported";
-    ASSERT_EQ(nullptr, actual.thumbnail_) << "not supported";
+    COMPARE(thumbnail_ != nullptr);
+    if (actual.thumbnail_) {
+        compare(actual.thumbnail_->thumbnail_, expected.thumbnail_->thumbnail_);
+        COMPARE(thumbnail_->width_);
+        COMPARE(thumbnail_->height_);
+    }
 }
 
 static void compare(const inputMessageDocument &actual,

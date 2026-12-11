@@ -5,7 +5,71 @@
 #include "td-client.h"
 #include "client-utils.h"
 #include "config.h"
+#include "thumbnail.h"
 #include <glib/gstdio.h>
+
+// A picture, as files go as one by their content, and a thumbnailer for it, which copies it, and
+// makes no JPEG of it, but tells which file it was to be: while the object lives
+class FakeThumbnails {
+public:
+    std::string directory;
+    std::string picture;
+    std::string jpeg;
+
+    FakeThumbnails()
+    {
+        static const char png[] = "\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+        gchar *dir = g_dir_make_tmp("sent-thumbnail-XXXXXX", nullptr);
+        directory = dir ? dir : "";
+        g_free(dir);
+        picture = directory + "/photo.png";
+        g_file_set_contents(picture.c_str(), png, sizeof(png) - 1, nullptr);
+        g_mkdir((directory + "/thumbnailers").c_str(), 0755);
+        g_file_set_contents((directory + "/thumbnailers/copy.thumbnailer").c_str(),
+                            "[Thumbnailer Entry]\nExec=cp %i %o\nMimeType=image/png;\n", -1, nullptr);
+        setThumbnailerDirectories({directory + "/thumbnailers"});
+        setThumbnailConverter([this](const std::string &found, unsigned size, const std::string &made,
+                                     int &width, int &height) {
+            EXPECT_EQ(320u, size);
+            EXPECT_TRUE(g_file_test(found.c_str(), G_FILE_TEST_IS_REGULAR));
+            jpeg   = made;
+            width  = 32;
+            height = 24;
+            return g_file_set_contents(made.c_str(), "JPEG", -1, nullptr) != FALSE;
+        });
+        m_done = getSentThumbnailsDone();
+    }
+
+    ~FakeThumbnails()
+    {
+        setThumbnailConverter(nullptr);
+        setThumbnailerDirectories({});
+        g_unlink((directory + "/thumbnailers/copy.thumbnailer").c_str());
+        g_rmdir((directory + "/thumbnailers").c_str());
+        g_unlink(picture.c_str());
+        g_rmdir(directory.c_str());
+    }
+
+    // The thumbnailer run, and so the thumbnail made
+    void wait()
+    {
+        for (int i = 0; (getSentThumbnailsDone() == m_done) && (i < 1000); i++)
+            g_main_context_iteration(nullptr, TRUE);
+        ASSERT_NE(m_done, getSentThumbnailsDone());
+        m_done = getSentThumbnailsDone();
+    }
+
+    object_ptr<inputThumbnail> expected() const
+    {
+        auto result        = make_object<inputThumbnail>();
+        result->thumbnail_ = make_object<inputFileLocal>(jpeg);
+        result->width_     = 32;
+        result->height_    = 24;
+        return result;
+    }
+private:
+    unsigned m_done;
+};
 
 class FileTransferTest: public CommTest {
 protected:
@@ -63,6 +127,48 @@ uint64_t FileTransferTest::sendFile(const std::string &path, object_ptr<FileType
     tgl.update(make_object<updateFile>(uploading(false, 10000)));
     prpl.verifyEvents(XferProgressEvent(path, 10000));
     return tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr, std::move(message)));
+}
+
+// A picture sent as a file goes with a thumbnail, waited for if the upload is done first, and kept
+// till the message is sent
+TEST_F(FileTransferTest, SendFile_PictureThumbnail)
+{
+    const int32_t  fileId = 1234;
+    FakeThumbnails thumbnails;
+    loginWithOneContact();
+    const std::string &path = thumbnails.picture;
+
+    setFakeFileSize(path.c_str(), 10000);
+    pluginInfo().send_file(connection, purpleUserName(0).c_str(), path.c_str());
+    prpl.verifyEvents(XferAcceptedEvent(purpleUserName(0), path));
+    tgl.verifyRequest(preliminaryUploadFile(make_object<inputFileLocal>(path), make_object<fileTypeDocument>(), 1));
+    // Here whole, and being uploaded: just begun, or all of it
+    auto uploading = [&path](bool active, int64_t uploaded) {
+        auto result = makeFile(fileId, 10000, path);
+        result->remote_->is_uploading_active_    = active;
+        result->remote_->is_uploading_completed_ = false;
+        result->remote_->uploaded_size_          = uploaded;
+        return result;
+    };
+    tgl.reply(uploading(true, 0));
+    prpl.verifyEvents(XferStartEvent(path), XferProgressEvent(path, 0));
+    tgl.update(make_object<updateFile>(uploading(false, 10000)));
+    prpl.verifyEvents(XferProgressEvent(path, 10000));
+    tgl.verifyNoRequests();
+
+    thumbnails.wait();
+    uint64_t sending = tgl.verifyRequest(*makeSendMessage(
+        chatIds[0], 0, nullptr, nullptr, nullptr,
+        makeInputMessageDocument(make_object<inputFileId>(fileId), thumbnails.expected(), false,
+                                 make_object<formattedText>())));
+    std::string jpeg = thumbnails.jpeg;
+    EXPECT_TRUE(g_file_test(jpeg.c_str(), G_FILE_TEST_EXISTS));
+    tgl.reply(sending, makeMessage(10, selfId, chatIds[0], true, 1, makeTextMessage("")));
+    EXPECT_TRUE(g_file_test(jpeg.c_str(), G_FILE_TEST_EXISTS));
+    tgl.update(makeUpdateMessageSendSucceeded(makeMessage(20, selfId, chatIds[0], true, 1, makeTextMessage("")),
+                                              10));
+    prpl.verifyEvents(XferCompletedEvent(path, TRUE, 10000), XferEndEvent(path));
+    EXPECT_FALSE(g_file_test(jpeg.c_str(), G_FILE_TEST_EXISTS));
 }
 
 TEST_F(FileTransferTest, Document_AlreadyDownloaded)
@@ -1643,6 +1749,31 @@ TEST_F(PasteTest, SameName)
         "Pasted [a.pdf#1], [a.pdf#2]: write it into the message, where it goes, to send it there.",
         (PurpleMessageFlags)(PURPLE_MESSAGE_SYSTEM | PURPLE_MESSAGE_NO_LOG), 0
     ));
+}
+
+// A picture pasted, sent as a file, goes with the thumbnail made of it meanwhile; as a picture, with none
+TEST_F(PasteTest, PictureAsFileThumbnail)
+{
+    FakeThumbnails thumbnails;
+    loginWithOneContact();
+    paste("TARGETS\\ntext/uri-list\\n", ("file://" + thumbnails.picture + "\\r\\n").c_str());
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), "",
+        "Pasted [Image#1] (or [photo.png#1], as a file): write it into the message, where it goes, to send it there.",
+        (PurpleMessageFlags)(PURPLE_MESSAGE_SYSTEM | PURPLE_MESSAGE_NO_LOG), 0
+    ));
+    thumbnails.wait();
+
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), "[photo.png#1]", PURPLE_MESSAGE_SEND));
+    tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr,
+                                       makeInputMessageDocument(make_object<inputFileLocal>(thumbnails.picture),
+                                                                thumbnails.expected(), false,
+                                                                make_object<formattedText>())));
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), "[Image#1]", PURPLE_MESSAGE_SEND));
+    tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr,
+                                       makeInputMessagePhoto(make_object<inputFileLocal>(thumbnails.picture),
+                                                             nullptr, std::vector<std::int32_t>(), 0, 0,
+                                                             make_object<formattedText>(), false, nullptr, false)));
 }
 
 // Files go as what their content is, whatever their names say: a picture and a video together, as

@@ -568,6 +568,15 @@ being received.
 * Log: `Started uploading`, `Finishing uploading`, then `send succeeded` for its message;
   `Cancelling download` for the one cancelled.
 
+Send a picture and a video with "Send File...", the account's "Send a file as a picture, video or
+voice message when it is one" off, so that they go as files; paste another picture, and send it by
+its file name, `[name.png#N]`.
+
+* In the phone app, each shows its thumbnail by the file's name, not a bare file icon; a picture
+  sent as `[Image#N]` is still a photo.
+* Log: `Thumbnail for sending` with a `.jpg` for each; `not made` for a file of a type the desktop
+  has no thumbnailer for, sent then without one.
+
 Open a document from its link in a conversation, then choose the account's "Open the folder of
 downloaded files" from Pidgin's Accounts menu.
 

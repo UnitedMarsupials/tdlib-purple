@@ -1,5 +1,6 @@
 #include "thumbnail.h"
 #include "config.h"
+#include "pidgin-ui.h"
 #include <purple.h>
 #include <glib/gstdio.h>
 #include <memory>
@@ -226,4 +227,61 @@ void findThumbnail(const std::string &path, const std::string &mimeType, unsigne
     std::string command = findThumbnailer(mimeType);
     if (command.empty() || !runThumbnailer(command, path, size, found))
         found("");
+}
+
+static ThumbnailConverter g_thumbnailConverter;
+static unsigned           g_sentThumbnailsDone = 0;
+
+void setThumbnailConverter(ThumbnailConverter converter)
+{
+    g_thumbnailConverter = std::move(converter);
+}
+
+unsigned getSentThumbnailsDone()
+{
+    return g_sentThumbnailsDone;
+}
+
+SentThumbnail::~SentThumbnail()
+{
+    if (!path.empty())
+        remove(path.c_str());
+}
+
+std::shared_ptr<SentThumbnail> makeSentThumbnail(const std::string &path, const std::string &mimeType)
+{
+    // As big as Telegram takes one
+    enum { SIZE = 320 };
+    if (!g_str_has_prefix(mimeType.c_str(), "image/") && !g_str_has_prefix(mimeType.c_str(), "video/"))
+        return nullptr;
+    if (!g_thumbnailConverter && !canMakeJpegThumbnail())
+        return nullptr;
+    auto thumbnail = std::make_shared<SentThumbnail>();
+    findThumbnail(path, mimeType, SIZE, [thumbnail](const std::string &found) {
+        gchar *jpeg = nullptr;
+        int    fd   = found.empty() ? -1 : g_file_open_tmp("tdlib-purple-thumbnail-XXXXXX.jpg", &jpeg, nullptr);
+        if (fd >= 0) {
+            g_close(fd, nullptr);
+            int  width = 0, height = 0;
+            bool made  = g_thumbnailConverter ? g_thumbnailConverter(found, SIZE, jpeg, width, height)
+                                              : makeJpegThumbnail(found, SIZE, jpeg, width, height);
+            if (made) {
+                thumbnail->path   = jpeg;
+                thumbnail->width  = width;
+                thumbnail->height = height;
+            } else
+                remove(jpeg);
+            g_free(jpeg);
+        }
+        purple_debug_misc(config::pluginId, "Thumbnail for sending %s\n",
+                          thumbnail->path.empty() ? "not made" : thumbnail->path.c_str());
+        thumbnail->done = true;
+        g_sentThumbnailsDone++;
+        if (thumbnail->whenDone) {
+            std::function<void()> whenDone = std::move(thumbnail->whenDone);
+            thumbnail->whenDone            = nullptr;
+            whenDone();
+        }
+    });
+    return thumbnail;
 }
