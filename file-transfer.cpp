@@ -120,6 +120,9 @@ static void sendUploadedFile(TdAccountData &account, ChatId chatId, PurpleXfer *
         std::weak_ptr<int> alive = account.lifetime;
         thumbnail->whenDone = [&account, alive, chatId, upload, kind, fileId, path, thumbnail,
                                sendMessageResponse]() {
+            // With the account gone, nothing would end the transfer, no longer among its own
+            if (alive.expired() && !purple_xfer_is_canceled(upload))
+                purple_xfer_cancel_local(upload);
             if (alive.expired() || purple_xfer_is_canceled(upload))
                 purple_xfer_unref(upload);
             else

@@ -1709,9 +1709,12 @@ makeMediaContent(AttachmentKind kind, td::td_api::object_ptr<td::td_api::InputFi
         break;
     }
     td::td_api::object_ptr<td::td_api::inputThumbnail> shown;
-    if (thumbnail && thumbnail->done && !thumbnail->path.empty())
-        shown = td::td_api::make_object<td::td_api::inputThumbnail>(makeInputFileLocal(thumbnail->path),
-                                                                    thumbnail->width, thumbnail->height);
+    if (thumbnail && thumbnail->done && !thumbnail->path.empty()) {
+        shown             = td::td_api::make_object<td::td_api::inputThumbnail>();
+        shown->thumbnail_ = makeInputFileLocal(thumbnail->path);
+        shown->width_     = thumbnail->width;
+        shown->height_    = thumbnail->height;
+    }
     auto content = td::td_api::make_object<td::td_api::inputMessageDocument>();
 #if TDLIB_API_INPUT_PHOTO
     content->document_ = td::td_api::make_object<td::td_api::inputDocument>();

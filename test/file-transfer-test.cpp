@@ -35,7 +35,7 @@ public:
             jpeg   = made;
             width  = 32;
             height = 24;
-            return true;
+            return g_file_set_contents(made.c_str(), "JPEG", -1, nullptr) != FALSE;
         });
         m_done = getSentThumbnailsDone();
     }
@@ -61,7 +61,11 @@ public:
 
     object_ptr<inputThumbnail> expected() const
     {
-        return make_object<inputThumbnail>(make_object<inputFileLocal>(jpeg), 32, 24);
+        auto result        = make_object<inputThumbnail>();
+        result->thumbnail_ = make_object<inputFileLocal>(jpeg);
+        result->width_     = 32;
+        result->height_    = 24;
+        return result;
     }
 private:
     unsigned m_done;
@@ -138,13 +142,17 @@ TEST_F(FileTransferTest, SendFile_PictureThumbnail)
     pluginInfo().send_file(connection, purpleUserName(0).c_str(), path.c_str());
     prpl.verifyEvents(XferAcceptedEvent(purpleUserName(0), path));
     tgl.verifyRequest(preliminaryUploadFile(make_object<inputFileLocal>(path), make_object<fileTypeDocument>(), 1));
-    tgl.reply(make_object<file>(fileId, 10000, 10000,
-                                make_object<localFile>(path, true, true, false, true, 0, 10000, 10000),
-                                make_object<remoteFile>("", "", true, false, 0)));
+    // Here whole, and being uploaded: just begun, or all of it
+    auto uploading = [&path](bool active, int64_t uploaded) {
+        auto result = makeFile(fileId, 10000, path);
+        result->remote_->is_uploading_active_    = active;
+        result->remote_->is_uploading_completed_ = false;
+        result->remote_->uploaded_size_          = uploaded;
+        return result;
+    };
+    tgl.reply(uploading(true, 0));
     prpl.verifyEvents(XferStartEvent(path), XferProgressEvent(path, 0));
-    tgl.update(make_object<updateFile>(make_object<file>(fileId, 10000, 10000,
-                                make_object<localFile>(path, true, true, false, true, 0, 10000, 10000),
-                                make_object<remoteFile>("", "", false, false, 10000))));
+    tgl.update(make_object<updateFile>(uploading(false, 10000)));
     prpl.verifyEvents(XferProgressEvent(path, 10000));
     tgl.verifyNoRequests();
 
@@ -154,7 +162,7 @@ TEST_F(FileTransferTest, SendFile_PictureThumbnail)
         makeInputMessageDocument(make_object<inputFileId>(fileId), thumbnails.expected(), false,
                                  make_object<formattedText>())));
     std::string jpeg = thumbnails.jpeg;
-    g_file_set_contents(jpeg.c_str(), "JPEG", -1, nullptr);
+    EXPECT_TRUE(g_file_test(jpeg.c_str(), G_FILE_TEST_EXISTS));
     tgl.reply(sending, makeMessage(10, selfId, chatIds[0], true, 1, makeTextMessage("")));
     EXPECT_TRUE(g_file_test(jpeg.c_str(), G_FILE_TEST_EXISTS));
     tgl.update(makeUpdateMessageSendSucceeded(makeMessage(20, selfId, chatIds[0], true, 1, makeTextMessage("")),

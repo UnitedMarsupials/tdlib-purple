@@ -1438,6 +1438,11 @@ static bool lookUpJpegFunctions()
     static bool found = LOOK_UP(gdk_pixbuf_new_from_file) && LOOK_UP(gdk_pixbuf_get_width) &&
                         LOOK_UP(gdk_pixbuf_get_height) && LOOK_UP(gdk_pixbuf_composite_color_simple) &&
                         LOOK_UP(gdk_pixbuf_save) && LOOK_UP(g_object_unref);
+    static bool told  = false;
+    if (!found && g_pidginUi && !told) {
+        purple_debug_warning(config::pluginId, "Cannot make thumbnails of files sent: some of GdkPixbuf is not found\n");
+        told = true;
+    }
     return found;
 }
 
