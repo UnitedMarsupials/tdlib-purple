@@ -1666,7 +1666,7 @@ td::td_api::object_ptr<td::td_api::inputFileLocal> makeInputFileLocal(const std:
 
 td::td_api::object_ptr<td::td_api::InputMessageContent>
 makeMediaContent(AttachmentKind kind, td::td_api::object_ptr<td::td_api::InputFile> file, const std::string &path,
-                 td::td_api::object_ptr<td::td_api::formattedText> caption)
+                 td::td_api::object_ptr<td::td_api::formattedText> caption, const SentThumbnail *thumbnail)
 {
     switch (kind) {
     case AttachmentKind::Photo: {
@@ -1708,12 +1708,18 @@ makeMediaContent(AttachmentKind kind, td::td_api::object_ptr<td::td_api::InputFi
     case AttachmentKind::Document:
         break;
     }
+    td::td_api::object_ptr<td::td_api::inputThumbnail> shown;
+    if (thumbnail && thumbnail->done && !thumbnail->path.empty())
+        shown = td::td_api::make_object<td::td_api::inputThumbnail>(makeInputFileLocal(thumbnail->path),
+                                                                    thumbnail->width, thumbnail->height);
     auto content = td::td_api::make_object<td::td_api::inputMessageDocument>();
 #if TDLIB_API_INPUT_PHOTO
     content->document_ = td::td_api::make_object<td::td_api::inputDocument>();
-    content->document_->document_ = std::move(file);
+    content->document_->document_  = std::move(file);
+    content->document_->thumbnail_ = std::move(shown);
 #else
-    content->document_ = std::move(file);
+    content->document_  = std::move(file);
+    content->thumbnail_ = std::move(shown);
 #endif
     content->caption_ = std::move(caption);
     return std::move(content);
@@ -1726,7 +1732,7 @@ makeAttachmentContent(const PlaceholderUse &use, const std::string &uploadPath,
     purple_debug_misc(config::pluginId, "Sending %s\n", uploadPath.c_str());
     return makeMediaContent(use.asFile ? AttachmentKind::Document : use.attachment->kind,
                             makeInputFileLocal(uploadPath), use.attachment->path,
-                            std::move(caption));
+                            std::move(caption), use.attachment->thumbnail.get());
 }
 
 // A pasted attachment, the part's text its caption

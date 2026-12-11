@@ -1,6 +1,7 @@
 #include "pidgin-ui.h"
 #include "thumbnail.h"
 #include <gio/gio.h>
+#include <glib/gstdio.h>
 #include "client-utils.h"
 #include "config.h"
 #include "purple-info.h"
@@ -251,6 +252,8 @@ FRONT_END_FUNCTION(gdk_pixbuf_get_width);
 FRONT_END_FUNCTION(gdk_pixbuf_get_height);
 FRONT_END_FUNCTION(gdk_pixbuf_new);
 FRONT_END_FUNCTION(gdk_pixbuf_fill);
+FRONT_END_FUNCTION(gdk_pixbuf_composite_color_simple);
+FRONT_END_FUNCTION(gdk_pixbuf_save);
 FRONT_END_FUNCTION(pidgin_conv_window_get_active_conversation);
 FRONT_END_FUNCTION(pidgin_conv_window_switch_gtkconv);
 FRONT_END_FUNCTION(gdk_window_get_state);
@@ -1428,6 +1431,49 @@ int makeStandInPicture(const std::string &lowGrade, int width, int height, bool 
     p_g_object_unref(pixbuf);
     // The store takes the data
     return saved ? purple_imgstore_add_with_id(data, size, name) : 0;
+}
+
+static bool lookUpJpegFunctions()
+{
+    static bool found = LOOK_UP(gdk_pixbuf_new_from_file) && LOOK_UP(gdk_pixbuf_get_width) &&
+                        LOOK_UP(gdk_pixbuf_get_height) && LOOK_UP(gdk_pixbuf_composite_color_simple) &&
+                        LOOK_UP(gdk_pixbuf_save) && LOOK_UP(g_object_unref);
+    return found;
+}
+
+bool canMakeJpegThumbnail()
+{
+    return g_pidginUi && lookUpJpegFunctions();
+}
+
+bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::string &jpeg, int &width, int &height)
+{
+    // As big as Telegram takes one
+    enum { MAX_BYTES = 200 * 1024 };
+    if (!canMakeJpegThumbnail())
+        return false;
+    GdkPixbuf *pixbuf = p_gdk_pixbuf_new_from_file(picture.c_str(), nullptr);
+    if (!pixbuf)
+        return false;
+    width  = p_gdk_pixbuf_get_width(pixbuf);
+    height = p_gdk_pixbuf_get_height(pixbuf);
+    // Smaller, never bigger, and on white, as JPEG has no transparency
+    if ((width > int(size)) || (height > int(size))) {
+        double scale = double(size) / std::max(width, height);
+        width  = std::max(1, int(width * scale));
+        height = std::max(1, int(height * scale));
+    }
+    GdkPixbuf *flat = ((width > 0) && (height > 0)) ?
+                      p_gdk_pixbuf_composite_color_simple(pixbuf, width, height, GDK_INTERP_BILINEAR, 255, 8,
+                                                          0xFFFFFF, 0xFFFFFF) :
+                      nullptr;
+    p_g_object_unref(pixbuf);
+    if (!flat)
+        return false;
+    bool saved = p_gdk_pixbuf_save(flat, jpeg.c_str(), "jpeg", nullptr, "quality", "87", nullptr);
+    p_g_object_unref(flat);
+    GStatBuf file;
+    return saved && !g_stat(jpeg.c_str(), &file) && (file.st_size <= MAX_BYTES);
 }
 
 int makeShrunkPicture(const std::string &data, int size)
@@ -4996,6 +5042,16 @@ int makeStandInPicture(const std::string &, int, int, bool)
 int makeShrunkPicture(const std::string &, int)
 {
     return 0;
+}
+
+bool canMakeJpegThumbnail()
+{
+    return false;
+}
+
+bool makeJpegThumbnail(const std::string &, unsigned, const std::string &, int &, int &)
+{
+    return false;
 }
 
 MessageMarkScope::MessageMarkScope(MessageId, const char *, bool, bool)

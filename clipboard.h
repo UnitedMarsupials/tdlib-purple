@@ -1,6 +1,7 @@
 #ifndef _CLIPBOARD_H
 #define _CLIPBOARD_H
 
+#include "thumbnail.h"
 #include <cstdint>
 #include <list>
 #include <string>
@@ -27,6 +28,8 @@ struct PastedAttachment {
     // not be here yet, its path then empty
     int64_t        sentIn  = 0;
     int32_t        fileId  = 0;
+    // For a picture or video going as a file, being made from the start
+    std::shared_ptr<SentThumbnail> thumbnail;
 
     PastedAttachment(unsigned number, AttachmentKind kind, std::string path, std::string name, bool temporary)
     : number(number), kind(kind), path(std::move(path)), name(std::move(name)), temporary(temporary) {}

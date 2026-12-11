@@ -49,6 +49,10 @@ int makeStandInPicture(const std::string &lowGrade, int width, int height, bool 
 // The picture, as its file's data, made no bigger than so many pixels either way; put into the
 // image store, its id there, or 0 if it is no bigger already, without Pidgin, or if it cannot be read
 int makeShrunkPicture(const std::string &data, int size);
+// A JPEG of the picture, for a file sent, at most the size either way and as small as Telegram
+// takes, into the file named; false, and nothing made, without Pidgin's GdkPixbuf
+bool canMakeJpegThumbnail();
+bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::string &jpeg, int &width, int &height);
 
 // Each message shown is bracketed in its tab by two marks, found again by its id; those of a
 // message shown again are moved. While an object of this class lives, what is written into a

@@ -933,7 +933,8 @@ static auto findFileTransfer(Transfers &transfers, int32_t fileId) -> decltype(t
     });
 }
 
-void TdAccountData::addFileTransfer(int32_t fileId, PurpleXfer *xfer, ChatId chatId, AttachmentKind kind)
+void TdAccountData::addFileTransfer(int32_t fileId, PurpleXfer *xfer, ChatId chatId, AttachmentKind kind,
+                                    std::shared_ptr<SentThumbnail> thumbnail)
 {
     if (findFileTransfer(m_fileTransfers, fileId) == m_fileTransfers.end()) {
         m_fileTransfers.emplace_back();
@@ -941,10 +942,12 @@ void TdAccountData::addFileTransfer(int32_t fileId, PurpleXfer *xfer, ChatId cha
         m_fileTransfers.back().xfer = xfer;
         m_fileTransfers.back().chatId = chatId;
         m_fileTransfers.back().kind = kind;
+        m_fileTransfers.back().thumbnail = std::move(thumbnail);
     }
 }
 
-bool TdAccountData::getFileTransfer(int32_t fileId, PurpleXfer *&xfer, ChatId &chatId, AttachmentKind *kind)
+bool TdAccountData::getFileTransfer(int32_t fileId, PurpleXfer *&xfer, ChatId &chatId, AttachmentKind *kind,
+                                    std::shared_ptr<SentThumbnail> *thumbnail)
 {
     auto it = findFileTransfer(m_fileTransfers, fileId);
     if (it != m_fileTransfers.end()) {
@@ -952,6 +955,8 @@ bool TdAccountData::getFileTransfer(int32_t fileId, PurpleXfer *&xfer, ChatId &c
         chatId = it->chatId;
         if (kind)
             *kind = it->kind;
+        if (thumbnail)
+            *thumbnail = it->thumbnail;
         return true;
     }
 

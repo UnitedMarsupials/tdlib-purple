@@ -142,9 +142,11 @@ public:
     PurpleXfer    *xfer;
     ChatId         chatId;
     AttachmentKind kind; // what it is uploaded, and to be sent, as
+    std::shared_ptr<SentThumbnail> thumbnail; // to go with it, being made meanwhile
 
-    UploadRequest(uint64_t requestId, PurpleXfer *xfer, ChatId chatId, AttachmentKind kind)
-    : PendingRequest(requestId), xfer(xfer), chatId(chatId), kind(kind) {}
+    UploadRequest(uint64_t requestId, PurpleXfer *xfer, ChatId chatId, AttachmentKind kind,
+                  std::shared_ptr<SentThumbnail> thumbnail)
+    : PendingRequest(requestId), xfer(xfer), chatId(chatId), kind(kind), thumbnail(std::move(thumbnail)) {}
 };
 
 // The message a message replies to, shared by the copies of the latter's info, as a download's
@@ -544,11 +546,13 @@ public:
     bool                       isDownloadingFor(int32_t fileId, ChatId chatId, MessageId messageId);
     void                       extractFileTransferRequests(std::vector<PurpleXfer *> &transfers);
 
-    // An upload's kind is what it is to be sent as
+    // An upload's kind is what it is to be sent as, and its thumbnail what goes with it
     void                       addFileTransfer(int32_t fileId, PurpleXfer *xfer, ChatId chatId,
-                                               AttachmentKind kind = AttachmentKind::Document);
+                                               AttachmentKind kind = AttachmentKind::Document,
+                                               std::shared_ptr<SentThumbnail> thumbnail = nullptr);
     bool                       getFileTransfer(int32_t fileId, PurpleXfer *&xfer, ChatId &chatId,
-                                               AttachmentKind *kind = nullptr);
+                                               AttachmentKind *kind = nullptr,
+                                               std::shared_ptr<SentThumbnail> *thumbnail = nullptr);
     bool                       getFileIdForTransfer(PurpleXfer *xfer, int &fileId);
     void                       removeFileTransfer(int32_t fileId);
     void                       removeAllFileTransfers(std::vector<PurpleXfer *> &transfers);
@@ -677,6 +681,7 @@ private:
         ChatId         chatId;
         PurpleXfer    *xfer;
         AttachmentKind kind;
+        std::shared_ptr<SentThumbnail> thumbnail;
     };
 
     struct SendingUpload {

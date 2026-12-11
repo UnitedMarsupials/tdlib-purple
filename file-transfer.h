@@ -22,7 +22,8 @@ void startDocumentUpload(ChatId chatId, const std::string &filename, PurpleXfer 
                          TdAccountData &account,
                          TdTransceiver::ResponseCb response);
 void uploadResponseError(PurpleXfer *xfer, const std::string &message, TdAccountData &account);
-void startDocumentUploadProgress(ChatId chatId, PurpleXfer *xfer, AttachmentKind kind, const td::td_api::file &file,
+void startDocumentUploadProgress(ChatId chatId, PurpleXfer *xfer, AttachmentKind kind,
+                                 std::shared_ptr<SentThumbnail> thumbnail, const td::td_api::file &file,
                                  TdAccountData &account,
                                  TdTransceiver::ResponseCb sendMessageResponse);
 void downloadFileInline(int32_t fileId, ChatId chatId, TgMessageInfo &message,

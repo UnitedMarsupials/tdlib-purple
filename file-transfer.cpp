@@ -75,14 +75,18 @@ void startDocumentUpload(ChatId chatId, const std::string &filename, PurpleXfer 
     uploadRequest->priority_ = FILE_UPLOAD_PRIORITY;
     purple_xfer_ref(xfer);
     uint64_t requestId = account.transceiver.sendQuery(std::move(uploadRequest), response);
-    account.addPendingRequest<UploadRequest>(requestId, xfer, chatId, kind);
+    // A picture or video going as a file has its thumbnail made while it is uploaded
+    auto thumbnail = (kind == AttachmentKind::Document) ? makeSentThumbnail(filename, guessMimeType(filename))
+                                                        : nullptr;
+    account.addPendingRequest<UploadRequest>(requestId, xfer, chatId, kind, std::move(thumbnail));
 }
 
 static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfer *upload, ChatId chatId,
-                                         AttachmentKind kind, TdAccountData &account,
-                                         TdTransceiver::ResponseCb sendMessageResponse);
+                                         AttachmentKind kind, const std::shared_ptr<SentThumbnail> &thumbnail,
+                                         TdAccountData &account, TdTransceiver::ResponseCb sendMessageResponse);
 
-void startDocumentUploadProgress(ChatId chatId, PurpleXfer *xfer, AttachmentKind kind, const td::td_api::file &file,
+void startDocumentUploadProgress(ChatId chatId, PurpleXfer *xfer, AttachmentKind kind,
+                                 std::shared_ptr<SentThumbnail> thumbnail, const td::td_api::file &file,
                                  TdAccountData &account,
                                  TdTransceiver::ResponseCb sendMessageResponse)
 {
@@ -94,8 +98,8 @@ void startDocumentUploadProgress(ChatId chatId, PurpleXfer *xfer, AttachmentKind
     } else {
         purple_debug_misc(config::pluginId, "Got file id %d for uploading %s\n", (int)file.id_,
                             purple_xfer_get_local_filename(xfer));
-        account.addFileTransfer(file.id_, xfer, chatId, kind);
-        updateDocumentUploadProgress(file, xfer, chatId, kind, account, sendMessageResponse);
+        account.addFileTransfer(file.id_, xfer, chatId, kind, thumbnail);
+        updateDocumentUploadProgress(file, xfer, chatId, kind, thumbnail, account, sendMessageResponse);
     }
 }
 
@@ -107,9 +111,40 @@ void uploadResponseError(PurpleXfer *xfer, const std::string &message, TdAccount
     purple_xfer_unref(xfer);
 }
 
+// The message carrying the file uploaded, with its thumbnail, which it waits for if still being made
+static void sendUploadedFile(TdAccountData &account, ChatId chatId, PurpleXfer *upload, AttachmentKind kind,
+                             int32_t fileId, const std::string &path, std::shared_ptr<SentThumbnail> thumbnail,
+                             TdTransceiver::ResponseCb sendMessageResponse)
+{
+    if (thumbnail && !thumbnail->done) {
+        std::weak_ptr<int> alive = account.lifetime;
+        thumbnail->whenDone = [&account, alive, chatId, upload, kind, fileId, path, thumbnail,
+                               sendMessageResponse]() {
+            if (alive.expired() || purple_xfer_is_canceled(upload))
+                purple_xfer_unref(upload);
+            else
+                sendUploadedFile(account, chatId, upload, kind, fileId, path, thumbnail, sendMessageResponse);
+        };
+        return;
+    }
+    auto sendMessageRequest = td::td_api::make_object<td::td_api::sendMessage>();
+    sendMessageRequest->input_message_content_ =
+        makeMediaContent(kind, td::td_api::make_object<td::td_api::inputFileId>(fileId), path,
+                         td::td_api::make_object<td::td_api::formattedText>(), thumbnail.get());
+    sendMessageRequest->chat_id_ = chatId.value();
+    // The thumbnail's file kept till the message is sent, as a picture's sent from the image store is
+    std::string thumbnailPath;
+    if (thumbnail)
+        thumbnailPath.swap(thumbnail->path);
+
+    uint64_t requestId = account.transceiver.sendQuery(std::move(sendMessageRequest), sendMessageResponse);
+    account.addPendingRequest<SendMessageRequest>(requestId, chatId,
+                                                  thumbnailPath.empty() ? nullptr : thumbnailPath.c_str(), upload);
+}
+
 static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfer *upload, ChatId chatId,
-                                         AttachmentKind kind, TdAccountData &account,
-                                         TdTransceiver::ResponseCb sendMessageResponse)
+                                         AttachmentKind kind, const std::shared_ptr<SentThumbnail> &thumbnail,
+                                         TdAccountData &account, TdTransceiver::ResponseCb sendMessageResponse)
 {
     size_t fileSize = purple_xfer_get_size(upload);
 
@@ -130,15 +165,9 @@ static void updateDocumentUploadProgress(const td::td_api::file &file, PurpleXfe
             // Done once the message is sent, which can still fail: until then, all there but open
             purple_xfer_set_bytes_sent(upload, fileSize);
             purple_xfer_update_progress(upload);
-            account.removeFileTransfer(file.id_);
-            auto sendMessageRequest = td::td_api::make_object<td::td_api::sendMessage>();
-            sendMessageRequest->input_message_content_ =
-                makeMediaContent(kind, td::td_api::make_object<td::td_api::inputFileId>(file.id_), path,
-                                 td::td_api::make_object<td::td_api::formattedText>());
-            sendMessageRequest->chat_id_ = chatId.value();
-
-            uint64_t requestId = account.transceiver.sendQuery(std::move(sendMessageRequest), sendMessageResponse);
-            account.addPendingRequest<SendMessageRequest>(requestId, chatId, nullptr, upload);
+            int32_t fileId = file.id_;
+            account.removeFileTransfer(fileId);
+            sendUploadedFile(account, chatId, upload, kind, fileId, path, thumbnail, sendMessageResponse);
         }
     } else {
         purple_xfer_cancel_remote(upload);
@@ -388,12 +417,13 @@ static void updateDownloadProgress(const td::td_api::file &file, PurpleXfer *xfe
 
 void updateFileTransferProgress(const td::td_api::file &file, TdAccountData &account, TdTransceiver::ResponseCb sendMessageResponse)
 {
-    PurpleXfer    *xfer = nullptr;
-    ChatId         chatId;
-    AttachmentKind kind = AttachmentKind::Document;
-    if (account.getFileTransfer(file.id_, xfer, chatId, &kind)) {
+    PurpleXfer                    *xfer = nullptr;
+    ChatId                         chatId;
+    AttachmentKind                 kind = AttachmentKind::Document;
+    std::shared_ptr<SentThumbnail> thumbnail;
+    if (account.getFileTransfer(file.id_, xfer, chatId, &kind, &thumbnail)) {
         if (xfer && (purple_xfer_get_type(xfer) == PURPLE_XFER_SEND))
-            updateDocumentUploadProgress(file, xfer, chatId, kind, account, sendMessageResponse);
+            updateDocumentUploadProgress(file, xfer, chatId, kind, thumbnail, account, sendMessageResponse);
     }
 
     updateDownloadProgress(file, xfer, account);

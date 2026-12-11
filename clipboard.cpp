@@ -130,6 +130,8 @@ const PastedAttachment &addPastedFile(PastedAttachments &attachments, const std:
     gchar *name = g_path_get_basename(path.c_str());
     attachments.items.emplace_back(++attachments.lastNumber, guessAttachmentKind(path), path, name, false);
     g_free(name);
+    // Ready by the time it is sent, as a rule: a file manager's is there already
+    attachments.items.back().thumbnail = makeSentThumbnail(path, guessMimeType(path));
     return attachments.items.back();
 }
 
@@ -142,6 +144,7 @@ const PastedAttachment *addPastedPicture(PastedAttachments &attachments, int ima
     // Pictures are put on the clipboard as PNG
     attachments.items.emplace_back(number, AttachmentKind::Photo, fileName,
                                    makeAttachmentName(AttachmentKind::Photo, number, "image/png"), true);
+    attachments.items.back().thumbnail = makeSentThumbnail(fileName, "image/png");
     g_free(fileName);
     return &attachments.items.back();
 }
