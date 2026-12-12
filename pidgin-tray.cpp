@@ -67,6 +67,14 @@ static void setMark(PurpleBlistNode *node, PurpleConversation *conv, const char 
         purple_conversation_set_data(conv, key, GINT_TO_POINTER(value));
 }
 
+// Whether the user set the group's sounds in Pidgin: by its menu, or by turning Pidgin's switch away
+// from what was set here last
+static bool isSetInPidgin(PurpleBlistNode *node, PurpleConversation *conv, bool muted)
+{
+    int set = getMark(node, conv, MUTE_SET_KEY);
+    return getMark(node, conv, MUTE_LOCAL_KEY) || ((set != 0) && (muted != (set == MUTE_ON)));
+}
+
 // What to do with a group's sounds
 enum SoundsChoice {
     SOUNDS_KEEP,     // as on the phone, unless set in Pidgin
@@ -85,9 +93,7 @@ static void setSounds(PurpleAccount *account, const char *name, SoundsChoice cho
     if (!node && !gtkconv)
         return;
     bool muted = node ? purple_blist_node_get_bool(node, "gtk-mute-sound") : !gtkconv->make_sound;
-    int  set   = getMark(node, conv, MUTE_SET_KEY);
-    bool local = (choice != SOUNDS_PHONE) &&
-                 (getMark(node, conv, MUTE_LOCAL_KEY) || ((set != 0) && (muted != (set == MUTE_ON))));
+    bool local = (choice != SOUNDS_PHONE) && isSetInPidgin(node, conv, muted);
     if ((choice == SOUNDS_OFF) || (choice == SOUNDS_ON)) {
         local = true;
         muted = (choice == SOUNDS_OFF);
@@ -156,7 +162,8 @@ static void extendedMenu(PurpleBlistNode *node, GList **menu, gpointer)
 {
     if (!PURPLE_BLIST_NODE_IS_CHAT(node) || !isOurs(purple_chat_get_account(PURPLE_CHAT(node))))
         return;
-    if (purple_blist_node_get_bool(node, "gtk-mute-sound"))
+    bool muted = purple_blist_node_get_bool(node, "gtk-mute-sound");
+    if (muted)
         // TRANSLATOR: Group menu item, turning on Pidgin's sounds for its messages, which are off
         *menu = g_list_append(*menu, purple_menu_action_new(_("Sounds on"), PURPLE_CALLBACK(soundsPicked),
                                                             GINT_TO_POINTER(SOUNDS_ON), nullptr));
@@ -164,7 +171,8 @@ static void extendedMenu(PurpleBlistNode *node, GList **menu, gpointer)
         // TRANSLATOR: Group menu item, turning off Pidgin's sounds for its messages
         *menu = g_list_append(*menu, purple_menu_action_new(_("Sounds off"), PURPLE_CALLBACK(soundsPicked),
                                                             GINT_TO_POINTER(SOUNDS_OFF), nullptr));
-    if (purple_blist_node_get_int(node, MUTE_LOCAL_KEY))
+    // Also when the switch was just turned, with no message since
+    if (isSetInPidgin(node, nullptr, muted))
         // TRANSLATOR: Group menu item: Pidgin's sounds for its messages off or on again as the group is muted or not in Telegram's apps
         *menu = g_list_append(*menu, purple_menu_action_new(_("Sounds as on the phone"), PURPLE_CALLBACK(soundsPicked),
                                                             GINT_TO_POINTER(SOUNDS_PHONE), nullptr));
