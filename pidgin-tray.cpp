@@ -4,6 +4,7 @@
 #ifndef NoPidgin
 
 #include "client-utils.h"
+#include "member-mute.h"
 #include "pidgin-ui.h"
 #include "config.h"
 #include "purple-info.h"
@@ -122,17 +123,46 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
 // A message mentioning the user, or answering one of the user's, sounds even in a group whose sounds
 // are off, as the phone alerts of one in a muted group: Pidgin's own sound for it keeps to the
 // group's switch, so it is played here, as Pidgin would, but for the tab being looked at
-static gboolean receivingChatMessage(PurpleAccount *account, char **, char **, PurpleConversation *conv,
+// The group's sounds put off for one message of a muted member, to be put back as it is shown
+static const char *const SOUNDS_HELD_KEY = "tdlib-purple-sounds-held";
+
+static void putSoundsBack(PurpleConversation *conv)
+{
+    PidginConversation *gtkconv = pidginChat(conv);
+    if (gtkconv && purple_conversation_get_data(conv, SOUNDS_HELD_KEY)) {
+        purple_conversation_set_data(conv, SOUNDS_HELD_KEY, nullptr);
+        gtkconv->make_sound = TRUE;
+    }
+}
+
+static gboolean receivingChatMessage(PurpleAccount *account, char **sender, char **, PurpleConversation *conv,
                                      PurpleMessageFlags *flags, gpointer)
 {
     PidginConversation *gtkconv = pidginChat(conv);
     if (!gtkconv || !isOurs(account))
         return FALSE;
-    setSounds(account, purple_conversation_get_name(conv), SOUNDS_KEEP);
+    putSoundsBack(conv);
+    const char *name = purple_conversation_get_name(conv);
+    setSounds(account, name, SOUNDS_KEEP);
+    // A muted member's message neither sounds nor alerts the tray, as a muted group's: but for one
+    // mentioning the user, as there, unless the member's mentions are muted too
+    if (*sender && areMemberMentionsMuted(account, name, *sender))
+        *flags = static_cast<PurpleMessageFlags>(*flags & ~PURPLE_MESSAGE_NICK);
+    if (*sender && gtkconv->make_sound && isMemberMuted(account, name, *sender)) {
+        gtkconv->make_sound = FALSE;
+        purple_conversation_set_data(conv, SOUNDS_HELD_KEY, GINT_TO_POINTER(1));
+    }
     if ((*flags & PURPLE_MESSAGE_NICK) && !gtkconv->make_sound &&
         !(purple_conversation_has_focus(conv) && !purple_prefs_get_bool("/pidgin/sound/conv_focus")))
         purple_sound_play_event(PURPLE_SOUND_CHAT_NICK, account);
     return FALSE;
+}
+
+// After Pidgin's sound for the message, and the tray told of it
+static void receivedChatMessage(PurpleAccount *, char *, char *, PurpleConversation *conv, PurpleMessageFlags,
+                                gpointer)
+{
+    putSoundsBack(conv);
 }
 
 static void conversationUpdated(PurpleConversation *conv, PurpleConvUpdateType type, gpointer)
@@ -192,6 +222,10 @@ static gboolean connectSignals(gpointer plugin)
                               nullptr) &&
         purple_signal_connect(conversations, "conversation-updated", plugin, PURPLE_CALLBACK(conversationUpdated),
                               nullptr) &&
+        // After Pidgin's own sound for it
+        purple_signal_connect_priority(conversations, "received-chat-msg", plugin,
+                                       PURPLE_CALLBACK(receivedChatMessage), nullptr,
+                                       PURPLE_SIGNAL_PRIORITY_HIGHEST) &&
         purple_signal_connect(purple_blist_get_handle(), "blist-node-extended-menu", plugin,
                               PURPLE_CALLBACK(extendedMenu), nullptr);
     if (!connected)

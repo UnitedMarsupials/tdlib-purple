@@ -2,6 +2,7 @@
 #include "supergroup-test.h"
 #include "td-client.h"
 #include "tdlib-purple.h"
+#include "member-mute.h"
 #include <ctime>
 #include <glib/gstrfuncs.h>
 
@@ -1693,4 +1694,16 @@ TEST_F(SupergroupTest, MentionNamesUser)
     tgl.update(make_object<updateNewMessage>(std::move(mention)));
     tgl.verifyRequest(viewMessages(groupChatId, {3}, nullptr, true));
     prpl.verifyEvents(ServGotChatEvent(connection, purpleChatId, purpleUserName(0), "Hello", PURPLE_MESSAGE_RECV, 3));
+
+    // Nor from a member whose mentions are muted in the group, its mentions notified again
+    settings = make_object<chatNotificationSettings>();
+    tgl.update(make_object<updateChatNotificationSettings>(groupChatId, std::move(settings)));
+    ASSERT_TRUE(isMemberMutePossible(account, groupChatPurpleName.c_str(), purpleUserName(0).c_str(),
+                                     MemberMute::MentionsMutedHere));
+    setMemberMute(account, groupChatPurpleName.c_str(), purpleUserName(0).c_str(), MemberMute::MentionsMutedHere, true);
+    mention = makeMessage(4, userIds[0], groupChatId, false, 4, makeTextMessage("Hello"));
+    mention->contains_unread_mention_ = true;
+    tgl.update(make_object<updateNewMessage>(std::move(mention)));
+    tgl.verifyRequest(viewMessages(groupChatId, {4}, nullptr, true));
+    prpl.verifyEvents(ServGotChatEvent(connection, purpleChatId, purpleUserName(0), "Hello", PURPLE_MESSAGE_RECV, 4));
 }

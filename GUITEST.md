@@ -817,3 +817,15 @@ discussion group), then reply there to one of the user's messages, another tab i
 
 * Each sounds as a message naming the user does, the tab is coloured so, and the tray blinks,
   although the group's sounds are off; other messages there stay silent.
+
+### G8. Muting a member
+
+In the test group, right-click a member in the list of members, then another tab in front.
+
+* The menu ends with "Mute", whose items are "Mute <name>" (a contact only), "Mute <name> in this
+  group", "Mute mentions by <name>" (a contact only) and "Mute mentions by <name> in this group",
+  each ticked as it is set.
+* Muted in this group, the member's messages make no sound (no `PlayingSoundEvent` on D-Bus) and
+  the tray does not blink for them; other members' still sound.
+* With mentions muted, their mention of the user is a plain message; `/mute` alone lists both.
+* `/unmute <name> here` puts it back, in any case and spacing of the name.
