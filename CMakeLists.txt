@@ -95,6 +95,7 @@ add_library(telegram-tdlib SHARED
     identifiers.cpp
     secret-chat.cpp
     pidgin-ui.cpp
+    invitee-chooser.cpp
     log-history.cpp
     clipboard.cpp
     thumbnail.cpp

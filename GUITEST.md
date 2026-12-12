@@ -795,3 +795,17 @@ With such buddies in `blist.xml` (a profile used with those versions has them), 
 * A buddy merged by hand into one contact with another buddy stays in that contact.
 * `blist.xml` keeps none of those moved once Pidgin quits; after the next start, those whose chat
   is still in the chat list are under "Telegram: not in contacts" again.
+
+### G6. Inviting
+
+In the test group, choose Conversation > Invite..., and type in turn: the phone number of someone
+not yet known to the account; part of a contact's name that several contacts share; the name of
+someone who is in the group already; and a @username.
+
+* The one by phone number is added, or, if their privacy settings let only their contacts add
+  them, the tab says so and suggests the invite link.
+* For the shared name, a list titled "Add to <group>" offers those contacts, with their @username
+  or number under each; those ticked, or the one double-clicked, are added.
+* The member already in the group is not offered; with nobody else, the tab says that no one was
+  found, and what Telegram finds people by.
+

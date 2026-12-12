@@ -1,4 +1,5 @@
 #include "td-client.h"
+#include "invitee-chooser.h"
 #include "user-info.h"
 #include "custom-emoji.h"
 #include "purple-info.h"
@@ -5698,6 +5699,30 @@ void PurpleTdClient::kickUserFromChat(PurpleConversation *conv, const char *name
     m_data.addPendingRequest<ChatActionRequest>(requestId, ChatActionRequest::Type::Kick, getId(*chat));
 }
 
+// Why someone was not added to a group, in words for Telegram's errors that say it
+static std::string getInviteError(const td::td_api::object_ptr<td::td_api::Object> &object)
+{
+    std::string error;
+    if (object && (object->get_id() == td::td_api::error::ID))
+        error = static_cast<const td::td_api::error &>(*object).message_;
+    if (error == "USER_PRIVACY_RESTRICTED")
+        // TRANSLATOR: In-chat error message, after "Cannot add user to group:"
+        return _("they take invitations to groups only from their contacts; send them the group's invite link instead");
+    if (error == "USER_ALREADY_PARTICIPANT")
+        // TRANSLATOR: In-chat error message, after "Cannot add user to group:"
+        return _("they are in the group already");
+    if (error == "USER_NOT_MUTUAL_CONTACT")
+        // TRANSLATOR: In-chat error message, after "Cannot add user to group:"
+        return _("they left the group recently, or are not your mutual contact");
+    if (error == "USER_CHANNELS_TOO_MUCH")
+        // TRANSLATOR: In-chat error message, after "Cannot add user to group:"
+        return _("they are in too many groups already");
+    if ((error == "USER_BLOCKED") || (error == "YOU_BLOCKED_USER"))
+        // TRANSLATOR: In-chat error message, after "Cannot add user to group:"
+        return _("one of you has blocked the other");
+    return getDisplayedError(object);
+}
+
 void PurpleTdClient::chatActionResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object)
 {
     std::unique_ptr<ChatActionRequest> request = m_data.getPendingRequest<ChatActionRequest>(requestId);
@@ -5706,8 +5731,11 @@ void PurpleTdClient::chatActionResponse(uint64_t requestId, td::td_api::object_p
     int32_t expectedId = 0;
     switch (request->type) {
         case ChatActionRequest::Type::Kick:
-        case ChatActionRequest::Type::Invite:
             expectedId = td::td_api::ok::ID;
+            break;
+        case ChatActionRequest::Type::Invite:
+            // Done, but for those whose privacy settings let only their contacts add them
+            expectedId = td::td_api::failedToAddMembers::ID;
             break;
         case ChatActionRequest::Type::GenerateInviteLink:
             expectedId = td::td_api::chatInviteLink::ID;
@@ -5725,13 +5753,22 @@ void PurpleTdClient::chatActionResponse(uint64_t requestId, td::td_api::object_p
                     break;
                 case ChatActionRequest::Type::Invite:
                     // TRANSLATOR: In-chat error message, argument is a reason (text)
-                    message = formatMessage(_("Cannot add user to group: {}"), message);
+                    message = formatMessage(_("Cannot add user to group: {}"), getInviteError(object));
                     break;
                 case ChatActionRequest::Type::GenerateInviteLink:
                     // TRANSLATOR: In-chat error message, argument is a reason (text)
                     message = formatMessage(_("Cannot generate invite link: {}"), message);
                     break;
             }
+            showChatNotification(m_data, *chat, message.c_str());
+        }
+    } else if (request->type == ChatActionRequest::Type::Invite) {
+        const td::td_api::chat *chat = m_data.getChat(request->chatId);
+        if (chat && !static_cast<const td::td_api::failedToAddMembers &>(*object).failed_to_add_members_.empty()) {
+            // TRANSLATOR: In-chat error message, argument is a reason (text)
+            std::string message = formatMessage(_("Cannot add user to group: {}"),
+                                                // TRANSLATOR: In-chat error message, after "Cannot add user to group:"
+                                                std::string(_("they take invitations to groups only from their contacts; send them the group's invite link instead")));
             showChatNotification(m_data, *chat, message.c_str());
         }
     } else {
@@ -5744,6 +5781,9 @@ void PurpleTdClient::chatActionResponse(uint64_t requestId, td::td_api::object_p
     }
 }
 
+// How many people found by a name to add to a group are offered
+static constexpr int32_t SEARCH_LIMIT = 50;
+
 void PurpleTdClient::addUserToChat(int purpleChatId, const char *name)
 {
     const td::td_api::chat *chat = m_data.getChatByPurpleId(purpleChatId);
@@ -5751,22 +5791,148 @@ void PurpleTdClient::addUserToChat(int purpleChatId, const char *name)
         purple_debug_warning(config::pluginId, "Unknown libpurple chat id %d\n", purpleChatId);
         return;
     }
+    if (!isGroupChat(*chat))
+        return;
 
     std::vector<const td::td_api::user *> users = getUsersByPurpleName(name, m_data, "invite user", true);
-    if (users.size() != 1) {
+    if (users.size() == 1) {
+        inviteToChat(getId(*chat), getId(*users[0]));
+        return;
+    }
+    std::vector<UserId> found;
+    for (const td::td_api::user *user: users)
+        found.push_back(getId(*user));
+    // By id, as the plugin names users, only those known
+    if (found.empty() && isUserIdName(name)) {
         // TRANSLATOR: In-chat error message, argument is a reason (text)
         std::string message = formatMessage(_("Cannot add user to group: {}"), getUserLookupError(users, name));
         showChatNotification(m_data, *chat, message.c_str(), PURPLE_MESSAGE_NO_LOG);
+    } else if (found.empty())
+        searchInvitee(getId(*chat), name);
+    else
+        chooseInvitee(getId(*chat), name, found);
+}
+
+void PurpleTdClient::inviteToChat(ChatId chatId, UserId userId)
+{
+    auto request = td::td_api::make_object<td::td_api::addChatMember>();
+    request->chat_id_ = chatId.value();
+    request->user_id_ = userId.value();
+    uint64_t requestId = m_transceiver.sendQuery(std::move(request), &PurpleTdClient::chatActionResponse);
+    m_data.addPendingRequest<ChatActionRequest>(requestId, ChatActionRequest::Type::Invite, chatId);
+}
+
+// Users of the results, each once, in their order
+static void addFoundUsers(std::vector<UserId> &found, const std::vector<UserId> &more)
+{
+    for (UserId userId: more)
+        if (std::find(found.begin(), found.end(), userId) == found.end())
+            found.push_back(userId);
+}
+
+// Telegram does not search all of its users by name: a phone number finds one, if they let it; a
+// name, the contacts and the chats that go by it, then whoever has it as a @username
+void PurpleTdClient::searchInvitee(ChatId chatId, const std::string &name)
+{
+    if (isPhoneNumber(name.c_str())) {
+        auto request = td::td_api::make_object<td::td_api::searchUserByPhoneNumber>(name, false);
+        m_transceiver.sendQuery(std::move(request), [this, chatId, name](uint64_t, TdObjectPtr object) {
+            std::vector<UserId> found;
+            if (object && (object->get_id() == td::td_api::user::ID))
+                found.push_back(getId(static_cast<const td::td_api::user &>(*object)));
+            chooseInvitee(chatId, name, found);
+        });
         return;
     }
+    auto request = td::td_api::make_object<td::td_api::searchContacts>(name, SEARCH_LIMIT);
+    m_transceiver.sendQuery(std::move(request), [this, chatId, name](uint64_t, TdObjectPtr object) {
+        std::vector<UserId> found;
+        if (object && (object->get_id() == td::td_api::users::ID)) {
+            const td::td_api::users &users = static_cast<const td::td_api::users &>(*object);
+            for (unsigned i = 0; i < users.user_ids_.size(); i++)
+                found.push_back(getUserId(users, i));
+        }
+        searchInviteeInChats(chatId, name, std::move(found));
+    });
+}
 
-    if (isGroupChat(*chat)) {
-        auto request = td::td_api::make_object<td::td_api::addChatMember>();
-        request->chat_id_ = chat->id_;
-        request->user_id_ = users[0]->id_;
-        uint64_t requestId = m_transceiver.sendQuery(std::move(request), &PurpleTdClient::chatActionResponse);
-        m_data.addPendingRequest<ChatActionRequest>(requestId, ChatActionRequest::Type::Invite, getId(*chat));
+void PurpleTdClient::searchInviteeInChats(ChatId chatId, const std::string &name, std::vector<UserId> found)
+{
+    auto request = td::td_api::make_object<td::td_api::searchChatsOnServer>(name, nullptr, SEARCH_LIMIT);
+    m_transceiver.sendQuery(std::move(request), [this, chatId, name, found](uint64_t, TdObjectPtr object) mutable {
+        std::vector<UserId> more;
+        if (object && (object->get_id() == td::td_api::chats::ID))
+            for (unsigned i = 0; i < static_cast<const td::td_api::chats &>(*object).chat_ids_.size(); i++) {
+                const td::td_api::chat *chat = m_data.getChat(getChatId(static_cast<const td::td_api::chats &>(*object), i));
+                UserId                  user = chat ? getUserIdByPrivateChat(*chat) : UserId::invalid;
+                if (user.valid())
+                    more.push_back(user);
+            }
+        addFoundUsers(found, more);
+        searchInviteeByUsername(chatId, name, std::move(found));
+    });
+}
+
+void PurpleTdClient::searchInviteeByUsername(ChatId chatId, const std::string &name, std::vector<UserId> found)
+{
+    // Usernames are of 5 letters, digits or underscores at least
+    std::string username = (!name.empty() && (name[0] == '@')) ? name.substr(1) : name;
+    if ((username.size() < 5) || (username.find_first_not_of("abcdefghijklmnopqrstuvwxyz"
+                                                              "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)) {
+        chooseInvitee(chatId, name, found);
+        return;
     }
+    auto request = td::td_api::make_object<td::td_api::searchPublicChat>(username);
+    m_transceiver.sendQuery(std::move(request), [this, chatId, name, found](uint64_t, TdObjectPtr object) mutable {
+        if (object && (object->get_id() == td::td_api::chat::ID)) {
+            UserId user = getUserIdByPrivateChat(static_cast<const td::td_api::chat &>(*object));
+            if (user.valid())
+                addFoundUsers(found, {user});
+        }
+        chooseInvitee(chatId, name, found);
+    });
+}
+
+// Whom to add, of those found, as the list of them has it
+void PurpleTdClient::chooseInvitee(ChatId chatId, const std::string &name, const std::vector<UserId> &found)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (!chat)
+        return;
+    std::vector<UserId>  userIds;
+    std::vector<Invitee> invitees;
+    // Not the user, nor whoever the group's tab lists as in it already
+    const td::td_api::user *self = m_data.getUserByPhone(purple_account_get_username(m_account));
+    PurpleConvChat         *conv = findChatConversation(m_account, *chat);
+    for (UserId userId: found) {
+        const td::td_api::user *user = m_data.getUser(userId);
+        if (!user || (user == self) ||
+            (conv && purple_conv_chat_find_user(conv, getPurpleBuddyName(*user).c_str())))
+            continue;
+        Invitee invitee;
+        invitee.label = m_data.getDisplayName(*user);
+        if (user->usernames_ && !user->usernames_->active_usernames_.empty())
+            invitee.details = "@" + user->usernames_->active_usernames_.front();
+        if (!user->phone_number_.empty())
+            invitee.details += (invitee.details.empty() ? "+" : ", +") + user->phone_number_;
+        userIds.push_back(userId);
+        invitees.push_back(std::move(invitee));
+    }
+    chooseInvitees(m_data.purpleAccount, chat->title_, name, invitees,
+                   // TRANSLATOR: In-chat error message, after "Cannot add user to group:"
+                   _("No one found by that name: Telegram finds people by phone number or @username, besides your contacts and chats"),
+                   [this, chatId, userIds](const std::vector<size_t> &indices) {
+                       for (size_t index: indices)
+                           if (index < userIds.size())
+                               inviteToChat(chatId, userIds[index]);
+                   },
+                   [this, chatId](const std::string &reason) {
+                       const td::td_api::chat *chat = m_data.getChat(chatId);
+                       // TRANSLATOR: In-chat error message, argument is a reason (text)
+                       std::string message = formatMessage(_("Cannot add user to group: {}"), reason);
+                       if (chat)
+                           showChatNotification(m_data, *chat, message.c_str(), PURPLE_MESSAGE_NO_LOG);
+                   });
 }
 
 void PurpleTdClient::showInviteLink(const std::string& purpleChatName)
