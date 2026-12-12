@@ -32,6 +32,7 @@ FRONT_END_FUNCTION(gtk_check_menu_item_set_active);
 
 static void             *g_trayHandle = nullptr;
 static ChatMutedFunction g_chatMuted  = nullptr;
+static guint             g_connectIdle = 0;
 
 // What was set here last: 0 nothing, else MUTE_OFF or MUTE_ON; and whether the user set it since
 static const char *const MUTE_SET_KEY   = "tdlib-purple-mute-set";
@@ -178,6 +179,26 @@ static void extendedMenu(PurpleBlistNode *node, GList **menu, gpointer)
                                                             GINT_TO_POINTER(SOUNDS_PHONE), nullptr));
 }
 
+// A protocol plugin is loaded before libpurple's conversations and buddy list register their signals,
+// which connecting to then fails without a word: connected to once the main loop is idle
+static gboolean connectSignals(gpointer plugin)
+{
+    g_connectIdle       = 0;
+    void *conversations = purple_conversations_get_handle();
+    bool  connected     =
+        purple_signal_connect(conversations, "conversation-created", plugin, PURPLE_CALLBACK(conversationCreated),
+                              nullptr) &&
+        purple_signal_connect(conversations, "receiving-chat-msg", plugin, PURPLE_CALLBACK(receivingChatMessage),
+                              nullptr) &&
+        purple_signal_connect(conversations, "conversation-updated", plugin, PURPLE_CALLBACK(conversationUpdated),
+                              nullptr) &&
+        purple_signal_connect(purple_blist_get_handle(), "blist-node-extended-menu", plugin,
+                              PURPLE_CALLBACK(extendedMenu), nullptr);
+    if (!connected)
+        purple_debug_warning(config::pluginId, "Cannot follow groups' messages for their sounds and the tray\n");
+    return G_SOURCE_REMOVE;
+}
+
 void pidginTrayLoad(PurplePlugin *plugin, ChatMutedFunction chatMuted)
 {
     // Only in Pidgin's conversation window, found already
@@ -188,19 +209,18 @@ void pidginTrayLoad(PurplePlugin *plugin, ChatMutedFunction chatMuted)
         purple_debug_warning(config::pluginId, "Cannot alert the tray of groups' messages: some of Pidgin or GTK is not found\n");
         return;
     }
-    g_trayHandle = plugin;
-    g_chatMuted  = chatMuted;
-    void *conversations = purple_conversations_get_handle();
-    purple_signal_connect(conversations, "conversation-created", plugin, PURPLE_CALLBACK(conversationCreated), nullptr);
-    purple_signal_connect(conversations, "receiving-chat-msg", plugin, PURPLE_CALLBACK(receivingChatMessage), nullptr);
-    purple_signal_connect(conversations, "conversation-updated", plugin, PURPLE_CALLBACK(conversationUpdated), nullptr);
-    purple_signal_connect(purple_blist_get_handle(), "blist-node-extended-menu", plugin,
-                          PURPLE_CALLBACK(extendedMenu), nullptr);
+    g_trayHandle  = plugin;
+    g_chatMuted   = chatMuted;
+    g_connectIdle = g_idle_add(connectSignals, plugin);
 }
 
 // Its signals are disconnected as the plugin unloads, all at once
 void pidginTrayUnload()
 {
+    if (g_connectIdle) {
+        g_source_remove(g_connectIdle);
+        g_connectIdle = 0;
+    }
     g_trayHandle = nullptr;
     g_chatMuted  = nullptr;
 }

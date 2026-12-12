@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
-"POT-Creation-Date: 2026-12-12 13:05-0500\n"
+"POT-Creation-Date: 2026-12-12 14:01-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -382,17 +382,17 @@ msgid "{:02}:{:02}:{:02}"
 msgstr ""
 
 #. TRANSLATOR: Group menu item, turning on Pidgin's sounds for its messages, which are off
-#: ../pidgin-tray.cpp:168
+#: ../pidgin-tray.cpp:169
 msgid "Sounds on"
 msgstr ""
 
 #. TRANSLATOR: Group menu item, turning off Pidgin's sounds for its messages
-#: ../pidgin-tray.cpp:172
+#: ../pidgin-tray.cpp:173
 msgid "Sounds off"
 msgstr ""
 
 #. TRANSLATOR: Group menu item: Pidgin's sounds for its messages off or on again as the group is muted or not in Telegram's apps
-#: ../pidgin-tray.cpp:177
+#: ../pidgin-tray.cpp:178
 msgid "Sounds as on the phone"
 msgstr ""
 
