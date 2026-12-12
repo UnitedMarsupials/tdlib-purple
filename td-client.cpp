@@ -5858,7 +5858,10 @@ void PurpleTdClient::searchInvitee(ChatId chatId, const std::string &name)
 
 void PurpleTdClient::searchInviteeInChats(ChatId chatId, const std::string &name, std::vector<UserId> found)
 {
-    auto request = td::td_api::make_object<td::td_api::searchChatsOnServer>(name, nullptr, SEARCH_LIMIT);
+    // Field by field, as TDLib 1.8.48 has no filter by type, which would be the second argument
+    auto request    = td::td_api::make_object<td::td_api::searchChatsOnServer>();
+    request->query_ = name;
+    request->limit_ = SEARCH_LIMIT;
     m_transceiver.sendQuery(std::move(request), [this, chatId, name, found](uint64_t, TdObjectPtr object) mutable {
         std::vector<UserId> more;
         if (object && (object->get_id() == td::td_api::chats::ID))

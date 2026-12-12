@@ -1311,6 +1311,15 @@ TEST_F(GroupChatTest, Kick)
     tgl.reply(make_object<ok>());
 }
 
+// Field by field, as TDLib 1.8.48 has no filter by type
+static object_ptr<searchChatsOnServer> makeSearchChatsOnServer(const std::string &query, int32_t limit)
+{
+    auto request    = make_object<searchChatsOnServer>();
+    request->query_ = query;
+    request->limit_ = limit;
+    return request;
+}
+
 TEST_F(GroupChatTest, Invite)
 {
     constexpr int     purpleChatId = 1;
@@ -1342,7 +1351,7 @@ TEST_F(GroupChatTest, Invite)
     pluginInfo().chat_invite(connection, purpleChatId, nullptr, name.c_str());
     tgl.verifyRequest(searchContacts(name, 50));
     tgl.reply(make_object<users>(0, std::vector<int64_t>()));
-    tgl.verifyRequest(searchChatsOnServer(name, nullptr, 50));
+    tgl.verifyRequest(*makeSearchChatsOnServer(name, 50));
     tgl.reply(make_object<chats>(0, std::vector<int64_t>()));
     prpl.verifyEvents(ConversationWriteEvent(
         groupChatPurpleName, NotificationWho,
@@ -2127,7 +2136,7 @@ TEST_F(GroupChatTest, InviteFound)
     pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@someone");
     tgl.verifyRequest(searchContacts("@someone", 50));
     tgl.reply(make_object<users>(0, std::vector<int64_t>()));
-    tgl.verifyRequest(searchChatsOnServer("@someone", nullptr, 50));
+    tgl.verifyRequest(*makeSearchChatsOnServer("@someone", 50));
     tgl.reply(make_object<chats>(0, std::vector<int64_t>()));
     tgl.verifyRequest(searchPublicChat("someone"));
     tgl.reply(makeChat(userIds[1] * 10, make_object<chatTypePrivate>(userIds[1]), "", nullptr, 0, 0, 0));
@@ -2138,7 +2147,8 @@ TEST_F(GroupChatTest, InviteFound)
     pluginInfo().chat_invite(connection, purpleChatId, nullptr, purpleUserName(1).c_str());
     tgl.verifyRequest(addChatMember(groupChatId, userIds[1], 0));
     std::vector<object_ptr<failedToAddMember>> failed;
-    failed.push_back(make_object<failedToAddMember>(userIds[1], false, false));
+    failed.push_back(make_object<failedToAddMember>());
+    failed.back()->user_id_ = userIds[1];
     tgl.reply(make_object<failedToAddMembers>(std::move(failed)));
     prpl.verifyEvents(ConversationWriteEvent(
         groupChatPurpleName, NotificationWho,

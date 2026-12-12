@@ -694,7 +694,6 @@ static void compare(const searchContacts &actual, const searchContacts &expected
 static void compare(const searchChatsOnServer &actual, const searchChatsOnServer &expected)
 {
     COMPARE(query_);
-    ASSERT_EQ(nullptr, actual.type_filter_);
     COMPARE(limit_);
 }
 
