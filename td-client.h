@@ -205,6 +205,8 @@ public:
     static std::string getReportLabel(const std::string &name);
     // The chat's name, a person's as their buddy has it
     std::string getChatTitle(ChatId chatId);
+    // Whether the chat is muted in Telegram's apps
+    bool isChatMuted(ChatId chatId) const { return m_data.isChatMuted(chatId); }
     // The private chat with the user, if there is one
     ChatId getPrivateChatId(UserId userId);
     // Reports the chat, or messages in it, to Telegram's moderators: the reason is asked for, in as

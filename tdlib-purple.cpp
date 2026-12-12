@@ -7,6 +7,7 @@
 #include "format.h"
 #include "buildopt.h"
 #include "pidgin-ui.h"
+#include "pidgin-tray.h"
 #include "receiving.h"
 #include "clipboard.h"
 #include "user-info.h"
@@ -1486,6 +1487,15 @@ static PurpleBlistNode *findConversationNode(PurpleAccount *account, PurpleConve
     return buddy ? PURPLE_BLIST_NODE(buddy) : nullptr;
 }
 
+// The entry's menu as Pidgin's buddy list has it: this plugin's items, then what other plugins add,
+// such as a group's sounds
+static GList *getNodeMenu(PurpleBlistNode *node)
+{
+    GList *menu = tgprpl_blist_node_menu(node);
+    purple_signal_emit(purple_blist_get_handle(), "blist-node-extended-menu", node, &menu);
+    return menu;
+}
+
 // An item of the entry's menu picked from the tab's: the entry and its menu found anew, as either
 // may be gone or changed by then, and the item by its labels
 static void pickNodeMenuItem(const std::string &accountName, PurpleConversationType type, const std::string &name,
@@ -1495,7 +1505,7 @@ static void pickNodeMenuItem(const std::string &accountName, PurpleConversationT
     PurpleBlistNode *node    = account ? findConversationNode(account, type, name.c_str()) : nullptr;
     if (!node)
         return;
-    GList            *menu  = tgprpl_blist_node_menu(node);
+    GList            *menu  = getNodeMenu(node);
     GList            *level = menu;
     PurpleMenuAction *found = nullptr;
     for (const std::string &label: labels) {
@@ -1551,7 +1561,7 @@ static std::vector<MenuItem> tabMenuAsked(PurpleConversation *conv)
                                                           purple_conversation_get_type(conv),
                                                           purple_conversation_get_name(conv));
     if (node) {
-        GList *menu = tgprpl_blist_node_menu(node);
+        GList *menu = getNodeMenu(node);
         addNodeMenuItems(items, menu, conv, {});
         g_list_free_full(menu, reinterpret_cast<GDestroyNotify>(purple_menu_action_free));
     }
@@ -1830,6 +1840,13 @@ static gboolean uriHandler(const char *proto, const char *cmd, GHashTable *param
     return TRUE;
 }
 
+bool tgprpl_chat_muted(PurpleAccount *account, const char *chatName)
+{
+    PurpleTdClient *tdClient = getTdClient(account);
+    ChatId          chatId   = getTdlibChatId(chatName);
+    return tdClient && chatId.valid() && tdClient->isChatMuted(chatId);
+}
+
 static gboolean tgprpl_unload (PurplePlugin *)
 {
     unregisterMessageLinks();
@@ -1843,6 +1860,7 @@ static gboolean tgprpl_unload (PurplePlugin *)
             g_source_remove(*source);
             *source = 0;
         }
+    pidginTrayUnload();
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;
@@ -1853,6 +1871,7 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     if (!checkTdlibVersion())
         return FALSE;
     pidginUiLoad(plugin);
+    pidginTrayLoad(plugin, tgprpl_chat_muted);
     registerMessageLinks();
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);

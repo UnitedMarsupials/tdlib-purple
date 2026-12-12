@@ -1618,6 +1618,28 @@ const char *purple_blist_node_get_string(PurpleBlistNode *node, const char *key)
     return static_cast<const char *>(g_hash_table_lookup(node->settings, key));
 }
 
+// Kept as strings, as the others
+void purple_blist_node_set_int(PurpleBlistNode *node, const char *key, int value)
+{
+    g_hash_table_insert(node->settings, (void *)key, g_strdup_printf("%d", value));
+}
+
+int purple_blist_node_get_int(PurpleBlistNode *node, const char *key)
+{
+    const char *value = static_cast<const char *>(g_hash_table_lookup(node->settings, key));
+    return value ? atoi(value) : 0;
+}
+
+void purple_blist_node_set_bool(PurpleBlistNode *node, const char *key, gboolean value)
+{
+    purple_blist_node_set_int(node, key, value ? 1 : 0);
+}
+
+gboolean purple_blist_node_get_bool(PurpleBlistNode *node, const char *key)
+{
+    return purple_blist_node_get_int(node, key) != 0;
+}
+
 void purple_blist_node_remove_setting(PurpleBlistNode *node, const char *key)
 {
     g_hash_table_remove(node->settings, key);
@@ -2471,6 +2493,22 @@ static void emitDeletingConversation(PurpleConversation *conv)
     for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
         if (handler.signal == "deleting-conversation")
             reinterpret_cast<void (*)(PurpleConversation *, void *)>(handler.func)(conv, handler.data);
+}
+
+// Only the buddy list's extended menu is emitted by the plugin
+void purple_signal_emit(void *, const char *signal, ...)
+{
+    if (strcmp(signal, "blist-node-extended-menu"))
+        return;
+    va_list args;
+    va_start(args, signal);
+    PurpleBlistNode *node = va_arg(args, PurpleBlistNode *);
+    GList          **menu = va_arg(args, GList **);
+    va_end(args);
+    // A copy, as a handler may connect another
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
+        if (handler.signal == signal)
+            reinterpret_cast<void (*)(PurpleBlistNode *, GList **, void *)>(handler.func)(node, menu, handler.data);
 }
 
 void emitSignal(const char *signal)

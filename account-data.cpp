@@ -532,6 +532,50 @@ void TdAccountData::updateChatActionBar(ChatId chatId, td::td_api::object_ptr<td
         it->second.chat->action_bar_ = std::move(actionBar);
 }
 
+void TdAccountData::updateChatNotificationSettings(ChatId chatId,
+                                                   td::td_api::object_ptr<td::td_api::chatNotificationSettings> settings)
+{
+    auto it = m_chatInfo.find(chatId);
+    if (it != m_chatInfo.end())
+        it->second.chat->notification_settings_ = std::move(settings);
+}
+
+static int getScopeIndex(const td::td_api::NotificationSettingsScope &scope)
+{
+    switch (scope.get_id()) {
+    case td::td_api::notificationSettingsScopePrivateChats::ID:
+        return 0;
+    case td::td_api::notificationSettingsScopeGroupChats::ID:
+        return 1;
+    default:
+        return 2;
+    }
+}
+
+void TdAccountData::updateScopeNotificationSettings(const td::td_api::NotificationSettingsScope &scope,
+                                                    const td::td_api::scopeNotificationSettings &settings)
+{
+    // TDLib tells again once a time muted for is over, so a time left means muted
+    m_scopeMuted[getScopeIndex(scope)] = (settings.mute_for_ > 0);
+}
+
+bool TdAccountData::isChatMuted(ChatId chatId) const
+{
+    const td::td_api::chat *chat = getChat(chatId);
+    if (!chat || !chat->notification_settings_)
+        return false;
+    if (!chat->notification_settings_->use_default_mute_for_)
+        return (chat->notification_settings_->mute_for_ > 0);
+    // Secret chats are private ones, as Telegram's apps have it; basic groups and supergroups,
+    // groups
+    int scope = 0;
+    if (chat->type_ && (chat->type_->get_id() == td::td_api::chatTypeBasicGroup::ID))
+        scope = 1;
+    else if (chat->type_ && (chat->type_->get_id() == td::td_api::chatTypeSupergroup::ID))
+        scope = static_cast<const td::td_api::chatTypeSupergroup &>(*chat->type_).is_channel_ ? 2 : 1;
+    return m_scopeMuted[scope];
+}
+
 void TdAccountData::updateSmallChatPhoto(ChatId chatId, td::td_api::object_ptr<td::td_api::file> photo)
 {
     auto it = m_chatInfo.find(chatId);

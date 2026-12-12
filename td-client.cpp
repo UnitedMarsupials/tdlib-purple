@@ -346,6 +346,20 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
         break;
     }
 
+    case td::td_api::updateChatNotificationSettings::ID: {
+        // Whether the chat is muted, which a group's sounds in Pidgin follow
+        auto &settingsUpdate = static_cast<td::td_api::updateChatNotificationSettings &>(update);
+        m_data.updateChatNotificationSettings(getChatId(settingsUpdate), std::move(settingsUpdate.notification_settings_));
+        break;
+    }
+
+    case td::td_api::updateScopeNotificationSettings::ID: {
+        auto &settingsUpdate = static_cast<td::td_api::updateScopeNotificationSettings &>(update);
+        if (settingsUpdate.scope_ && settingsUpdate.notification_settings_)
+            m_data.updateScopeNotificationSettings(*settingsUpdate.scope_, *settingsUpdate.notification_settings_);
+        break;
+    }
+
     case td::td_api::updateChatLastMessage::ID: {
         auto &lastMessage = static_cast<td::td_api::updateChatLastMessage &>(update);
         updateChatLastMessage(lastMessage);

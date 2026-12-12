@@ -478,6 +478,14 @@ public:
     void updateChatPermissions(ChatId chatId, td::td_api::object_ptr<td::td_api::chatPermissions> permissions);
     void updateChatReadInbox(ChatId chatId, MessageId lastRead, int32_t unreadCount);
     void updateChatActionBar(ChatId chatId, td::td_api::object_ptr<td::td_api::ChatActionBar> actionBar);
+    void updateChatNotificationSettings(ChatId chatId,
+                                        td::td_api::object_ptr<td::td_api::chatNotificationSettings> settings);
+    // The defaults of chats of a kind: private, groups or channels
+    void updateScopeNotificationSettings(const td::td_api::NotificationSettingsScope &scope,
+                                         const td::td_api::scopeNotificationSettings &settings);
+    // Whether the chat's notifications are off, as set in Telegram's apps: its own setting, or that
+    // of its kind
+    bool isChatMuted(ChatId chatId) const;
     void updateSmallChatPhoto(ChatId chatId, td::td_api::object_ptr<td::td_api::file> photo);
     void setContacts(const td::td_api::users &users);
     void getContactsWithNoChat(std::vector<UserId> &userIds);
@@ -698,6 +706,8 @@ private:
     std::map<SupergroupId, SupergroupInfo>  m_supergroups;
     std::map<SecretChatId, SecretChatPtr>   m_secretChats;
     int                                m_lastChatPurpleId = 0;
+    // Whether chats of each kind are muted unless set otherwise: private, groups, channels
+    bool                               m_scopeMuted[3] = {false, false, false};
 
     // List of contacts for which private chat is not known yet.
     std::vector<UserId>                m_contactUserIdsNoChat;
