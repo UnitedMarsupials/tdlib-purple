@@ -84,6 +84,8 @@ public:
     // A chat not known yet is asked for, and joined once found
     bool joinChat(const char *chatName, bool lookUp = true);
     void joinChatByInviteLink(const char *inviteLink);
+    // An invitation to a chat clicked after its message: the chat shown, if it can be before joining, or joined
+    void openInvitation(const std::string &inviteLink, bool join);
     void joinChatByGroupName(const char *joinString, const char *groupName);
     // A Telegram link, such as tg://resolve?domain=...&post=..., to a chat or a message in it:
     // its tab is presented, at the message; what cannot be followed is told in a dialog
@@ -338,6 +340,8 @@ private:
                             bool byName);
     void       linkTypeResponse(const std::string &link, unsigned serial, td::td_api::object_ptr<td::td_api::Object> object);
     void       publicChatFound(const std::string &link, unsigned serial, td::td_api::object_ptr<td::td_api::Object> object);
+    void       inviteLinkChecked(const std::string &link, unsigned serial, const std::string &inviteLink,
+                                 td::td_api::object_ptr<td::td_api::Object> object);
     void       messageLinkResponse(const std::string &link, unsigned serial,
                                    td::td_api::object_ptr<td::td_api::Object> object);
     void       linkNotFollowed(const std::string &link, const std::string &reason);

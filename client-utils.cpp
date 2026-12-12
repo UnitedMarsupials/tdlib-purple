@@ -1,4 +1,5 @@
 #include "client-utils.h"
+#include "custom-emoji.h"
 #include "purple-info.h"
 #include "buildopt.h"
 #include "config.h"
@@ -9,6 +10,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <cctype>
 #include <glib/gstdio.h>
 #include <functional>
 #include <set>
@@ -1982,6 +1984,87 @@ bool parseUserPhotoLink(const char *link, std::string &accountName, UserId &user
         valid = valid && (sscanf(ids[1], "%" G_GINT64_FORMAT, &photoId) == 1) && photoId;
     g_strfreev(ids);
     return valid && (count >= 1) && (count <= 2) && userId.valid();
+}
+
+static const char INVITE_VIEW_PATH[] = "/invite/view/";
+static const char INVITE_JOIN_PATH[] = "/invite/join/";
+
+// tdlib://<account>/invite/<view or join>/<invite link, escaped>
+std::string makeInviteActionLink(PurpleAccount *account, bool join, const std::string &inviteLink)
+{
+    gchar *accountName = g_uri_escape_string(purple_account_get_username(account), nullptr, FALSE);
+    gchar *escaped     = g_uri_escape_string(inviteLink.c_str(), nullptr, FALSE);
+    std::string result = std::string(MESSAGE_LINK_SCHEME) + accountName + (join ? INVITE_JOIN_PATH : INVITE_VIEW_PATH) +
+                         escaped;
+    g_free(escaped);
+    g_free(accountName);
+    return result;
+}
+
+bool parseInviteActionLink(const char *link, std::string &accountName, bool &join, std::string &inviteLink)
+{
+    size_t schemeLength = strlen(MESSAGE_LINK_SCHEME);
+    if (strncmp(link, MESSAGE_LINK_SCHEME, schemeLength))
+        return false;
+    const char *path = strstr(link + schemeLength, INVITE_JOIN_PATH);
+    join             = (path != nullptr);
+    if (!path)
+        path = strstr(link + schemeLength, INVITE_VIEW_PATH);
+    if (!path)
+        return false;
+    gchar *name    = g_uri_unescape_segment(link + schemeLength, path, nullptr);
+    gchar *invite  = g_uri_unescape_string(path + strlen(INVITE_JOIN_PATH), nullptr);
+    bool   valid   = name && invite && *invite;
+    if (valid) {
+        accountName = name;
+        inviteLink  = invite;
+    }
+    g_free(invite);
+    g_free(name);
+    return valid;
+}
+
+bool isChatInviteLink(const std::string &link)
+{
+    std::string lower = link;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+    for (const char *prefix: {"tg:join?invite=", "tg://join?invite="})
+        if ((lower.compare(0, strlen(prefix), prefix) == 0) && (lower.size() > strlen(prefix)))
+            return true;
+    for (const char *scheme: {"https://", "http://"})
+        if (lower.compare(0, strlen(scheme), scheme) == 0) {
+            lower.erase(0, strlen(scheme));
+            break;
+        }
+    if (lower.compare(0, 4, "www.") == 0)
+        lower.erase(0, 4);
+    for (const char *host: {"t.me/", "telegram.me/", "telegram.dog/"}) {
+        if (lower.compare(0, strlen(host), host))
+            continue;
+        std::string path = lower.substr(strlen(host));
+        if (path.compare(0, 9, "joinchat/") == 0)
+            return path.size() > 9;
+        // A phone number's link is of digits only
+        return (path.size() > 1) && (path[0] == '+') &&
+               (path.find_first_not_of("0123456789", 1) != std::string::npos);
+    }
+    return false;
+}
+
+void getFormattedTextLinks(const td::td_api::formattedText &text, std::vector<std::string> &links)
+{
+    for (const auto &entity: text.entities_) {
+        if (!entity || !entity->type_)
+            continue;
+        if (entity->type_->get_id() == td::td_api::textEntityTypeTextUrl::ID)
+            links.push_back(static_cast<const td::td_api::textEntityTypeTextUrl &>(*entity->type_).url_);
+        else if (entity->type_->get_id() == td::td_api::textEntityTypeUrl::ID) {
+            size_t start = utf16OffsetToBytes(text.text_, entity->offset_);
+            size_t end   = utf16OffsetToBytes(text.text_, entity->offset_ + entity->length_);
+            if ((start < end) && (end <= text.text_.size()))
+                links.push_back(text.text_.substr(start, end - start));
+        }
+    }
 }
 
 static bool g_jumpLinksEnabled = false;

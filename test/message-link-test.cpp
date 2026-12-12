@@ -2458,3 +2458,16 @@ TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
     tgl.reply(makeFoundChatMessages(0, {}));
     EXPECT_EQ("None.", getInfoTabText(window, 2));
 }
+
+TEST(InviteLink, Recognized)
+{
+    EXPECT_TRUE(isChatInviteLink("https://t.me/+AbCdEf_12"));
+    EXPECT_TRUE(isChatInviteLink("t.me/joinchat/AbCdEf"));
+    EXPECT_TRUE(isChatInviteLink("HTTPS://Telegram.Me/+abc"));
+    EXPECT_TRUE(isChatInviteLink("tg://join?invite=AbCdEf"));
+    // A person's by phone number, a public chat's, and others
+    EXPECT_FALSE(isChatInviteLink("https://t.me/+15551234567"));
+    EXPECT_FALSE(isChatInviteLink("https://t.me/somechannel"));
+    EXPECT_FALSE(isChatInviteLink("https://t.me/joinchat/"));
+    EXPECT_FALSE(isChatInviteLink("https://example.com/+AbCdEf"));
+}

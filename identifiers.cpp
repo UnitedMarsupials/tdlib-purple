@@ -263,3 +263,8 @@ MessageId getOldMessageId(const td::td_api::updateMessageSendFailed &update)
 {
     return MessageId(update.old_message_id_);
 }
+
+ChatId getChatId(const td::td_api::chatInviteLinkInfo &info)
+{
+    return ChatId(info.chat_id_);
+}

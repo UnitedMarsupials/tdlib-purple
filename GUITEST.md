@@ -795,3 +795,16 @@ With such buddies in `blist.xml` (a profile used with those versions has them), 
 * A buddy merged by hand into one contact with another buddy stays in that contact.
 * `blist.xml` keeps none of those moved once Pidgin quits; after the next start, those whose chat
   is still in the chat list are under "Telegram: not in contacts" again.
+
+### G7. Invitations
+
+From another account, send the user an invitation link to the test group (in the phone app,
+the group's "Invite via link"), and one to a public group or channel.
+
+* After each message, a notice: "<name> invites you to join <group> (<description>, N
+  members). Accept", or "You are a member already." for the test group.
+* A click on the public group's name opens its tab without joining it (under "Telegram: not
+  joined"); "Accept" joins it, and its tab opens.
+* Opening `tg://join?invite=<hash>` from a web browser shows the group, or asks "Join <group>?",
+  Cancel being the default.
+

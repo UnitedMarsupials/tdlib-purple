@@ -3519,23 +3519,6 @@ std::string PurpleTdClient::makeGroupInfoText(const td::td_api::chat &chat)
     return html;
 }
 
-// The links in a message's text or caption, as entities mark them
-static void addMessageLinks(const td::td_api::formattedText &text, std::vector<std::string> &links)
-{
-    for (const auto &entity: text.entities_) {
-        if (!entity || !entity->type_)
-            continue;
-        if (entity->type_->get_id() == td::td_api::textEntityTypeTextUrl::ID)
-            links.push_back(static_cast<const td::td_api::textEntityTypeTextUrl &>(*entity->type_).url_);
-        else if (entity->type_->get_id() == td::td_api::textEntityTypeUrl::ID) {
-            size_t start = utf16OffsetToBytes(text.text_, entity->offset_);
-            size_t end   = utf16OffsetToBytes(text.text_, entity->offset_ + entity->length_);
-            if ((start < end) && (end <= text.text_.size()))
-                links.push_back(text.text_.substr(start, end - start));
-        }
-    }
-}
-
 // A line for each message, newest first: when and from whom, then its file's link, or the links in
 // it; over it, its picture, if it has one to show
 void PurpleTdClient::makeInfoTabLines(ChatId chatId, bool links, td::td_api::foundChatMessages &found,
@@ -3559,9 +3542,9 @@ void PurpleTdClient::makeInfoTabLines(ChatId chatId, bool links, td::td_api::fou
         const td::td_api::MessageContent *content = fullMessage.message->content_.get();
         if (links && content && (content->get_id() == td::td_api::messageText::ID) &&
             static_cast<const td::td_api::messageText &>(*content).text_)
-            addMessageLinks(*static_cast<const td::td_api::messageText &>(*content).text_, urls);
+            getFormattedTextLinks(*static_cast<const td::td_api::messageText &>(*content).text_, urls);
         else if (links && content && getContentParts(*content, parts) && parts.caption)
-            addMessageLinks(*parts.caption, urls);
+            getFormattedTextLinks(*parts.caption, urls);
         if (links) {
             for (size_t i = 0; i < urls.size(); i++)
                 line += std::string(i ? ", " : "") + "<a href=\"" + escapeForDisplay(urls[i]) + "\">" +
@@ -5389,6 +5372,15 @@ void PurpleTdClient::linkTypeResponse(const std::string &link, unsigned serial, 
             });
         break;
     }
+    case td::td_api::internalLinkTypeChatInvite::ID: {
+        std::string invite = static_cast<const td::td_api::internalLinkTypeChatInvite &>(*object).invite_link_;
+        m_transceiver.sendQuery(td::td_api::make_object<td::td_api::checkChatInviteLink>(invite),
+            [this, link, serial, invite](uint64_t, TdObjectPtr object) {
+                if (isLatestLink(serial))
+                    inviteLinkChecked(link, serial, invite, std::move(object));
+            });
+        break;
+    }
     case td::td_api::error::ID:
         linkNotFollowed(link, getDisplayedError(object));
         break;
@@ -5397,6 +5389,65 @@ void PurpleTdClient::linkTypeResponse(const std::string &link, unsigned serial, 
         linkNotFollowed(link, _("Only links to chats and to their messages can be followed here."));
         break;
     }
+}
+
+namespace {
+struct InviteToJoin {
+    std::string accountName;
+    std::string inviteLink;
+};
+}
+
+static void joinInvitedChat(void *data, int)
+{
+    std::unique_ptr<InviteToJoin> invite(static_cast<InviteToJoin *>(data));
+    PurpleTdClient *client = PurpleTdClient::findConnected(invite->accountName.c_str());
+    if (client)
+        client->joinChatByInviteLink(invite->inviteLink.c_str());
+}
+
+static void keepFromChat(void *data, int)
+{
+    delete static_cast<InviteToJoin *>(data);
+}
+
+// The chat invited to is shown, if Telegram gives it before joining, else joining it is offered
+void PurpleTdClient::inviteLinkChecked(const std::string &link, unsigned serial, const std::string &inviteLink,
+                                       TdObjectPtr object)
+{
+    if (!object || (object->get_id() != td::td_api::chatInviteLinkInfo::ID)) {
+        linkNotFollowed(link, getDisplayedError(object));
+        return;
+    }
+    const auto &info = static_cast<const td::td_api::chatInviteLinkInfo &>(*object);
+    if (m_data.getChat(getChatId(info))) {
+        showLinkedChat(link, serial, getChatId(info), MessageId::invalid);
+        return;
+    }
+    // TRANSLATOR: Dialog, primary content, after a link inviting to a group or channel was clicked. Argument is its name.
+    std::string question = formatMessage(_("Join {}?"), info.title_);
+    std::string details  = info.description_;
+    if (info.member_count_ > 0)
+        // TRANSLATOR: Dialog, secondary content, how many members a group invited to has
+        details += (details.empty() ? "" : "\n\n") + formatMessage(_("{} members"), std::to_string(info.member_count_));
+    auto *invite = new InviteToJoin{purple_account_get_username(m_account), inviteLink};
+    // TRANSLATOR: Dialog title, after a link inviting to a group or channel was clicked
+    purple_request_action(purple_account_get_connection(m_account), _("Invitation"), question.c_str(), details.c_str(),
+                          1, // default: cancel
+                          m_account, nullptr, nullptr, invite, 2,
+                          // TRANSLATOR: Dialog button, joining the group or channel invited to, or asking to, where admins approve who joins. The underscore marks accelerator keys; the alternative is "_Cancel".
+                          info.creates_join_request_ ? _("_Ask to join") :
+                                                       // TRANSLATOR: Dialog button, joining the group or channel invited to. The underscore marks accelerator keys; the alternative is "_Cancel".
+                                                       _("_Join"),
+                          PURPLE_CALLBACK(joinInvitedChat), _("_Cancel"), PURPLE_CALLBACK(keepFromChat));
+}
+
+void PurpleTdClient::openInvitation(const std::string &inviteLink, bool join)
+{
+    if (join)
+        joinChatByInviteLink(inviteLink.c_str());
+    else
+        openLink(inviteLink);
 }
 
 // TDLib tells of a chat it returns with updateNewChat first

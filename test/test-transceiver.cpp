@@ -679,6 +679,11 @@ static void compare(const searchPublicChat &actual, const searchPublicChat &expe
     COMPARE(username_);
 }
 
+static void compare(const checkChatInviteLink &actual, const checkChatInviteLink &expected)
+{
+    COMPARE(invite_link_);
+}
+
 static void compare(const getInternalLinkType &actual, const getInternalLinkType &expected)
 {
     COMPARE(link_);
@@ -893,6 +898,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(getSupergroupMembers)
         C(searchPublicChat)
         C(getInternalLinkType)
+        C(checkChatInviteLink)
         C(getMessageLinkInfo)
         C(joinChat)
         C(createNewSecretChat)

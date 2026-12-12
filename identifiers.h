@@ -70,6 +70,7 @@ DEFINE_ID_CLASS(ChatId, int64_t)
     friend ChatId getChatId(const td::td_api::updateChatActionBar &update);
     friend ChatId getChatId(const td::td_api::messageOriginChannel &forwardOrigin);
     friend ChatId getChatId(const td::td_api::message &message);
+    friend ChatId getChatId(const td::td_api::chatInviteLinkInfo &info);
     friend ChatId getChatId(const td::td_api::updateChatAction &update);
     friend ChatId getChatId(const td::td_api::updateChatUnreadReactionCount &update);
     friend ChatId getChatId(const td::td_api::updateChatReadInbox &update);
@@ -133,6 +134,7 @@ UserId       getUserId(const td::td_api::updateUserFullInfo &update);
 UserId       getUserId(const td::td_api::updateUserStatus &update);
 UserId       getUserId(const td::td_api::updateChatAction &update);
 UserId       getUserId(const td::td_api::importedContacts &contacts, unsigned index);
+ChatId       getChatId(const td::td_api::chatInviteLinkInfo &info);
 UserId       getUserId(const td::td_api::users &users, unsigned index);
 UserId       getUserId(const td::td_api::object_ptr<td::td_api::MessageSender>& sender);
 
