@@ -1495,6 +1495,56 @@ TEST_F(TelegramLinkTest, Chat)
                       PresentConversationEvent(purpleUserName(0)));
 }
 
+// A link inviting to a chat: the chat shown, if Telegram gives it, else joining it offered
+TEST_F(TelegramLinkTest, Invitation)
+{
+    const std::string invite = "https://t.me/+AbCdEf_12";
+    loginWithOneContact();
+    auto followInvite = [&](int64_t chatId, bool joinRequest) {
+        tgprpl_open_message_link(makeInviteActionLink(account, false, invite).c_str());
+        tgl.verifyRequest(getInternalLinkType(invite));
+        tgl.reply(make_object<internalLinkTypeChatInvite>(invite));
+        tgl.verifyRequest(checkChatInviteLink(invite));
+        auto info                   = make_object<chatInviteLinkInfo>();
+        info->chat_id_              = chatId;
+        info->title_                = "Group";
+        info->creates_join_request_ = joinRequest;
+        tgl.reply(std::move(info));
+    };
+
+    // One Telegram gives before joining is shown
+    followInvite(chatIds[0], false);
+    prpl.verifyEvents(NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+                      PresentConversationEvent(purpleUserName(0)));
+
+    // Else asked first: not joined on Cancel
+    followInvite(0, false);
+    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2));
+    prpl.requestedAction("_Cancel");
+    tgl.verifyNoRequests();
+
+    // Joined, or asked to, as the button says
+    followInvite(0, false);
+    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2));
+    prpl.requestedAction("_Join");
+    tgl.verifyRequest(joinChatByInviteLink(invite));
+    tgl.reply(makeError(400, "INVITE_HASH_EXPIRED"));
+    prpl.discardEvents();
+    followInvite(0, true);
+    prpl.verifyEvents(RequestActionEvent(connection, account, nullptr, nullptr, 2));
+    prpl.requestedAction("_Ask to join");
+    tgl.verifyRequest(joinChatByInviteLink(invite));
+    tgl.reply(makeError(400, "INVITE_HASH_EXPIRED"));
+    prpl.discardEvents();
+
+    // The notice's own link joins at once
+    tgprpl_open_message_link(makeInviteActionLink(account, true, invite).c_str());
+    tgl.verifyRequest(joinChatByInviteLink(invite));
+    tgl.reply(makeError(400, "INVITE_HASH_EXPIRED"));
+    prpl.discardEvents();
+    tgl.verifyNoRequests();
+}
+
 TEST_F(TelegramLinkTest, NotFollowed)
 {
     loginWithOneContact();

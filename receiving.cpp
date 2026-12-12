@@ -1185,8 +1185,9 @@ void showDownloadedFileInline(ChatId chatId, TgMessageInfo &message,
 static void showInvitation(TdAccountData &account, ChatId chatId, const std::string &sender,
                            const std::string &inviteLink, const td::td_api::chatInviteLinkInfo &info)
 {
+    // Not after the conversation was closed, which the notice would open again
     const td::td_api::chat *chat = account.getChat(chatId);
-    if (!chat)
+    if (!chat || !findMessageConversation(account, *chat))
         return;
     std::string group = "<b>" + escapeForDisplay(info.title_) + "</b>";
     // Only a chat Telegram gives already, as it does one public or open to look into first
