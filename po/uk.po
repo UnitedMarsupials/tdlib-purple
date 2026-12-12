@@ -12,7 +12,7 @@ msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/"
 "issues/new \n"
-"POT-Creation-Date: 2026-12-12 15:18-0500\n"
+"POT-Creation-Date: 2026-12-12 15:22-0500\n"
 "PO-Revision-Date: 2026-11-16 19:00-0500\n"
 "Last-Translator: Claude Opus 5.5 (effort medium), 2026\n"
 "Language-Team: Ukrainian\n"
@@ -394,59 +394,75 @@ msgstr "videoNote"
 msgid "{:02}:{:02}:{:02}"
 msgstr "{:02}:{:02}:{:02}"
 
+#. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+#: ../member-mute.cpp:166
+msgid "no longer muted everywhere"
+msgstr "звук знову ввімкнено всюди"
+
+#. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+#: ../member-mute.cpp:169
+msgid "no longer muted in this group"
+msgstr "звук знову ввімкнено в цій групі"
+
+#. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+#: ../member-mute.cpp:172
+msgid "mentions no longer muted everywhere"
+msgstr "згадки знову зі сповіщеннями всюди"
+
+#. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+#: ../member-mute.cpp:175
+msgid "mentions no longer muted in this group"
+msgstr "згадки знову зі сповіщеннями в цій групі"
+
 #. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /mute set or tells it
-#: ../member-mute.cpp:155
+#: ../member-mute.cpp:180
 msgid "muted everywhere"
 msgstr "звук вимкнено всюди"
 
 #. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /mute set or tells it
-#: ../member-mute.cpp:158
+#: ../member-mute.cpp:183
 msgid "muted in this group"
 msgstr "звук вимкнено в цій групі"
 
 #. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /mute set or tells it
-#: ../member-mute.cpp:161
+#: ../member-mute.cpp:186
 msgid "mentions muted everywhere"
 msgstr "згадки без сповіщень всюди"
 
 #. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /mute set or tells it
-#: ../member-mute.cpp:164
+#: ../member-mute.cpp:189
 msgid "mentions muted in this group"
 msgstr "згадки без сповіщень у цій групі"
 
 #. TRANSLATOR: In-chat notice, as /mute alone lists who is muted in the group; a line per member follows
-#: ../member-mute.cpp:212
+#: ../member-mute.cpp:237
 msgid "Nobody is muted here."
 msgstr "Тут нікому не вимкнено звук."
 
-#: ../member-mute.cpp:212
+#: ../member-mute.cpp:237
 msgid "Muted here:"
 msgstr "Тут вимкнено звук:"
 
 #. TRANSLATOR: In-chat notice, after /mute or /unmute named nobody in the group. Argument is the name given; keep "/mute [mentions] MEMBER [here]" and "/unmute" as they are.
-#: ../member-mute.cpp:215
+#: ../member-mute.cpp:240
 #, c++-format
 msgid ""
 "No member \"{}\" here. Write /mute [mentions] MEMBER [here], or /unmute so."
-msgstr "Тут немає учасника «{}». Напишіть /mute [mentions] УЧАСНИК [here] або так само /unmute."
+msgstr ""
+"Тут немає учасника «{}». Напишіть /mute [mentions] УЧАСНИК [here] або так "
+"само /unmute."
 
 #. TRANSLATOR: In-chat notice, after /mute ... here. Argument is the member's name.
-#: ../member-mute.cpp:222
+#: ../member-mute.cpp:247
 #, c++-format
 msgid "{} cannot be muted here: the group is not in the buddy list."
 msgstr "{}: звук тут вимкнути не можна, бо групи немає в списку контактів."
 
 #. TRANSLATOR: In-chat notice, after /mute without "here". Argument is the member's name; keep "here" as it is.
-#: ../member-mute.cpp:224
+#: ../member-mute.cpp:249
 #, c++-format
 msgid "{} is not a buddy: write \"here\" to mute in this group only."
 msgstr "{} — не контакт: допишіть «here», щоб вимкнути звук лише в цій групі."
-
-#. TRANSLATOR: In-chat notice, after /unmute. Arguments are the member's name and what is no longer so, as "muted in this group".
-#: ../member-mute.cpp:229
-#, c++-format
-msgid "{}: no longer {}."
-msgstr "{}: скасовано ({})."
 
 #. TRANSLATOR: Item of a group member's menu, under "Mute": that member's messages make no sound, in any group. Argument is the member's name.
 #: ../pidgin-member-menu.cpp:124
@@ -2474,7 +2490,10 @@ msgid ""
 "mute [mentions] [member] [here]: Silence a group member's messages, or their "
 "mentions of you, everywhere or only in this group; alone, list who is muted "
 "here"
-msgstr "mute [mentions] [member] [here]: вимкнути звук повідомлень учасника групи чи сповіщення про його згадки про вас, всюди чи лише в цій групі; без аргументів — показати, кому тут вимкнено звук"
+msgstr ""
+"mute [mentions] [member] [here]: вимкнути звук повідомлень учасника групи чи "
+"сповіщення про його згадки про вас, всюди чи лише в цій групі; без "
+"аргументів — показати, кому тут вимкнено звук"
 
 #. TRANSLATOR: Command description; "unmute [mentions] member [here]" must remain verbatim!
 #: ../tdlib-purple.cpp:1915
@@ -2757,6 +2776,8 @@ msgstr "Номер телефону"
 #: ../user-info.cpp:145
 msgid "Internal id"
 msgstr "Внутрішній ідентифікатор"
+
+#, c++-format
 
 #, c++-format
 #~ msgid ""

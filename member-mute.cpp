@@ -132,6 +132,16 @@ bool isSameName(const char *name, const char *typed)
     return !loose.empty() && (getLooseName(name) == loose);
 }
 
+// How the group lists a member: by their buddy's alias, else their own
+static std::string getMemberName(PurpleConversation *conv, const char *who)
+{
+    PurpleBuddy         *buddy  = purple_find_buddy(purple_conversation_get_account(conv), who);
+    PurpleConvChat      *chat   = purple_conversation_get_chat_data(conv);
+    PurpleConvChatBuddy *member = chat ? purple_conv_chat_cb_find(chat, who) : nullptr;
+    const char          *alias  = buddy ? purple_buddy_get_contact_alias(buddy) : member ? member->alias : nullptr;
+    return (alias && *alias) ? alias : who;
+}
+
 // A group's member by name: as listed, or by alias, in any case, spaces or not
 static const char *findMember(PurpleConversation *conv, const std::string &name)
 {
@@ -147,8 +157,23 @@ static const char *findMember(PurpleConversation *conv, const std::string &name)
     return nullptr;
 }
 
-static std::string describeMute(MemberMute mute)
+static std::string describeMute(MemberMute mute, bool on = true)
 {
+    if (!on)
+        switch (mute) {
+        case MemberMute::Muted:
+            // TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+            return _("no longer muted everywhere");
+        case MemberMute::MutedHere:
+            // TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+            return _("no longer muted in this group");
+        case MemberMute::MentionsMuted:
+            // TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+            return _("mentions no longer muted everywhere");
+        case MemberMute::MentionsMutedHere:
+            // TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
+            return _("mentions no longer muted in this group");
+        }
     switch (mute) {
     case MemberMute::Muted:
         // TRANSLATOR: In-chat notice, after a group member's name and a colon, as /mute set or tells it
@@ -195,7 +220,7 @@ void runMuteCommand(PurpleConversation *conv, const char *args, bool on)
     }
     const char *chat   = isGroup ? purple_conversation_get_name(conv) : nullptr;
     const char *member = isGroup ? (rest.empty() ? nullptr : findMember(conv, rest)) : purple_conversation_get_name(conv);
-    std::string shown  = isGroup ? rest : purple_conversation_get_title(conv);
+    std::string shown  = isGroup ? (member ? getMemberName(conv, member) : rest) : purple_conversation_get_title(conv);
 
     if (on && !mentions && !here && rest.empty() && isGroup) {
         // Who is muted in the group
@@ -206,7 +231,7 @@ void runMuteCommand(PurpleConversation *conv, const char *args, bool on)
             for (MemberMute mute: {MemberMute::Muted, MemberMute::MutedHere, MemberMute::MentionsMuted,
                                    MemberMute::MentionsMutedHere})
                 if (getMemberMute(account, chat, buddy->name, mute))
-                    muted += "\n" + std::string(buddy->alias ? buddy->alias : buddy->name) + ": " + describeMute(mute);
+                    muted += "\n" + getMemberName(conv, buddy->name) + ": " + describeMute(mute);
         }
         // TRANSLATOR: In-chat notice, as /mute alone lists who is muted in the group; a line per member follows
         writeNotice(conv, muted.empty() ? _("Nobody is muted here.") : _("Muted here:") + muted);
@@ -224,9 +249,7 @@ void runMuteCommand(PurpleConversation *conv, const char *args, bool on)
                               formatMessage(_("{} is not a buddy: write \"here\" to mute in this group only."), shown));
         else {
             setMemberMute(account, chat, member, mute, on);
-            writeNotice(conv, on ? formatMessage("{}: {}.", {shown, describeMute(mute)}) :
-                                   // TRANSLATOR: In-chat notice, after /unmute. Arguments are the member's name and what is no longer so, as "muted in this group".
-                                   formatMessage(_("{}: no longer {}."), {shown, describeMute(mute)}));
+            writeNotice(conv, formatMessage("{}: {}.", {shown, describeMute(mute, on)}));
         }
     }
 }

@@ -2122,7 +2122,7 @@ TEST_F(GroupChatTest, MuteMember)
 
     // By the name as typed, everywhere: the buddy's sounds off
     prpl.runCommand("mute", conv, {"alicesmith"});
-    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "", "alicesmith: muted everywhere.", notice, 0));
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "", "Alice Smith: muted everywhere.", notice, 0));
     EXPECT_TRUE(isMemberMuted(account, groupChatPurpleName.c_str(), purpleUserName(0).c_str()));
     EXPECT_TRUE(purple_blist_node_get_bool(&purple_find_buddy(account, purpleUserName(0).c_str())->node,
                                            "gtk-mute-sound"));
