@@ -496,8 +496,10 @@ public:
     const td::td_api::user       *getUserByPrivateChat(const td::td_api::chat &chat) const;
     std::string                   getDisplayName(const td::td_api::user &user) const;
     std::string                   getDisplayName(UserId userId) const;
+    // Exactly as shown, or, if loose and none is, ignoring case and spaces, as a person may type it
     void                          getUsersByDisplayName(const char *displayName,
-                                                        std::vector<const td::td_api::user*> &users);
+                                                        std::vector<const td::td_api::user*> &users,
+                                                        bool loose = false);
     // Resolve a Telegram @username (case-insensitive, optional leading '@') to loaded users, so
     // that a message addressed to a handle rather than an "id<n>" buddy can find its user.
     void                          getUsersByUsername(const char *username,

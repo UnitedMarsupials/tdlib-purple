@@ -1379,6 +1379,13 @@ TEST_F(GroupChatTest, Invite)
     );
     tgl.verifyRequest(addChatMember(groupChatId, userIds[0], 0));
     tgl.reply(make_object<failedToAddMembers>());
+
+    // As typed, in another case and without the space
+    std::string typed = userFirstNames[0] + userLastNames[0];
+    std::transform(typed.begin(), typed.end(), typed.begin(), [](unsigned char c) { return std::tolower(c); });
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, typed.c_str());
+    tgl.verifyRequest(addChatMember(groupChatId, userIds[0], 0));
+    tgl.reply(make_object<failedToAddMembers>());
 }
 
 TEST_F(GroupChatTest, GetInviteLink)

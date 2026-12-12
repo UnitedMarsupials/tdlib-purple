@@ -353,7 +353,7 @@ std::vector<const td::td_api::user *> getUsersByPurpleName(const char *buddyName
         // A display name, which anyone may choose, only where a person types it, as for a group;
         // else, as there too failing that, a @username, which is someone's own
         if (byDisplayName)
-            account.getUsersByDisplayName(buddyName, result);
+            account.getUsersByDisplayName(buddyName, result, true);
         if (result.empty())
             account.getUsersByUsername(buddyName, result);
         if (action) {
