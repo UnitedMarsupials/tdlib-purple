@@ -827,6 +827,8 @@ In the test group, right-click a member in the list of members, then another tab
   each ticked as it is set.
 * Muted in this group, the member's messages make no sound (no `PlayingSoundEvent` on D-Bus) and
   the tray does not blink for them; other members' still sound.
+* Muted everywhere ("Mute <name>") while their IM is closed, the IM opens with Conversation >
+  Options > Enable Sounds off, and their messages there make no sound.
 * With mentions muted, their mention of the user is a plain message; `/mute` alone lists both.
 * `/unmute <name> here`, then `/unmute mentions <name> here`, put both back, in any case and
   spacing of the name.
