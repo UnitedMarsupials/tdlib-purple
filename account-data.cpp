@@ -556,7 +556,18 @@ void TdAccountData::updateScopeNotificationSettings(const td::td_api::Notificati
                                                     const td::td_api::scopeNotificationSettings &settings)
 {
     // TDLib tells again once a time muted for is over, so a time left means muted
-    m_scopeMuted[getScopeIndex(scope)] = (settings.mute_for_ > 0);
+    m_scopeMuted[getScopeIndex(scope)]       = (settings.mute_for_ > 0);
+    m_scopeMentionsOff[getScopeIndex(scope)] = settings.disable_mention_notifications_;
+}
+
+// Secret chats are private ones, as Telegram's apps have it; basic groups and supergroups, groups
+static int getChatScopeIndex(const td::td_api::chat &chat)
+{
+    if (chat.type_ && (chat.type_->get_id() == td::td_api::chatTypeBasicGroup::ID))
+        return 1;
+    if (chat.type_ && (chat.type_->get_id() == td::td_api::chatTypeSupergroup::ID))
+        return static_cast<const td::td_api::chatTypeSupergroup &>(*chat.type_).is_channel_ ? 2 : 1;
+    return 0;
 }
 
 bool TdAccountData::isChatMuted(ChatId chatId) const
@@ -566,14 +577,17 @@ bool TdAccountData::isChatMuted(ChatId chatId) const
         return false;
     if (!chat->notification_settings_->use_default_mute_for_)
         return (chat->notification_settings_->mute_for_ > 0);
-    // Secret chats are private ones, as Telegram's apps have it; basic groups and supergroups,
-    // groups
-    int scope = 0;
-    if (chat->type_ && (chat->type_->get_id() == td::td_api::chatTypeBasicGroup::ID))
-        scope = 1;
-    else if (chat->type_ && (chat->type_->get_id() == td::td_api::chatTypeSupergroup::ID))
-        scope = static_cast<const td::td_api::chatTypeSupergroup &>(*chat->type_).is_channel_ ? 2 : 1;
-    return m_scopeMuted[scope];
+    return m_scopeMuted[getChatScopeIndex(*chat)];
+}
+
+bool TdAccountData::areMentionsNotified(ChatId chatId) const
+{
+    const td::td_api::chat *chat = getChat(chatId);
+    if (!chat || !chat->notification_settings_)
+        return true;
+    if (!chat->notification_settings_->use_default_disable_mention_notifications_)
+        return !chat->notification_settings_->disable_mention_notifications_;
+    return !m_scopeMentionsOff[getChatScopeIndex(*chat)];
 }
 
 void TdAccountData::updateSmallChatPhoto(ChatId chatId, td::td_api::object_ptr<td::td_api::file> photo)

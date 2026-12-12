@@ -2403,6 +2403,11 @@ PurpleConversationUiOps *purple_conversation_get_ui_ops(const PurpleConversation
     return conv->ui_ops;
 }
 
+// Without Pidgin's sounds, nothing is played
+void purple_sound_play_event(PurpleSoundEventID, const PurpleAccount *)
+{
+}
+
 gboolean purple_conversation_has_focus(PurpleConversation *conv)
 {
     // A bit like real libpurple

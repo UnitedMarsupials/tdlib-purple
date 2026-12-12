@@ -1669,3 +1669,28 @@ TEST_F(SupergroupTest, MutedAsInTelegram)
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 }
+
+TEST_F(SupergroupTest, MentionNamesUser)
+{
+    constexpr int purpleChatId = 1;
+    loginWithSupergroup();
+    receiveMemberMessage(1, 0, 1, true);
+
+    // As one naming the user
+    auto mention = makeMessage(2, userIds[0], groupChatId, false, 2, makeTextMessage("Hello"));
+    mention->contains_unread_mention_ = true;
+    tgl.update(make_object<updateNewMessage>(std::move(mention)));
+    tgl.verifyRequest(viewMessages(groupChatId, {2}, nullptr, true));
+    prpl.verifyEvents(ServGotChatEvent(connection, purpleChatId, purpleUserName(0), "Hello",
+                                       PurpleMessageFlags(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_NICK), 2));
+
+    // Not where the group has notifications of mentions off
+    auto settings = make_object<chatNotificationSettings>();
+    settings->disable_mention_notifications_ = true;
+    tgl.update(make_object<updateChatNotificationSettings>(groupChatId, std::move(settings)));
+    mention = makeMessage(3, userIds[0], groupChatId, false, 3, makeTextMessage("Hello"));
+    mention->contains_unread_mention_ = true;
+    tgl.update(make_object<updateNewMessage>(std::move(mention)));
+    tgl.verifyRequest(viewMessages(groupChatId, {3}, nullptr, true));
+    prpl.verifyEvents(ServGotChatEvent(connection, purpleChatId, purpleUserName(0), "Hello", PURPLE_MESSAGE_RECV, 3));
+}

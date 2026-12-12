@@ -173,6 +173,9 @@ struct TgMessageInfo {
     std::string altText; // to show instead of the picture, where it cannot be shown
     bool        anonymousChannelPost = false; // incomingGroupchatSender is "Channel post", naming nobody
     bool        fromHistory = false; // fetched to catch up with a chat, rather than just sent
+    // Not read yet, and mentioning the user, or replying to the user's message, where the chat does
+    // not have such notifications off
+    bool        mentionsMe = false;
     std::string mediaVariantLinks; // markup: links to each size a photo or video comes in
     bool        unlogged = false; // shown in the tab only, the log having it in an edit's notice
     bool        redrawn = false; // shown again, as the tab is filled anew: not logged, nothing asked
@@ -486,6 +489,8 @@ public:
     // Whether the chat's notifications are off, as set in Telegram's apps: its own setting, or that
     // of its kind
     bool isChatMuted(ChatId chatId) const;
+    // Whether the chat's mentions of the user, and replies to the user, notify, as set there
+    bool areMentionsNotified(ChatId chatId) const;
     void updateSmallChatPhoto(ChatId chatId, td::td_api::object_ptr<td::td_api::file> photo);
     void setContacts(const td::td_api::users &users);
     void getContactsWithNoChat(std::vector<UserId> &userIds);
@@ -708,6 +713,7 @@ private:
     int                                m_lastChatPurpleId = 0;
     // Whether chats of each kind are muted unless set otherwise: private, groups, channels
     bool                               m_scopeMuted[3] = {false, false, false};
+    bool                               m_scopeMentionsOff[3] = {false, false, false};
 
     // List of contacts for which private chat is not known yet.
     std::vector<UserId>                m_contactUserIdsNoChat;

@@ -13,8 +13,8 @@
 // Pidgin's tray icon (the docklet) blinks for, and a click on it opens, the conversations whose
 // unseen state is "text" for a buddy, but only "nick" (the user named) for a chat. A group's tab
 // newly marked "text" is raised to "nick" so, if its sounds are on: its tab is then coloured as
-// one naming the user is. Told again as updated, so the docklet, listening, looks anew. Seeing the
-// tab clears it.
+// one naming the user is. One mentioning the user is "nick" already, its sounds on or off. Told
+// again as updated, so the docklet, listening, looks anew. Seeing the tab clears it.
 //
 // A group's sounds are Pidgin's own switch (Conversation > Options > Enable Sounds), kept in its
 // tab and on the chat in the buddy list ("gtk-mute-sound"). Set here as the group is muted in
@@ -112,11 +112,19 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
         setSounds(purple_conversation_get_account(conv), purple_conversation_get_name(conv), SOUNDS_KEEP);
 }
 
+// A message mentioning the user, or answering one of the user's, sounds even in a group whose sounds
+// are off, as the phone alerts of one in a muted group: Pidgin's own sound for it keeps to the
+// group's switch, so it is played here, as Pidgin would, but for the tab being looked at
 static gboolean receivingChatMessage(PurpleAccount *account, char **, char **, PurpleConversation *conv,
-                                     PurpleMessageFlags *, gpointer)
+                                     PurpleMessageFlags *flags, gpointer)
 {
-    if (pidginChat(conv) && isOurs(account))
-        setSounds(account, purple_conversation_get_name(conv), SOUNDS_KEEP);
+    PidginConversation *gtkconv = pidginChat(conv);
+    if (!gtkconv || !isOurs(account))
+        return FALSE;
+    setSounds(account, purple_conversation_get_name(conv), SOUNDS_KEEP);
+    if ((*flags & PURPLE_MESSAGE_NICK) && !gtkconv->make_sound &&
+        !(purple_conversation_has_focus(conv) && !purple_prefs_get_bool("/pidgin/sound/conv_focus")))
+        purple_sound_play_event(PURPLE_SOUND_CHAT_NICK, account);
     return FALSE;
 }
 

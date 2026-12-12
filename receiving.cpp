@@ -607,11 +607,13 @@ static void showMessageTextChat(TdAccountData &account, const td::td_api::chat &
             if (conv)
                 purple_conv_chat_write(conv, purple_account_get_name_for_display(account.purpleAccount),
                                        text, flags, message.timestamp);
-        } else {
-            if (purpleId != 0)
-                serv_got_chat_in(purple_account_get_connection(account.purpleAccount), purpleId,
-                                 message.getGroupchatSender().c_str(),
-                                 flags, text, message.timestamp);
+        } else if (purpleId != 0) {
+            // As one naming the user, which sounds even in a muted group, as the phone alerts of
+            // it; not again as the tab is filled anew
+            if (message.mentionsMe && !message.redrawn)
+                flags = static_cast<PurpleMessageFlags>(flags | PURPLE_MESSAGE_NICK);
+            serv_got_chat_in(purple_account_get_connection(account.purpleAccount), purpleId,
+                             message.getGroupchatSender().c_str(), flags, text, message.timestamp);
         }
     }
 
@@ -2687,6 +2689,8 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
     messageInfo.outgoing         = message->is_outgoing_;
     messageInfo.sentLocally      = (message->sending_state_ != nullptr);
     messageInfo.repliedMessageId = getReplyMessageId(*message);
+    // Telegram counts a reply to the user's message as a mention too
+    messageInfo.mentionsMe = message->contains_unread_mention_ && account.areMentionsNotified(getId(chat));
 
     if (message->forward_info_)
         messageInfo.forwardedFrom = getForwardSource(*message->forward_info_, account);
