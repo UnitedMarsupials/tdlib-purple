@@ -114,6 +114,7 @@ static bool addSwitch(GtkWidget *submenu, MemberMute mute, const char *format)
 static gboolean menuShown(GSignalInvocationHint *, guint count, const GValue *params, gpointer)
 {
     GObject *widget = (count > 0) ? static_cast<GObject *>(p_g_value_get_object(&params[0])) : nullptr;
+    // The member's menu, a popup of its own, not a submenu
     if (g_pending.who.empty() || !widget ||
         !p_g_type_check_instance_is_a(reinterpret_cast<GTypeInstance *>(widget), p_gtk_menu_get_type()) ||
         p_gtk_menu_get_attach_widget(reinterpret_cast<GtkMenu *>(widget)))
@@ -185,13 +186,15 @@ static void muteChanged(PurpleAccount *account, const char *chat, const char *wh
     }
 }
 
-// A protocol plugin is loaded before Pidgin's conversations register their signals: connected to
-// once the main loop is idle
+// A protocol plugin is loaded before Pidgin's conversations register their signals, and before GTK's
+// widgets have theirs, whose "show" is then not found: connected to once the main loop is idle
 static gboolean connectSignals(gpointer plugin)
 {
     g_connectSource = 0;
-    if (!purple_signal_connect(p_pidgin_conversations_get_handle(), "chat-nick-clicked", plugin,
-                               PURPLE_CALLBACK(nickClicked), nullptr))
+    g_showSignal    = p_g_signal_lookup("show", p_gtk_widget_get_type());
+    g_showHook      = g_showSignal ? p_g_signal_add_emission_hook(g_showSignal, 0, menuShown, nullptr, nullptr) : 0;
+    if (!g_showHook || !purple_signal_connect(p_pidgin_conversations_get_handle(), "chat-nick-clicked", plugin,
+                                              PURPLE_CALLBACK(nickClicked), nullptr))
         purple_debug_warning(config::pluginId, "Cannot add to the menus of groups' members\n");
     return G_SOURCE_REMOVE;
 }
@@ -217,8 +220,6 @@ void pidginMemberMenuLoad(PurplePlugin *plugin)
     }
     g_menuHandle    = plugin;
     g_connectSource = g_idle_add(connectSignals, plugin);
-    g_showSignal    = p_g_signal_lookup("show", p_gtk_widget_get_type());
-    g_showHook      = g_showSignal ? p_g_signal_add_emission_hook(g_showSignal, 0, menuShown, nullptr, nullptr) : 0;
     setMemberMuteChangedHandler(muteChanged);
 }
 
