@@ -34,6 +34,7 @@ FRONT_END_FUNCTION(gtk_check_menu_item_set_active);
 static void             *g_trayHandle = nullptr;
 static ChatMutedFunction g_chatMuted  = nullptr;
 static guint             g_connectIdle = 0;
+static guint             g_soundsBackIdle = 0;
 
 // What was set here last: 0 nothing, else MUTE_OFF or MUTE_ON; and whether the user set it since
 static const char *const MUTE_SET_KEY   = "tdlib-purple-mute-set";
@@ -135,6 +136,21 @@ static void putSoundsBack(PurpleConversation *conv)
     }
 }
 
+static void putAllSoundsBack()
+{
+    for (GList *item = purple_get_chats(); item; item = item->next)
+        putSoundsBack(static_cast<PurpleConversation *>(item->data));
+}
+
+// Once the message is written and its tab marked unseen, which libpurple does after Pidgin's sound
+// for it, or once another plugin has dropped it
+static gboolean soundsBackIdle(gpointer)
+{
+    g_soundsBackIdle = 0;
+    putAllSoundsBack();
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean receivingChatMessage(PurpleAccount *account, char **sender, char **, PurpleConversation *conv,
                                      PurpleMessageFlags *flags, gpointer)
 {
@@ -151,18 +167,13 @@ static gboolean receivingChatMessage(PurpleAccount *account, char **sender, char
     if (*sender && gtkconv->make_sound && isMemberMuted(account, name, *sender)) {
         gtkconv->make_sound = FALSE;
         purple_conversation_set_data(conv, SOUNDS_HELD_KEY, GINT_TO_POINTER(1));
+        if (!g_soundsBackIdle)
+            g_soundsBackIdle = g_idle_add(soundsBackIdle, nullptr);
     }
     if ((*flags & PURPLE_MESSAGE_NICK) && !gtkconv->make_sound &&
         !(purple_conversation_has_focus(conv) && !purple_prefs_get_bool("/pidgin/sound/conv_focus")))
         purple_sound_play_event(PURPLE_SOUND_CHAT_NICK, account);
     return FALSE;
-}
-
-// After Pidgin's sound for the message, and the tray told of it
-static void receivedChatMessage(PurpleAccount *, char *, char *, PurpleConversation *conv, PurpleMessageFlags,
-                                gpointer)
-{
-    putSoundsBack(conv);
 }
 
 static void conversationUpdated(PurpleConversation *conv, PurpleConvUpdateType type, gpointer)
@@ -222,10 +233,6 @@ static gboolean connectSignals(gpointer plugin)
                               nullptr) &&
         purple_signal_connect(conversations, "conversation-updated", plugin, PURPLE_CALLBACK(conversationUpdated),
                               nullptr) &&
-        // After Pidgin's own sound for it
-        purple_signal_connect_priority(conversations, "received-chat-msg", plugin,
-                                       PURPLE_CALLBACK(receivedChatMessage), nullptr,
-                                       PURPLE_SIGNAL_PRIORITY_HIGHEST) &&
         purple_signal_connect(purple_blist_get_handle(), "blist-node-extended-menu", plugin,
                               PURPLE_CALLBACK(extendedMenu), nullptr);
     if (!connected)
@@ -254,6 +261,11 @@ void pidginTrayUnload()
     if (g_connectIdle) {
         g_source_remove(g_connectIdle);
         g_connectIdle = 0;
+    }
+    if (g_soundsBackIdle) {
+        g_source_remove(g_soundsBackIdle);
+        g_soundsBackIdle = 0;
+        putAllSoundsBack();
     }
     g_trayHandle = nullptr;
     g_chatMuted  = nullptr;

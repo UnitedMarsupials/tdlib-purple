@@ -30,7 +30,11 @@ static PurpleBlistNode *getNode(PurpleAccount *account, const char *chat, const 
         return found ? &found->node : nullptr;
     }
     PurpleBuddy *buddy = who ? purple_find_buddy(account, who) : nullptr;
-    return buddy ? &buddy->node : nullptr;
+    if (!buddy)
+        return nullptr;
+    // Pidgin keeps an IM's sounds on the buddy's contact, and opens the IM so
+    PurpleContact *contact = (mute == MemberMute::Muted) ? purple_buddy_get_contact(buddy) : nullptr;
+    return contact ? &contact->node : &buddy->node;
 }
 
 bool isMemberMutePossible(PurpleAccount *account, const char *chat, const char *who, MemberMute mute)
@@ -142,16 +146,20 @@ static std::string getMemberName(PurpleConversation *conv, const char *who)
     return (alias && *alias) ? alias : who;
 }
 
-// A group's member by name: as listed, or by alias, in any case, spaces or not
+// A group's member by name: as listed, else by alias, in any case, spaces or not
 static const char *findMember(PurpleConversation *conv, const std::string &name)
 {
     PurpleAccount  *account = purple_conversation_get_account(conv);
     PurpleConvChat *chat    = purple_conversation_get_chat_data(conv);
-    for (GList *item = chat ? purple_conv_chat_get_users(chat) : nullptr; item; item = item->next) {
+    GList          *members = chat ? purple_conv_chat_get_users(chat) : nullptr;
+    for (GList *item = members; item; item = item->next)
+        if (name == static_cast<PurpleConvChatBuddy *>(item->data)->name)
+            return static_cast<PurpleConvChatBuddy *>(item->data)->name;
+    for (GList *item = members; item; item = item->next) {
         auto        *member = static_cast<PurpleConvChatBuddy *>(item->data);
         PurpleBuddy *buddy  = purple_find_buddy(account, member->name);
         const char  *alias  = buddy ? purple_buddy_get_contact_alias(buddy) : member->alias;
-        if ((name == member->name) || isSameName(alias, name.c_str()) || isSameName(member->alias, name.c_str()))
+        if (isSameName(alias, name.c_str()) || isSameName(member->alias, name.c_str()))
             return member->name;
     }
     return nullptr;
