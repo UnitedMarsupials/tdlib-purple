@@ -1222,6 +1222,24 @@ object_ptr<foundChatMessages> makeFoundChatMessages(std::int32_t totalCount, std
     return result;
 }
 
+object_ptr<updateChatNotificationSettings> makeChatNotificationUpdate(std::int64_t chatId,
+                                                                      object_ptr<chatNotificationSettings> settings)
+{
+    auto result                    = make_object<updateChatNotificationSettings>();
+    result->chat_id_               = chatId;
+    result->notification_settings_ = std::move(settings);
+    return result;
+}
+
+object_ptr<updateScopeNotificationSettings> makeScopeNotificationUpdate(object_ptr<NotificationSettingsScope> scope,
+                                                                        object_ptr<scopeNotificationSettings> settings)
+{
+    auto result                    = make_object<updateScopeNotificationSettings>();
+    result->scope_                 = std::move(scope);
+    result->notification_settings_ = std::move(settings);
+    return result;
+}
+
 object_ptr<messageText> makeTextMessage(const std::string &text)
 {
     auto result = make_object<messageText>();

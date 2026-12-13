@@ -129,7 +129,8 @@ static gboolean receivingChatMessage(PurpleAccount *account, char **, char **, P
     if (!gtkconv || !isOurs(account))
         return FALSE;
     setSounds(account, purple_conversation_get_name(conv), SOUNDS_KEEP);
-    if ((*flags & PURPLE_MESSAGE_NICK) && !gtkconv->make_sound &&
+    // Not for one of the history caught up with, as Pidgin plays none for it
+    if ((*flags & PURPLE_MESSAGE_NICK) && !(*flags & PURPLE_MESSAGE_DELAYED) && !gtkconv->make_sound &&
         !(purple_conversation_has_focus(conv) && !purple_prefs_get_bool("/pidgin/sound/conv_focus")))
         purple_sound_play_event(PURPLE_SOUND_CHAT_NICK, account);
     return FALSE;
