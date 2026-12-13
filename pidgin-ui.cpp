@@ -1169,6 +1169,9 @@ struct EntryEditState {
     std::function<void()> cancelled;
 };
 static const char ENTRY_EDIT_KEY[] = "tdlib-purple-entry-edit";
+// With the input field while a message is edited in it, for the bar of a reply to tell, as
+// purple-gowhatsapp marks its field too
+static const char ENTRY_EDITING_KEY[] = "pidgin-ui-entry-edit";
 
 static GtkWidget *getEntry(PurpleConversation *conv)
 {
@@ -2168,6 +2171,7 @@ bool beginEntryEdit(PurpleConversation *conv, const EntryEdit &edit, const std::
         state->keyHandler = p_g_signal_connect_data(entry, "key-press-event", G_CALLBACK(entryKeyPressed), conv,
                                                     nullptr, GConnectFlags(0));
         purple_conversation_set_data(conv, ENTRY_EDIT_KEY, state);
+        p_g_object_set_data_full(G_OBJECT(entry), ENTRY_EDITING_KEY, GINT_TO_POINTER(1), nullptr);
     }
     state->edit      = edit;
     state->cancelled = std::move(cancelled);
@@ -2223,6 +2227,7 @@ bool endEntryEdit(PurpleConversation *conv, EntryEdit *edit)
     GtkWidget *entry = getEntry(conv);
     if (entry) {
         p_g_signal_handler_disconnect(entry, state->keyHandler);
+        p_g_object_set_data_full(G_OBJECT(entry), ENTRY_EDITING_KEY, nullptr, nullptr);
         tintEntry(entry, false);
         g_idle_add(restoreDraft, new DraftToRestore{conv, std::move(state->draft)});
     }
@@ -2317,7 +2322,7 @@ static gboolean replyWindowKeyPressed(GtkWidget *window, GdkEventKey *event, gpo
     for (GList *item = purple_get_conversations(); focus && item; item = item->next) {
         PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
         if ((getEntry(conv) == focus) && purple_conversation_get_data(conv, REPLY_BAR_KEY) &&
-            !purple_conversation_get_data(conv, ENTRY_EDIT_KEY)) {
+            !p_g_object_get_data(G_OBJECT(focus), ENTRY_EDITING_KEY)) {
             clearReplyTarget(conv);
             return TRUE;
         }
