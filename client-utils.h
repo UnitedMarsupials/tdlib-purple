@@ -149,6 +149,9 @@ void        unmarkLogOnly(std::string &html);
 // color, and added ones on the other
 std::string markChanges(const std::string &previous, const std::string &html,
                         const std::string &removedColor, const std::string &addedColor);
+// The words of the HTML as markChanges takes them, between spaces: its tags, links' addresses
+// among them, left out
+std::string getHtmlWords(const std::string &html);
 // Whether the link is a jump to a message, and to which
 bool        parseJumpLink(const char *link, std::string &accountName, ChatId &chatId,
                           MessageId &messageId);

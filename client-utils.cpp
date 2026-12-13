@@ -2162,16 +2162,17 @@ static bool isSpace(char c)
     return (c == ' ') || (c == '\n') || (c == '\t') || (c == '\r');
 }
 
-std::string markChanges(const std::string &previous, const std::string &html,
-                        const std::string &removedColor, const std::string &addedColor)
+namespace {
+struct HtmlToken {
+    std::string text;
+    bool        word;
+};
+}
+
+// The text as words, and tags and spaces between them, all kept as they are; and its words
+// unescaped, to compare
+static void splitHtml(const std::string &html, std::vector<HtmlToken> &tokens, std::vector<std::string> &words)
 {
-    // The new text as words, and tags and spaces between them, all kept as they are
-    struct Token {
-        std::string text;
-        bool        word;
-    };
-    std::vector<Token>       tokens;
-    std::vector<std::string> newWords; // unescaped, to compare
     for (size_t i = 0; i < html.size();) {
         size_t end = i;
         if (html[i] == '<') {
@@ -2186,11 +2187,30 @@ std::string markChanges(const std::string &previous, const std::string &html,
         tokens.push_back({html.substr(i, end - i), (html[i] != '<') && !isSpace(html[i])});
         if (tokens.back().word) {
             char *word = purple_unescape_html(tokens.back().text.c_str());
-            newWords.push_back(word);
+            words.push_back(word);
             g_free(word);
         }
         i = end;
     }
+}
+
+std::string getHtmlWords(const std::string &html)
+{
+    std::vector<HtmlToken>   tokens;
+    std::vector<std::string> words;
+    splitHtml(html, tokens, words);
+    std::string text;
+    for (const std::string &word: words)
+        text += (text.empty() ? "" : " ") + word;
+    return text;
+}
+
+std::string markChanges(const std::string &previous, const std::string &html,
+                        const std::string &removedColor, const std::string &addedColor)
+{
+    std::vector<HtmlToken>   tokens;
+    std::vector<std::string> newWords;
+    splitHtml(html, tokens, newWords);
     std::vector<std::string> oldWords;
     for (size_t i = 0; i < previous.size();) {
         size_t end = i;
