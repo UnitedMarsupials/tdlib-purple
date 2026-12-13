@@ -678,8 +678,20 @@ std::string TdAccountData::getDisplayName(UserId userId) const
     return info ? info->displayName : std::string();
 }
 
+// A name as typed may differ from how it is shown in case and spaces: "az" for "A Z"
+static std::string getLooseName(const std::string &name)
+{
+    gchar      *folded = g_utf8_casefold(name.c_str(), -1);
+    std::string result;
+    for (const gchar *c = folded; c && *c; c = g_utf8_next_char(c))
+        if (!g_unichar_isspace(g_utf8_get_char(c)))
+            result.append(c, g_utf8_next_char(c) - c);
+    g_free(folded);
+    return result;
+}
+
 void TdAccountData::getUsersByDisplayName(const char *displayName,
-                                          std::vector<const td::td_api::user*> &users)
+                                          std::vector<const td::td_api::user*> &users, bool loose)
 {
     users.clear();
     if (!displayName || (*displayName == '\0'))
@@ -687,6 +699,15 @@ void TdAccountData::getUsersByDisplayName(const char *displayName,
 
     for (const UserMap::value_type &entry: m_userInfo)
         if (entry.second.displayName == displayName)
+            users.push_back(entry.second.user.get());
+    if (!users.empty() || !loose || !g_utf8_validate(displayName, -1, nullptr))
+        return;
+    std::string wanted = getLooseName(displayName);
+    if (wanted.empty())
+        return;
+    for (const UserMap::value_type &entry: m_userInfo)
+        if (g_utf8_validate(entry.second.displayName.c_str(), -1, nullptr) &&
+            (getLooseName(entry.second.displayName) == wanted))
             users.push_back(entry.second.user.get());
 }
 

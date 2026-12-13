@@ -268,3 +268,8 @@ MessageId getOldMessageId(const td::td_api::updateMessageSendFailed &update)
 {
     return MessageId(update.old_message_id_);
 }
+
+ChatId getChatId(const td::td_api::chats &chats, unsigned index)
+{
+    return ChatId(chats.chat_ids_[index]);
+}

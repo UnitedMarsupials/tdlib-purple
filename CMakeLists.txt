@@ -98,6 +98,7 @@ add_library(telegram-tdlib SHARED
     pidgin-tray.cpp
     pidgin-member-menu.cpp
     member-mute.cpp
+    invitee-chooser.cpp
     log-history.cpp
     clipboard.cpp
     thumbnail.cpp

@@ -1630,6 +1630,12 @@ void purple_conv_chat_add_users(PurpleConvChat *chat, GList *users, GList *,
                                   (PurpleConvChatBuddyFlags)GPOINTER_TO_INT(flag->data), new_arrivals);
 }
 
+// The members added are events only, kept nowhere
+gboolean purple_conv_chat_find_user(PurpleConvChat *, const char *)
+{
+    return FALSE;
+}
+
 void purple_conv_chat_clear_users(PurpleConvChat *chat)
 {
     freeChatMembers(chat);

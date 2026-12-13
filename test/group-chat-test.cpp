@@ -1312,6 +1312,15 @@ TEST_F(GroupChatTest, Kick)
     tgl.reply(make_object<ok>());
 }
 
+// Field by field, as TDLib 1.8.48 has no filter by type
+static object_ptr<searchChatsOnServer> makeSearchChatsOnServer(const std::string &query, int32_t limit)
+{
+    auto request    = make_object<searchChatsOnServer>();
+    request->query_ = query;
+    request->limit_ = limit;
+    return request;
+}
+
 TEST_F(GroupChatTest, Invite)
 {
     constexpr int     purpleChatId = 1;
@@ -1338,13 +1347,17 @@ TEST_F(GroupChatTest, Invite)
         PURPLE_MESSAGE_NO_LOG, 0
     ));
 
-    pluginInfo().chat_invite(
-        connection, purpleChatId, nullptr,
-        (userFirstNames[1] + " " + userLastNames[1]).c_str()
-    );
+    // Not known by name: looked for among contacts and chats, then said to be found nowhere
+    std::string name = userFirstNames[1] + " " + userLastNames[1];
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, name.c_str());
+    tgl.verifyRequest(searchContacts(name, 50));
+    tgl.reply(make_object<users>(0, std::vector<int64_t>()));
+    tgl.verifyRequest(*makeSearchChatsOnServer(name, 50));
+    tgl.reply(make_object<chats>(0, std::vector<int64_t>()));
     prpl.verifyEvents(ConversationWriteEvent(
         groupChatPurpleName, NotificationWho,
-        "Cannot add user to group: User not found",
+        "Cannot add user to group: No one found by that name: Telegram finds people by phone number or "
+        "@username, besides your contacts and chats",
         PURPLE_MESSAGE_NO_LOG, 0
     ));
 
@@ -1366,7 +1379,18 @@ TEST_F(GroupChatTest, Invite)
         (userFirstNames[0] + " " + userLastNames[0]).c_str()
     );
     tgl.verifyRequest(addChatMember(groupChatId, userIds[0], 0));
-    tgl.reply(make_object<ok>());
+    tgl.reply(make_object<failedToAddMembers>());
+
+    // As typed, in another case and without the space: asked first, which only Pidgin can
+    std::string typed = userFirstNames[0] + userLastNames[0];
+    std::transform(typed.begin(), typed.end(), typed.begin(), [](unsigned char c) { return std::tolower(c); });
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, typed.c_str());
+    tgl.verifyNoRequests();
+    prpl.verifyEvents(ConversationWriteEvent(
+        groupChatPurpleName, NotificationWho,
+        "Cannot add user to group: No user known with exactly the name '" + typed + "'",
+        PURPLE_MESSAGE_NO_LOG, 0
+    ));
 }
 
 TEST_F(GroupChatTest, GetInviteLink)
@@ -2147,4 +2171,81 @@ TEST_F(GroupChatTest, MuteMember)
     prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "",
         "No member &quot;nobody&quot; here. Write /mute [mentions] MEMBER [here], or /unmute so.", notice, 0));
     (void)purpleChatId;
+}
+
+TEST_F(GroupChatTest, InviteFound)
+{
+    constexpr int purpleChatId = 1;
+    loginWithBasicGroup();
+
+    GHashTable *components = g_hash_table_new_full (g_str_hash, g_str_equal, nullptr, g_free);
+    g_hash_table_insert(components, (char *)"id", g_strdup((groupChatPurpleName).c_str()));
+    pluginInfo().join_chat(connection, components);
+    g_hash_table_destroy(components);
+    prpl.verifyEvents(
+        ServGotJoinedChatEvent(connection, purpleChatId, groupChatPurpleName, groupChatTitle),
+        PresentConversationEvent(groupChatPurpleName)
+    );
+
+    // By phone number, Telegram finding whoever has it
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "+15555550123");
+    tgl.verifyRequest(searchUserByPhoneNumber("+15555550123", false));
+    tgl.update(standardUpdateUserNoPhone(1));
+    tgl.reply(makeUser(userIds[1], userFirstNames[1], userLastNames[1], "", make_object<userStatusOffline>()));
+    tgl.verifyRequest(addChatMember(groupChatId, userIds[1], 0));
+    tgl.reply(make_object<failedToAddMembers>());
+
+    // By @username, after contacts and chats
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@someone");
+    tgl.verifyRequest(searchContacts("@someone", 50));
+    tgl.reply(make_object<users>(0, std::vector<int64_t>()));
+    tgl.verifyRequest(*makeSearchChatsOnServer("@someone", 50));
+    tgl.reply(make_object<chats>(0, std::vector<int64_t>()));
+    tgl.verifyRequest(searchPublicChat("someone"));
+    // TDLib tells of the user, with the username, before the chat
+    auto withUsername = makeUser(userIds[1], userFirstNames[1], userLastNames[1], "", make_object<userStatusOffline>());
+    withUsername->usernames_                     = make_object<usernames>();
+    withUsername->usernames_->editable_username_ = "someone";
+    withUsername->usernames_->active_usernames_.push_back("someone");
+    tgl.update(make_object<updateUser>(std::move(withUsername)));
+    prpl.discardEvents();
+    tgl.reply(makeChat(userIds[1] * 10, make_object<chatTypePrivate>(userIds[1]), "", nullptr, 0, 0, 0));
+    tgl.verifyRequest(addChatMember(groupChatId, userIds[1], 0));
+    tgl.reply(make_object<failedToAddMembers>());
+
+    // Refused for their privacy settings, as the result says, or by an error, both in words
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, purpleUserName(1).c_str());
+    tgl.verifyRequest(addChatMember(groupChatId, userIds[1], 0));
+    std::vector<object_ptr<failedToAddMember>> failed;
+    failed.push_back(make_object<failedToAddMember>());
+    failed.back()->user_id_ = userIds[1];
+    tgl.reply(make_object<failedToAddMembers>(std::move(failed)));
+    prpl.verifyEvents(ConversationWriteEvent(
+        groupChatPurpleName, NotificationWho,
+        "Cannot add user to group: they take invitations to groups only from their contacts; send them the "
+        "group's invite link instead",
+        PURPLE_MESSAGE_SYSTEM, 0
+    ));
+
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, purpleUserName(1).c_str());
+    tgl.verifyRequest(addChatMember(groupChatId, userIds[1], 0));
+    tgl.reply(make_object<error>(400, "USER_ALREADY_PARTICIPANT"));
+    prpl.verifyEvents(ConversationWriteEvent(
+        groupChatPurpleName, NotificationWho,
+        "Cannot add user to group: they are in the group already",
+        PURPLE_MESSAGE_SYSTEM, 0
+    ));
+
+    // A @username is its owner's, though another's display name reads as it, loosely
+    constexpr int32_t lookalikeId = 1001, ownerId = 1002;
+    tgl.update(make_object<updateUser>(makeUser(lookalikeId, "@The", "Owner", "", make_object<userStatusOffline>())));
+    auto owner = makeUser(ownerId, "Owner", "", "", make_object<userStatusOffline>());
+    owner->usernames_                     = make_object<usernames>();
+    owner->usernames_->editable_username_ = "theowner";
+    owner->usernames_->active_usernames_.push_back("theowner");
+    tgl.update(make_object<updateUser>(std::move(owner)));
+    prpl.discardEvents();
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@theowner");
+    tgl.verifyRequest(addChatMember(groupChatId, ownerId, 0));
+    tgl.reply(make_object<failedToAddMembers>());
 }

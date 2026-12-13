@@ -11,6 +11,7 @@ file-opener.cpp
 file-transfer.cpp
 format.cpp
 identifiers.cpp
+invitee-chooser.cpp
 media-variants.cpp
 member-mute.cpp
 pidgin-member-menu.cpp

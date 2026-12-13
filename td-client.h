@@ -101,6 +101,8 @@ public:
     int  sendGroupMessage(int purpleChatId, const char *message);
     void setGroupDescription(int purpleChatId, const char *description);
     void kickUserFromChat(PurpleConversation *conv, const char *name);
+    // Adds the user of that name to the group: one known by it, or else one Telegram finds by it,
+    // by phone number, among contacts and chats, or by @username; picked from a list if several are
     void addUserToChat(int purpleChatId, const char *name);
     void showInviteLink(const std::string &purpleChatName);
     void getGroupChatList(PurpleRoomlist *roomlist);
@@ -346,6 +348,11 @@ private:
     void       deleteSupergroupResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
     void       setGroupDescriptionResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
     void       chatActionResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
+    void       inviteToChat(ChatId chatId, UserId userId);
+    void       searchInvitee(ChatId chatId, const std::string &name);
+    void       searchInviteeInChats(ChatId chatId, const std::string &name, std::vector<UserId> found);
+    void       searchInviteeByUsername(ChatId chatId, const std::string &name, std::vector<UserId> found);
+    void       chooseInvitee(ChatId chatId, const std::string &name, const std::vector<UserId> &found);
 
     void       onAnimatedStickerConverted(AccountThread *arg);
     void       onReactionStickerConverted(AccountThread *arg);

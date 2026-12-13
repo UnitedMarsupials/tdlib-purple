@@ -679,6 +679,24 @@ static void compare(const searchPublicChat &actual, const searchPublicChat &expe
     COMPARE(username_);
 }
 
+static void compare(const searchUserByPhoneNumber &actual, const searchUserByPhoneNumber &expected)
+{
+    COMPARE(phone_number_);
+    COMPARE(only_local_);
+}
+
+static void compare(const searchContacts &actual, const searchContacts &expected)
+{
+    COMPARE(query_);
+    COMPARE(limit_);
+}
+
+static void compare(const searchChatsOnServer &actual, const searchChatsOnServer &expected)
+{
+    COMPARE(query_);
+    COMPARE(limit_);
+}
+
 static void compare(const getInternalLinkType &actual, const getInternalLinkType &expected)
 {
     COMPARE(link_);
@@ -892,6 +910,9 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(createChatInviteLink)
         C(getSupergroupMembers)
         C(searchPublicChat)
+        C(searchUserByPhoneNumber)
+        C(searchContacts)
+        C(searchChatsOnServer)
         C(getInternalLinkType)
         C(getMessageLinkInfo)
         C(joinChat)

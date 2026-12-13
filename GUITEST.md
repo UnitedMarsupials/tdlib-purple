@@ -819,6 +819,24 @@ mention the user there, then reply there to one of the user's messages, another 
 * Each sounds as a message naming the user does, the tab is coloured so, and the tray blinks,
   although the group's sounds are off; other messages there stay silent.
 
+### G6. Inviting
+
+In the test group, choose Conversation > Invite..., and type in turn: the phone number of someone
+not yet known to the account; part of a contact's name that several contacts share; the name of
+someone who is in the group already; and a @username.
+
+* The one by phone number is added, or, if their privacy settings let only their contacts add
+  them, the tab says so and suggests the invite link.
+* For the shared name, a list titled "Add to <group>" offers those contacts, with their @username
+  or number under each; those ticked, or the one double-clicked, are added.
+* The member already in the group is not offered; with nobody else, the tab says that no one was
+  found, and what Telegram finds people by.
+
+Type a contact's name in another case, or part of it, that only they go by.
+
+* The list asks "No one goes by "<typed>" exactly: add this one?", with the one contact in it;
+  nobody is added until it is picked. Their exact name, number or @username adds them at once.
+
 ### G8. Muting a member
 
 Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its
