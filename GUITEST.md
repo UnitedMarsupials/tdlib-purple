@@ -837,6 +837,18 @@ Type a contact's name in another case, or part of it, that only they go by.
 * The list asks "No one goes by "<typed>" exactly: add this one?", with the one contact in it;
   nobody is added until it is picked. Their exact name, number or @username adds them at once.
 
+### G7. Invitations
+
+From another account, send the user an invitation link to the test group (in the phone app,
+the group's "Invite via link"), and one to a public group or channel.
+
+* After each message, a notice: "<name> invites you to join <group> (<description>, N
+  members). Accept", or "You are a member already." for the test group.
+* A click on the public group's name opens its tab without joining it (under "Telegram: not
+  joined"); "Accept" joins it, and its tab opens.
+* Opening `tg://join?invite=<hash>` from a web browser shows the group, or asks "Join <group>?",
+  Cancel being the default.
+
 ### G8. Muting a member
 
 Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its

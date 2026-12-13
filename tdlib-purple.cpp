@@ -1346,6 +1346,18 @@ void tgprpl_open_message_link(const char *link)
     std::string variant;
     UserId      userId;
     int64_t     photoId   = 0;
+    bool        join      = false;
+    std::string inviteLink;
+    if (parseInviteActionLink(link, accountName, join, inviteLink)) {
+        PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
+        if (client)
+            client->openInvitation(inviteLink, join);
+        else
+            // TRANSLATOR: Error dialog, primary content, after an invitation's link in a conversation was clicked. Argument is the account's name.
+            purple_notify_error(nullptr, config::pluginName, formatMessage(_("Account {} is not connected."), accountName).c_str(),
+                                nullptr);
+        return;
+    }
     bool        userPhoto = parseUserPhotoLink(link, accountName, userId, photoId);
     if (!userPhoto && !parseMessageLink(link, accountName, chatId, messageId, variant)) {
         purple_debug_warning(config::pluginId, "Not a link to a message: %s\n", link);

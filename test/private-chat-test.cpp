@@ -2735,3 +2735,56 @@ TEST_F(PrivateChatTest, RichMessagePictureLate)
     prpl.verifyNoEvents();
 }
 #endif
+
+TEST_F(PrivateChatTest, InvitationExpanded)
+{
+    const int32_t     date = 10001;
+    const std::string link = "https://t.me/+AbCdEf_12";
+    loginWithOneContact();
+
+    auto text = make_object<formattedText>();
+    text->text_ = "Join us: " + link;
+    text->entities_.push_back(make_object<textEntity>(9, link.size(), make_object<textEntityTypeUrl>()));
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
+                                                         make_object<messageText>(std::move(text), nullptr, nullptr))));
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>{1}, nullptr, true),
+        make_object<checkChatInviteLink>(link)
+    });
+    prpl.verifyEvents(
+        ServGotImEvent(connection, purpleUserName(0), "Join us: " + link, PURPLE_MESSAGE_RECV, date)
+    );
+
+    // Told after it, once Telegram says what the link invites to
+    tgl.reply(make_object<ok>());
+    auto info = make_object<chatInviteLinkInfo>();
+    info->title_        = "Group";
+    info->description_  = "About\nmore";
+    info->member_count_ = 5;
+    tgl.reply(std::move(info));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0),
+        userFirstNames[0] + " " + userLastNames[0] + " invites you to join <b>Group</b> (About, 5 members).",
+        PURPLE_MESSAGE_NO_LOG, 0
+    ));
+
+    // Nothing told once the conversation was closed meanwhile
+    text        = make_object<formattedText>();
+    text->text_ = link;
+    text->entities_.push_back(make_object<textEntity>(0, link.size(), make_object<textEntityTypeUrl>()));
+    tgl.update(make_object<updateNewMessage>(makeMessage(2, userIds[0], chatIds[0], false, date,
+                                                         make_object<messageText>(std::move(text), nullptr, nullptr))));
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>{2}, nullptr, true),
+        make_object<checkChatInviteLink>(link)
+    });
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), link, PURPLE_MESSAGE_RECV, date));
+    purple_conversation_destroy(purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM,
+                                                                      purpleUserName(0).c_str(), account));
+    prpl.discardEvents();
+    tgl.reply(make_object<ok>());
+    info = make_object<chatInviteLinkInfo>();
+    info->title_ = "Group";
+    tgl.reply(std::move(info));
+    prpl.verifyNoEvents();
+}

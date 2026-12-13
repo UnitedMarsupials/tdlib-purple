@@ -111,6 +111,15 @@ bool        parseMessageLink(const char *link, std::string &accountName, ChatId 
 // of their earlier, by its id
 std::string makeUserPhotoLink(PurpleAccount *account, UserId userId, int64_t photoId = 0);
 bool        parseUserPhotoLink(const char *link, std::string &accountName, UserId &userId, int64_t &photoId);
+// And links acting on an invitation to a chat, by its link: showing the chat, or joining it
+std::string makeInviteActionLink(PurpleAccount *account, bool join, const std::string &inviteLink);
+bool        parseInviteActionLink(const char *link, std::string &accountName, bool &join, std::string &inviteLink);
+
+// Whether the link invites to a group or channel: t.me/+..., t.me/joinchat/... or tg:join?invite=...,
+// not t.me/+<phone number>, which is a person's
+bool        isChatInviteLink(const std::string &link);
+// The links in a text, as its entities mark them, in their order
+void        getFormattedTextLinks(const td::td_api::formattedText &text, std::vector<std::string> &links);
 
 // Links that scroll Pidgin's tab to a message shown in it, as where a reply quotes it or a notice
 // tells of its edit. Where they cannot work, the markup is given back as it is.

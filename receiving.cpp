@@ -1185,6 +1185,81 @@ void showDownloadedFileInline(ChatId chatId, TgMessageInfo &message,
     }
 }
 
+// An invitation to a chat, after the message with its link: who invites to what, which can be
+// seen first if Telegram lets it, and joined with a click
+static void showInvitation(TdAccountData &account, ChatId chatId, const std::string &sender,
+                           const std::string &inviteLink, const td::td_api::chatInviteLinkInfo &info)
+{
+    // Not after the conversation was closed, which the notice would open again
+    const td::td_api::chat *chat = account.getChat(chatId);
+    if (!chat || !findMessageConversation(account, *chat))
+        return;
+    std::string group = "<b>" + escapeForDisplay(info.title_) + "</b>";
+    // Only a chat Telegram gives already, as it does one public or open to look into first
+    const td::td_api::chat *invitedTo = account.getChat(getChatId(info));
+    if (messageLinksEnabled() && invitedTo)
+        group = "<a href=\"" + makeInviteActionLink(account.purpleAccount, false, inviteLink) + "\">" + group + "</a>";
+    std::string text = sender.empty() ?
+                       // TRANSLATOR: In-chat notice, after one's own message with a link inviting to a group or channel. Argument is its name.
+                       formatMessage(_("Invitation to join {}"), group) :
+                       // TRANSLATOR: In-chat notice, after a message with a link inviting to a group or channel. Arguments are who sent it and the group's name.
+                       formatMessage(_("{} invites you to join {}"), {escapeForDisplay(sender), group});
+    // Of the description, its first line, cut short if long
+    std::vector<std::string> details;
+    std::string description = info.description_.substr(0, info.description_.find('\n'));
+    if (g_utf8_validate(description.c_str(), -1, nullptr) && (g_utf8_strlen(description.c_str(), -1) > 100))
+        description = description.substr(0, g_utf8_offset_to_pointer(description.c_str(), 100) - description.c_str()) + "…";
+    if (!description.empty())
+        details.push_back(escapeForDisplay(description));
+    if (info.member_count_ > 0)
+        // TRANSLATOR: In-chat notice, how many members a group invited to has, in brackets after its name
+        details.push_back(formatMessage(_("{} members"), std::to_string(info.member_count_)));
+    if (!details.empty()) {
+        text += " (" + details[0];
+        for (size_t i = 1; i < details.size(); i++)
+            text += ", " + details[i];
+        text += ")";
+    }
+    text += ".";
+    if (invitedTo && account.isGroupChatWithMembership(*invitedTo))
+        // TRANSLATOR: In-chat notice, after an invitation to a group or channel one is in already
+        text += std::string(" ") + _("You are a member already.");
+    else if (messageLinksEnabled())
+        text += " <a href=\"" + makeInviteActionLink(account.purpleAccount, true, inviteLink) + "\">" +
+                // TRANSLATOR: In-chat link, after an invitation to a group or channel: clicked, it joins, or asks to join, where admins approve who joins
+                (info.creates_join_request_ ? _("Ask to join") :
+                 // TRANSLATOR: In-chat link, after an invitation to a group or channel: clicked, it joins
+                 _("Accept")) + "</a>";
+    showChatNotification(account, *chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
+}
+
+// Each link in the text inviting to a chat, told of after the message, once Telegram says what chat
+static void expandInvitations(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &message,
+                              const td::td_api::formattedText &text)
+{
+    std::vector<std::string> links;
+    getFormattedTextLinks(text, links);
+    // Who invites: the sender in a group, else the person the chat is with; nobody named for our own
+    std::string sender;
+    if (!message.outgoing)
+        sender = isGroupChat(chat) ? message.incomingGroupchatSender : chat.title_;
+    ChatId chatId = getId(chat);
+    for (size_t i = 0; i < links.size(); i++) {
+        const std::string &link = links[i];
+        if (!isChatInviteLink(link) || (std::find(links.begin(), links.begin() + i, link) != links.begin() + i))
+            continue;
+        account.transceiver.sendQuery(td::td_api::make_object<td::td_api::checkChatInviteLink>(link),
+            [&account, chatId, sender, link](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+                if (object && (object->get_id() == td::td_api::chatInviteLinkInfo::ID))
+                    showInvitation(account, chatId, sender, link,
+                                   static_cast<const td::td_api::chatInviteLinkInfo &>(*object));
+                else
+                    purple_debug_misc(config::pluginId, "Invitation link not checked: %s\n",
+                                      getDisplayedError(object).c_str());
+            });
+    }
+}
+
 static void showTextMessage(const td::td_api::chat &chat, const TgMessageInfo &message,
                             const td::td_api::messageText &text, TdAccountData &account)
 {
@@ -1197,6 +1272,7 @@ static void showTextMessage(const td::td_api::chat &chat, const TgMessageInfo &m
             smileys = addCustomEmojiSmileys(account, getMessageConversation(account, chat), emoji);
         std::string displayText = getMessageText(*text.text_, &smileys);
         showMessageText(account, chat, message, displayText.c_str(), nullptr);
+        expandInvitations(account, chat, message, *text.text_);
     }
 }
 

@@ -273,3 +273,8 @@ ChatId getChatId(const td::td_api::chats &chats, unsigned index)
 {
     return ChatId(chats.chat_ids_[index]);
 }
+
+ChatId getChatId(const td::td_api::chatInviteLinkInfo &info)
+{
+    return ChatId(info.chat_id_);
+}

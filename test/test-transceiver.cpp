@@ -697,6 +697,11 @@ static void compare(const searchChatsOnServer &actual, const searchChatsOnServer
     COMPARE(limit_);
 }
 
+static void compare(const checkChatInviteLink &actual, const checkChatInviteLink &expected)
+{
+    COMPARE(invite_link_);
+}
+
 static void compare(const getInternalLinkType &actual, const getInternalLinkType &expected)
 {
     COMPARE(link_);
@@ -914,6 +919,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(searchContacts)
         C(searchChatsOnServer)
         C(getInternalLinkType)
+        C(checkChatInviteLink)
         C(getMessageLinkInfo)
         C(joinChat)
         C(createNewSecretChat)
