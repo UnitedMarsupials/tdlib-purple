@@ -87,6 +87,9 @@ enum SoundsChoice {
     SOUNDS_ON,       // on, set in Pidgin
 };
 
+// The group's sounds put off for one message of a muted member, to be put back as it is shown
+static const char *const SOUNDS_HELD_KEY = "tdlib-purple-sounds-held";
+
 // Sets a group's sounds as chosen
 static void setSounds(PurpleAccount *account, const char *name, SoundsChoice choice)
 {
@@ -96,7 +99,12 @@ static void setSounds(PurpleAccount *account, const char *name, SoundsChoice cho
     PurpleBlistNode    *node    = chat ? &chat->node : nullptr;
     if (!node && !gtkconv)
         return;
-    bool muted = node ? purple_blist_node_get_bool(node, "gtk-mute-sound") : !gtkconv->make_sound;
+    // Sounds held for a muted member's message are not the group's: a choice made meanwhile replaces them
+    bool held = conv && purple_conversation_get_data(conv, SOUNDS_HELD_KEY);
+    if (held)
+        purple_conversation_set_data(conv, SOUNDS_HELD_KEY, nullptr);
+    bool muted = node ? purple_blist_node_get_bool(node, "gtk-mute-sound") :
+                 held ? (getMark(nullptr, conv, MUTE_SET_KEY) == MUTE_ON) : !gtkconv->make_sound;
     bool local = (choice != SOUNDS_PHONE) && isSetInPidgin(node, conv, muted);
     if ((choice == SOUNDS_OFF) || (choice == SOUNDS_ON)) {
         local = true;
@@ -107,11 +115,12 @@ static void setSounds(PurpleAccount *account, const char *name, SoundsChoice cho
     setMark(node, conv, MUTE_LOCAL_KEY, local);
     if (node && (bool(purple_blist_node_get_bool(node, "gtk-mute-sound")) != muted))
         purple_blist_node_set_bool(node, "gtk-mute-sound", muted);
-    if (gtkconv && (bool(gtkconv->make_sound) == muted)) {
+    if (gtkconv) {
         gtkconv->make_sound = !muted;
-        // The window's menu shows the switch of its tab in front
+        // The window's menu shows the switch of its tab in front, which a hold may have left unlike it
         PidginWindow *win = gtkconv->win;
-        if (win && win->menu.sounds && (p_pidgin_conv_window_get_active_gtkconv(win) == gtkconv))
+        if (win && win->menu.sounds && (p_pidgin_conv_window_get_active_gtkconv(win) == gtkconv) &&
+            (bool(p_gtk_check_menu_item_get_active(reinterpret_cast<GtkCheckMenuItem *>(win->menu.sounds))) == muted))
             p_gtk_check_menu_item_set_active(reinterpret_cast<GtkCheckMenuItem *>(win->menu.sounds), !muted);
     }
 }
@@ -121,9 +130,6 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
     if (pidginChat(conv) && isOurs(purple_conversation_get_account(conv)))
         setSounds(purple_conversation_get_account(conv), purple_conversation_get_name(conv), SOUNDS_KEEP);
 }
-
-// The group's sounds put off for one message of a muted member, to be put back as it is shown
-static const char *const SOUNDS_HELD_KEY = "tdlib-purple-sounds-held";
 
 // As the group's sounds are set now, which the user may have changed meanwhile: as Pidgin's switch
 // shows them, for the tab in front, which holding them left alone; else as the buddy list's chat has
