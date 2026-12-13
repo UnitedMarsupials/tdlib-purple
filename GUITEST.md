@@ -216,6 +216,11 @@ its edited text.
 * The edit is written over the message in Pidgin and the other members see it.
 * The menu of its edited text has the message's items, as on its sender's name.
 
+Edit a word in the middle of a message of ours that ends with an emoji, or another smiley Pidgin's
+theme shows as a picture.
+
+* Only the word is marked as changed; the smiley at the end is not marked as added.
+
 Then delete it.
 
 * The deletion takes it out, and the notice names us, as having deleted our own message: in
@@ -223,7 +228,8 @@ Then delete it.
 
 Since: an edit forgot that the message was ours, so that deleting it named us as its sender like
 anyone else's; and the text of an edited message whose reactions had been taken back got no
-items of its own in its menu.
+items of its own in its menu; and a smiley shown as a picture was left out of the text an edit
+was compared with, so that it was marked as added.
 
 ### M2. Forward
 

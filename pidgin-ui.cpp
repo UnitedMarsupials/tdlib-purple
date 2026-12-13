@@ -53,6 +53,7 @@ FRONT_END_FUNCTION(gtk_widget_destroy);
 FRONT_END_FUNCTION(g_signal_connect_data);
 FRONT_END_FUNCTION(gtk_imhtml_get_markup);
 FRONT_END_FUNCTION(gtk_imhtml_delete);
+FRONT_END_FUNCTION(gtk_imhtml_get_text);
 FRONT_END_FUNCTION(gtk_imhtml_append_text_with_images);
 FRONT_END_FUNCTION(gtk_widget_modify_base);
 FRONT_END_FUNCTION(gtk_widget_grab_focus);
@@ -60,7 +61,6 @@ FRONT_END_FUNCTION(g_signal_handler_disconnect);
 FRONT_END_FUNCTION(gtk_text_buffer_apply_tag_by_name);
 FRONT_END_FUNCTION(gtk_text_iter_forward_search);
 FRONT_END_FUNCTION(gtk_text_iter_compare);
-FRONT_END_FUNCTION(gtk_text_buffer_get_text);
 FRONT_END_FUNCTION(gtk_text_iter_get_offset);
 // For pasting a picture, without which pasting is as Pidgin has it
 FRONT_END_FUNCTION(gtk_imhtml_get_type);
@@ -442,7 +442,10 @@ static std::string markEditedText(GtkIMHtml *imhtml, const GtkTextIter &body, co
         edited->marked   = kept->marked;
         g_free(previous);
     } else {
-        char *shown = p_gtk_text_buffer_get_text(buffer, &body, &end, FALSE);
+        // With its smileys as their text, which the buffer's own text leaves out, shown as pictures
+        GtkTextIter from  = body;
+        GtkTextIter to    = end;
+        char       *shown = p_gtk_imhtml_get_text(imhtml, &from, &to);
         char *note  = getPlainText(edited->editNote.c_str());
         edited->previous = shown;
         // Written after an earlier change, by a version without these marks
@@ -741,9 +744,9 @@ void pidginUiLoad(PurplePlugin *plugin)
                  LOOK_UP(gtk_text_buffer_apply_tag_by_name) &&
                  LOOK_UP(gtk_text_iter_forward_search) &&
                  LOOK_UP(gtk_text_iter_compare) && LOOK_UP(gtk_imhtml_get_markup) &&
-                 LOOK_UP(gtk_imhtml_delete) && LOOK_UP(gtk_imhtml_append_text_with_images) &&
+                 LOOK_UP(gtk_imhtml_delete) && LOOK_UP(gtk_imhtml_get_text) && LOOK_UP(gtk_imhtml_append_text_with_images) &&
                  LOOK_UP(gtk_widget_modify_base) && LOOK_UP(gtk_widget_grab_focus) &&
-                 LOOK_UP(g_signal_handler_disconnect) && LOOK_UP(gtk_text_buffer_get_text) && LOOK_UP(gtk_text_iter_get_offset) &&
+                 LOOK_UP(g_signal_handler_disconnect) && LOOK_UP(gtk_text_iter_get_offset) &&
                  LOOK_UP(g_object_get_data) && LOOK_UP(g_object_set_data_full) &&
                  LOOK_UP(gtk_text_buffer_get_iter_at_offset) && LOOK_UP(gtk_text_iter_is_end);
     // Reactions are listed in their line's tooltip only with these
