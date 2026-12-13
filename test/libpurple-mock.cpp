@@ -2521,6 +2521,12 @@ void *purple_blist_get_handle()
     return &handle;
 }
 
+void *purple_sounds_get_handle()
+{
+    static int handle;
+    return &handle;
+}
+
 void emitBlistNodeAdded(PurpleBlistNode *node)
 {
     // A copy, as a handler may connect another
