@@ -826,6 +826,8 @@ In the test group, right-click a member in the list of members, then another tab
 * The menu ends with "Mute", whose items are "Mute <name>" (a contact only), "Mute <name> in this
   group", "Mute mentions by <name>" (a contact only) and "Mute mentions by <name> in this group",
   each ticked as it is set.
+* Selected with the keyboard and opened by Shift+F10 or the menu key, the member's menu has "Mute"
+  too.
 * Muted in this group, the member's messages make no sound (no `PlayingSoundEvent` on D-Bus) and
   the tray does not blink for them; other members' still sound.
 * Muted everywhere ("Mute <name>") while their IM is closed, the IM opens with Conversation >
