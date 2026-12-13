@@ -795,3 +795,26 @@ With such buddies in `blist.xml` (a profile used with those versions has them), 
 * A buddy merged by hand into one contact with another buddy stays in that contact.
 * `blist.xml` keeps none of those moved once Pidgin quits; after the next start, those whose chat
   is still in the chat list are under "Telegram: not in contacts" again.
+
+### G5. Sounds as muted on the phone
+
+With a channel muted in the phone app and the test group not, open both tabs, and have a message
+come into each while another tab is in front.
+
+* The test group's tab is coloured as one naming the user, the tray icon blinks for it, and Pidgin
+  plays its sound; the channel's tab is only marked unread, with no sound and no blinking.
+* Conversation > Options > Enable Sounds is off in the channel's tab, on in the group's.
+
+Unmute the channel on the phone, and wait for its next message; then turn its sounds off with the
+switch in Pidgin, and unmute and mute it on the phone again.
+
+* Once unmuted, its sounds are on, and the tray blinks for it.
+* Turned off in Pidgin, they stay off whatever the phone says; the menu of its tab and of its
+  buddy list entry has "Sounds on" and "Sounds as on the phone", which follows the phone again.
+
+Mute the test group on the phone, with its notifications of mentions left on, as they are by
+default, and check that Enable Sounds is off in its tab. From the phone app of another member,
+mention the user there, then reply there to one of the user's messages, another tab in front.
+
+* Each sounds as a message naming the user does, the tab is coloured so, and the tray blinks,
+  although the group's sounds are off; other messages there stay silent.

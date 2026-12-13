@@ -1,6 +1,7 @@
 #include "buildopt.h"
 #include "supergroup-test.h"
 #include "td-client.h"
+#include "tdlib-purple.h"
 #include <ctime>
 #include <glib/gstrfuncs.h>
 
@@ -1634,4 +1635,62 @@ TEST_F(SupergroupTest, ForwardDestinationWithMembers)
     tgl.update(make_object<updateSupergroup>(std::move(channel)));
     prpl.discardEvents();
     EXPECT_FALSE(findGroup(group));
+}
+
+TEST_F(SupergroupTest, MutedAsInTelegram)
+{
+    loginWithSupergroup();
+    EXPECT_FALSE(tgprpl_chat_muted(account, groupChatPurpleName.c_str()));
+
+    // Muted by its own setting
+    auto settings      = make_object<chatNotificationSettings>();
+    settings->mute_for_ = 3600;
+    tgl.update(makeChatNotificationUpdate(groupChatId, std::move(settings)));
+    EXPECT_TRUE(tgprpl_chat_muted(account, groupChatPurpleName.c_str()));
+
+    // Then as groups are by default: not, though channels are
+    settings                        = make_object<chatNotificationSettings>();
+    settings->use_default_mute_for_ = true;
+    tgl.update(makeChatNotificationUpdate(groupChatId, std::move(settings)));
+    auto scopeSettings       = make_object<scopeNotificationSettings>();
+    scopeSettings->mute_for_ = 3600;
+    tgl.update(makeScopeNotificationUpdate(make_object<notificationSettingsScopeChannelChats>(),
+                                            std::move(scopeSettings)));
+    EXPECT_FALSE(tgprpl_chat_muted(account, groupChatPurpleName.c_str()));
+
+    scopeSettings            = make_object<scopeNotificationSettings>();
+    scopeSettings->mute_for_ = 3600;
+    tgl.update(makeScopeNotificationUpdate(make_object<notificationSettingsScopeGroupChats>(),
+                                            std::move(scopeSettings)));
+    EXPECT_TRUE(tgprpl_chat_muted(account, groupChatPurpleName.c_str()));
+
+    // A chat not known is not
+    EXPECT_FALSE(tgprpl_chat_muted(account, "chat-1"));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+}
+
+TEST_F(SupergroupTest, MentionNamesUser)
+{
+    constexpr int purpleChatId = 1;
+    loginWithSupergroup();
+    receiveMemberMessage(1, 0, 1, true);
+
+    // As one naming the user
+    auto mention = makeMessage(2, userIds[0], groupChatId, false, 2, makeTextMessage("Hello"));
+    mention->contains_unread_mention_ = true;
+    tgl.update(make_object<updateNewMessage>(std::move(mention)));
+    tgl.verifyRequest(viewMessages(groupChatId, {2}, nullptr, true));
+    prpl.verifyEvents(ServGotChatEvent(connection, purpleChatId, purpleUserName(0), "Hello",
+                                       PurpleMessageFlags(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_NICK), 2));
+
+    // Not where the group has notifications of mentions off
+    auto settings = make_object<chatNotificationSettings>();
+    settings->disable_mention_notifications_ = true;
+    tgl.update(makeChatNotificationUpdate(groupChatId, std::move(settings)));
+    mention = makeMessage(3, userIds[0], groupChatId, false, 3, makeTextMessage("Hello"));
+    mention->contains_unread_mention_ = true;
+    tgl.update(make_object<updateNewMessage>(std::move(mention)));
+    tgl.verifyRequest(viewMessages(groupChatId, {3}, nullptr, true));
+    prpl.verifyEvents(ServGotChatEvent(connection, purpleChatId, purpleUserName(0), "Hello", PURPLE_MESSAGE_RECV, 3));
 }

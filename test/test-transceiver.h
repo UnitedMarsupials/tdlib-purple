@@ -93,6 +93,11 @@ object_ptr<message> makeMessage(std::int64_t id_, std::int32_t sender_user_id_, 
 
 object_ptr<messageText> makeTextMessage(const std::string &text);
 
+object_ptr<updateChatNotificationSettings> makeChatNotificationUpdate(std::int64_t chatId,
+                                                                      object_ptr<chatNotificationSettings> settings);
+object_ptr<updateScopeNotificationSettings> makeScopeNotificationUpdate(object_ptr<NotificationSettingsScope> scope,
+                                                                        object_ptr<scopeNotificationSettings> settings);
+
 object_ptr<photo> makePhotoRemote(int32_t fileId, unsigned size, unsigned width, unsigned height);
 object_ptr<photo> makePhotoLocal(int32_t fileId, unsigned size, const std::string &path,
                                  unsigned width, unsigned height);

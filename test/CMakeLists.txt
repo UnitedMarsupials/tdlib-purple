@@ -50,6 +50,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../identifiers.cpp
     ../secret-chat.cpp
     ../pidgin-ui.cpp
+    ../pidgin-tray.cpp
     ../log-history.cpp
     ../clipboard.cpp
     ../thumbnail.cpp

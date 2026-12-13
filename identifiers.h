@@ -68,6 +68,7 @@ DEFINE_ID_CLASS(ChatId, int64_t)
     friend ChatId getChatId(const td::td_api::updateChatTitle &update);
     friend ChatId getChatId(const td::td_api::updateChatPermissions &update);
     friend ChatId getChatId(const td::td_api::updateChatActionBar &update);
+    friend ChatId getChatId(const td::td_api::updateChatNotificationSettings &update);
     friend ChatId getChatId(const td::td_api::messageOriginChannel &forwardOrigin);
     friend ChatId getChatId(const td::td_api::message &message);
     friend ChatId getChatId(const td::td_api::updateChatAction &update);
@@ -140,6 +141,7 @@ ChatId       getChatId(const td::td_api::updateChatPosition &update);
 ChatId       getChatId(const td::td_api::updateChatTitle &update);
 ChatId       getChatId(const td::td_api::updateChatPermissions &update);
 ChatId       getChatId(const td::td_api::updateChatActionBar &update);
+ChatId       getChatId(const td::td_api::updateChatNotificationSettings &update);
 ChatId       getChatId(const td::td_api::messageOriginChannel &forwardOrigin);
 ChatId       getChatId(const td::td_api::message &message);
 ChatId       getChatId(const td::td_api::updateChatAction &update);
