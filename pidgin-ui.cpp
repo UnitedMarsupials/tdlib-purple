@@ -437,10 +437,10 @@ static std::string markEditedText(GtkIMHtml *imhtml, const GtkTextIter &body, co
     edited->html     = html;
     edited->editNote = g_messageBeingWritten->editNote;
     if (const EditedText *kept = getEditedText(buffer, messageId)) {
-        char *previous = getPlainText(kept->html.c_str());
-        edited->previous = previous;
+        // As the new version's words are taken, not with its links' addresses, as stripping the
+        // markup would put them after their texts
+        edited->previous = getHtmlWords(kept->html);
         edited->marked   = kept->marked;
-        g_free(previous);
     } else {
         // With its smileys as their text, which the buffer's own text leaves out, shown as pictures
         GtkTextIter from  = body;

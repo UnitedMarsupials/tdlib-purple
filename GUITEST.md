@@ -216,10 +216,15 @@ its edited text.
 * The edit is written over the message in Pidgin and the other members see it.
 * The menu of its edited text has the message's items, as on its sender's name.
 
-Edit a word in the middle of a message of ours that ends with an emoji, or another smiley Pidgin's
-theme shows as a picture.
+Edit a word in the middle of another message of ours, never edited before, that ends with an emoji,
+or another smiley Pidgin's theme shows as a picture.
 
 * Only the word is marked as changed; the smiley at the end is not marked as added.
+
+Edit a word of a reply of ours twice.
+
+* Each time only that word is marked as changed: the address of the link to the message replied to
+  is not shown, as removed, over the text.
 
 Then delete it.
 

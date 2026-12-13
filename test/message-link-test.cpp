@@ -931,6 +931,11 @@ TEST(MarkChanges, Words)
     ASSERT_EQ(std::string("<font back=\"red\">gone</font> "), changes("gone", ""));
     // Only spacing or formatting changed
     ASSERT_EQ(std::string("a<br><b>b</b>"), changes("a b", "a<br><b>b</b>"));
+    // Against the earlier version's HTML, a link compares by its text alone
+    const std::string quoted = "&gt; <b>Ann wrote:</b>\n&gt; <a href=\"tdlib-message://%2B1/-5/7\">hi there</a>\n";
+    ASSERT_EQ(std::string("> Ann wrote: > hi there Fine"), getHtmlWords(quoted + "Fine"));
+    ASSERT_EQ(quoted + "<font back=\"red\">Fine</font> <font back=\"green\">Great</font>",
+              changes(getHtmlWords(quoted + "Fine").c_str(), (quoted + "Great").c_str()));
 }
 
 TEST_F(MessageLinkTest, SentMessageRenamed)
