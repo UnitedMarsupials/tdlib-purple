@@ -707,6 +707,19 @@ static void disconnectTabMenu();
 
 static void replyPaneSwitched(PurpleConversation *conv);
 
+// A reply's bar goes as its conversation is deleted. Libpurple registers the conversations' signals
+// only after the protocols are loaded: tried again at login, if it could not be connected before.
+static gpointer g_replyPlugin         = nullptr;
+static bool     g_replyDeletingHooked = false;
+
+static void hookReplyDeleting()
+{
+    if (g_replyDeletingHooked || !g_replyPlugin)
+        return;
+    g_replyDeletingHooked = purple_signal_connect(purple_conversations_get_handle(), "deleting-conversation",
+                                                  g_replyPlugin, PURPLE_CALLBACK(clearReplyTarget), nullptr) != 0;
+}
+
 static gboolean connectSignals(gpointer plugin)
 {
     g_connectSource = 0;
@@ -720,8 +733,8 @@ static gboolean connectSignals(gpointer plugin)
                     connected;
     connected = purple_signal_connect(purple_conversations_get_handle(), "cleared-message-history", plugin,
                                       PURPLE_CALLBACK(historyCleared), nullptr) && connected;
-    connected = purple_signal_connect(purple_conversations_get_handle(), "deleting-conversation", plugin,
-                                      PURPLE_CALLBACK(clearReplyTarget), nullptr) && connected;
+    g_replyPlugin = plugin;
+    hookReplyDeleting();
     connected = purple_signal_connect(handle, "conversation-switched", plugin, PURPLE_CALLBACK(replyPaneSwitched),
                                       nullptr) && connected;
     if (!connected)
@@ -825,6 +838,9 @@ void pidginUiUnload()
 {
     disconnectShown();
     disconnectReplies();
+    // The plugin's signals go with it
+    g_replyDeletingHooked = false;
+    g_replyPlugin         = nullptr;
     disconnectReactionTips();
     disconnectPaste();
     disconnectPopup();
@@ -4551,6 +4567,7 @@ void pidginUiLogin()
 {
     if (g_tracksShown)
         hookDeletingConversation();
+    hookReplyDeleting();
 }
 
 // Any window minimized or restored, Pidgin's or not
