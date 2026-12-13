@@ -377,7 +377,8 @@ one of ours, then a picture without a caption; then a message in a private chat.
   so does ✕, its tooltip "Don't reply". An edit begun with the bar up is given up first by
   Escape, the bar staying; "Reply" picked while a message is being edited gives the edit up.
 * With two buddies of one contact in one tab, "Reply" in one, then "Send To" the other and
-  "Reply" there: one bar only. Close the tab with a bar up: Pidgin goes on.
+  "Reply" there: one bar only. "Send To" the first one again: no bar, and what is sent is no
+  reply. Close the tab with a bar up: Pidgin goes on.
 * Drag the tab, with the bar up, into a window of its own: Escape there still takes it away.
 
 ## History

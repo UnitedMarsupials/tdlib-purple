@@ -705,6 +705,8 @@ static void closeInfoWindows();
 static void connectTabMenu();
 static void disconnectTabMenu();
 
+static void replyPaneSwitched(PurpleConversation *conv);
+
 static gboolean connectSignals(gpointer plugin)
 {
     g_connectSource = 0;
@@ -720,6 +722,8 @@ static gboolean connectSignals(gpointer plugin)
                                       PURPLE_CALLBACK(historyCleared), nullptr) && connected;
     connected = purple_signal_connect(purple_conversations_get_handle(), "deleting-conversation", plugin,
                                       PURPLE_CALLBACK(clearReplyTarget), nullptr) && connected;
+    connected = purple_signal_connect(handle, "conversation-switched", plugin, PURPLE_CALLBACK(replyPaneSwitched),
+                                      nullptr) && connected;
     if (!connected)
         purple_debug_warning(config::pluginId, "Cannot follow Pidgin's conversation window\n");
     if (!LOOK_UP(pidgin_blist_get_handle) ||
@@ -2403,6 +2407,18 @@ bool setReplyTarget(PurpleConversation *conv, const std::string &id, const std::
     watchReplyKeys(bar);
     p_gtk_widget_grab_focus(entry);
     return true;
+}
+
+// A tab shared by several conversations, as a contact's buddies' may, shows the bar of the one
+// sent from: another's goes as it is switched to
+static void replyPaneSwitched(PurpleConversation *conv)
+{
+    GtkWidget *entry = getEntry(conv);
+    for (GList *item = purple_get_conversations(); entry && item; item = item->next) {
+        PurpleConversation *other = static_cast<PurpleConversation *>(item->data);
+        if ((other != conv) && (getEntry(other) == entry) && purple_conversation_get_data(other, REPLY_BAR_KEY))
+            clearReplyTarget(other);
+    }
 }
 
 static void disconnectReplies()
