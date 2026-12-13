@@ -121,9 +121,6 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
         setSounds(purple_conversation_get_account(conv), purple_conversation_get_name(conv), SOUNDS_KEEP);
 }
 
-// A message mentioning the user, or answering one of the user's, sounds even in a group whose sounds
-// are off, as the phone alerts of one in a muted group: Pidgin's own sound for it keeps to the
-// group's switch, so it is played here, as Pidgin would, but for the tab being looked at
 // The group's sounds put off for one message of a muted member, to be put back as it is shown
 static const char *const SOUNDS_HELD_KEY = "tdlib-purple-sounds-held";
 
@@ -151,6 +148,9 @@ static gboolean soundsBackIdle(gpointer)
     return G_SOURCE_REMOVE;
 }
 
+// A message mentioning the user, or answering one of the user's, sounds even in a group whose sounds
+// are off, as the phone alerts of one in a muted group: Pidgin's own sound for it keeps to the
+// group's switch, so it is played here, as Pidgin would, but for the tab being looked at
 static gboolean receivingChatMessage(PurpleAccount *account, char **sender, char **, PurpleConversation *conv,
                                      PurpleMessageFlags *flags, gpointer)
 {
@@ -170,7 +170,8 @@ static gboolean receivingChatMessage(PurpleAccount *account, char **sender, char
         if (!g_soundsBackIdle)
             g_soundsBackIdle = g_idle_add(soundsBackIdle, nullptr);
     }
-    if ((*flags & PURPLE_MESSAGE_NICK) && !gtkconv->make_sound &&
+    // Not for one of the history caught up with, as Pidgin plays none for it
+    if ((*flags & PURPLE_MESSAGE_NICK) && !(*flags & PURPLE_MESSAGE_DELAYED) && !gtkconv->make_sound &&
         !(purple_conversation_has_focus(conv) && !purple_prefs_get_bool("/pidgin/sound/conv_focus")))
         purple_sound_play_event(PURPLE_SOUND_CHAT_NICK, account);
     return FALSE;

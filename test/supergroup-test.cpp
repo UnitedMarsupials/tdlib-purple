@@ -1646,23 +1646,23 @@ TEST_F(SupergroupTest, MutedAsInTelegram)
     // Muted by its own setting
     auto settings      = make_object<chatNotificationSettings>();
     settings->mute_for_ = 3600;
-    tgl.update(make_object<updateChatNotificationSettings>(groupChatId, std::move(settings)));
+    tgl.update(makeChatNotificationUpdate(groupChatId, std::move(settings)));
     EXPECT_TRUE(tgprpl_chat_muted(account, groupChatPurpleName.c_str()));
 
     // Then as groups are by default: not, though channels are
     settings                        = make_object<chatNotificationSettings>();
     settings->use_default_mute_for_ = true;
-    tgl.update(make_object<updateChatNotificationSettings>(groupChatId, std::move(settings)));
+    tgl.update(makeChatNotificationUpdate(groupChatId, std::move(settings)));
     auto scopeSettings       = make_object<scopeNotificationSettings>();
     scopeSettings->mute_for_ = 3600;
-    tgl.update(make_object<updateScopeNotificationSettings>(make_object<notificationSettingsScopeChannelChats>(),
-                                                            std::move(scopeSettings)));
+    tgl.update(makeScopeNotificationUpdate(make_object<notificationSettingsScopeChannelChats>(),
+                                            std::move(scopeSettings)));
     EXPECT_FALSE(tgprpl_chat_muted(account, groupChatPurpleName.c_str()));
 
     scopeSettings            = make_object<scopeNotificationSettings>();
     scopeSettings->mute_for_ = 3600;
-    tgl.update(make_object<updateScopeNotificationSettings>(make_object<notificationSettingsScopeGroupChats>(),
-                                                            std::move(scopeSettings)));
+    tgl.update(makeScopeNotificationUpdate(make_object<notificationSettingsScopeGroupChats>(),
+                                            std::move(scopeSettings)));
     EXPECT_TRUE(tgprpl_chat_muted(account, groupChatPurpleName.c_str()));
 
     // A chat not known is not
@@ -1688,7 +1688,7 @@ TEST_F(SupergroupTest, MentionNamesUser)
     // Not where the group has notifications of mentions off
     auto settings = make_object<chatNotificationSettings>();
     settings->disable_mention_notifications_ = true;
-    tgl.update(make_object<updateChatNotificationSettings>(groupChatId, std::move(settings)));
+    tgl.update(makeChatNotificationUpdate(groupChatId, std::move(settings)));
     mention = makeMessage(3, userIds[0], groupChatId, false, 3, makeTextMessage("Hello"));
     mention->contains_unread_mention_ = true;
     tgl.update(make_object<updateNewMessage>(std::move(mention)));

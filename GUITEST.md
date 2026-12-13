@@ -812,8 +812,9 @@ switch in Pidgin, and unmute and mute it on the phone again.
 * Turned off in Pidgin, they stay off whatever the phone says; the menu of its tab and of its
   buddy list entry has "Sounds on" and "Sounds as on the phone", which follows the phone again.
 
-From the phone app of another member, mention the user in the muted group (or channel's
-discussion group), then reply there to one of the user's messages, another tab in front.
+Mute the test group on the phone, with its notifications of mentions left on, as they are by
+default, and check that Enable Sounds is off in its tab. From the phone app of another member,
+mention the user there, then reply there to one of the user's messages, another tab in front.
 
 * Each sounds as a message naming the user does, the tab is coloured so, and the tray blinks,
   although the group's sounds are off; other messages there stay silent.
