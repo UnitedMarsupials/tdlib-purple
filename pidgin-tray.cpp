@@ -124,16 +124,21 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
 // The group's sounds put off for one message of a muted member, to be put back as it is shown
 static const char *const SOUNDS_HELD_KEY = "tdlib-purple-sounds-held";
 
-// As the group's sounds are set now, which the user may have turned off meanwhile
+// As the group's sounds are set now, which the user may have changed meanwhile: Pidgin's switch, if
+// turned, holds as it is; else as the buddy list's chat has them, or as set here last for a chat not
+// there
 static void putSoundsBack(PurpleConversation *conv)
 {
     PidginConversation *gtkconv = pidginChat(conv);
-    if (gtkconv && purple_conversation_get_data(conv, SOUNDS_HELD_KEY)) {
-        purple_conversation_set_data(conv, SOUNDS_HELD_KEY, nullptr);
-        PurpleChat *chat    = purple_blist_find_chat(purple_conversation_get_account(conv),
-                                                     purple_conversation_get_name(conv));
-        gtkconv->make_sound = !(chat && purple_blist_node_get_bool(&chat->node, "gtk-mute-sound"));
-    }
+    if (!gtkconv || !purple_conversation_get_data(conv, SOUNDS_HELD_KEY))
+        return;
+    purple_conversation_set_data(conv, SOUNDS_HELD_KEY, nullptr);
+    if (gtkconv->make_sound)
+        return;
+    PurpleChat *chat = purple_blist_find_chat(purple_conversation_get_account(conv), purple_conversation_get_name(conv));
+    bool        muted = chat ? purple_blist_node_get_bool(&chat->node, "gtk-mute-sound") :
+                               (getMark(nullptr, conv, MUTE_SET_KEY) == MUTE_ON);
+    gtkconv->make_sound = !muted;
 }
 
 static void putAllSoundsBack()
