@@ -4,6 +4,7 @@
 #include <glib/gstdio.h>
 #include "client-utils.h"
 #include "config.h"
+#include "format.h"
 #include "purple-info.h"
 #include "translate.h"
 #include <algorithm>
@@ -223,6 +224,15 @@ FRONT_END_FUNCTION(gtk_text_view_get_iter_location);
 FRONT_END_FUNCTION(gtk_widget_set_has_tooltip);
 FRONT_END_FUNCTION(gtk_widget_trigger_tooltip_query);
 FRONT_END_FUNCTION(gtk_tooltip_set_text);
+FRONT_END_FUNCTION(gtk_hbox_new);
+FRONT_END_FUNCTION(gtk_label_set_ellipsize);
+FRONT_END_FUNCTION(gtk_misc_set_alignment);
+FRONT_END_FUNCTION(gtk_button_new_with_label);
+FRONT_END_FUNCTION(gtk_button_set_relief);
+FRONT_END_FUNCTION(gtk_box_reorder_child);
+FRONT_END_FUNCTION(gtk_container_child_get);
+FRONT_END_FUNCTION(gtk_widget_get_toplevel);
+FRONT_END_FUNCTION(gtk_window_get_focus);
 FRONT_END_FUNCTION(gtk_clipboard_get);
 FRONT_END_FUNCTION(gtk_clipboard_set_with_data);
 FRONT_END_FUNCTION(gtk_clipboard_set_can_store);
@@ -803,10 +813,12 @@ static void disconnectPopup();
 static void disconnectScroll();
 static void disconnectReactionTips();
 static void disconnectShown();
+static void disconnectReplies();
 
 void pidginUiUnload()
 {
     disconnectShown();
+    disconnectReplies();
     disconnectReactionTips();
     disconnectPaste();
     disconnectPopup();
@@ -2216,6 +2228,182 @@ bool endEntryEdit(PurpleConversation *conv, EntryEdit *edit)
     }
     delete state;
     return true;
+}
+
+// The message a conversation's next one replies to, by its id, kept with the conversation; and the
+// bar over its input field saying so. As purple-gowhatsapp has it, for a library both share.
+static const char REPLY_TO_KEY[]   = "pidgin-ui-reply-to";
+static const char REPLY_BAR_KEY[]  = "pidgin-ui-reply-bar";
+// With a conversation window, once Escape there may take a bar away
+static const char REPLY_KEYS_KEY[] = "pidgin-ui-reply-keys";
+// How much of the replied message's text the bar shows
+enum { REPLY_SNIPPET_LENGTH = 60 };
+
+static bool lookUpReplyFunctions()
+{
+    return LOOK_UP(gtk_hbox_new) && LOOK_UP(gtk_label_new) && LOOK_UP(gtk_label_set_markup) &&
+           LOOK_UP(gtk_label_set_ellipsize) && LOOK_UP(gtk_misc_set_alignment) &&
+           LOOK_UP(gtk_button_new_with_label) && LOOK_UP(gtk_button_set_relief) &&
+           LOOK_UP(gtk_widget_set_tooltip_text) && LOOK_UP(gtk_box_pack_start) && LOOK_UP(gtk_box_reorder_child) &&
+           LOOK_UP(gtk_container_child_get) && LOOK_UP(gtk_widget_get_parent) && LOOK_UP(gtk_widget_get_toplevel) &&
+           LOOK_UP(gtk_window_get_focus) && LOOK_UP(gtk_widget_show_all) && LOOK_UP(gtk_widget_destroy) &&
+           LOOK_UP(gtk_widget_grab_focus) && LOOK_UP(g_signal_connect_data) && LOOK_UP(g_object_get_data) &&
+           LOOK_UP(g_object_set_data_full) && LOOK_UP(g_signal_handler_disconnect);
+}
+
+// The text's first line, cut short with "…" past so many characters
+static std::string getReplySnippet(const std::string &text)
+{
+    std::string line = text.substr(0, text.find_first_of("\r\n"));
+    gchar      *valid = g_utf8_make_valid(line.c_str(), -1);
+    glong       length = g_utf8_strlen(valid, -1);
+    line = valid;
+    g_free(valid);
+    if ((length > REPLY_SNIPPET_LENGTH) || (line.size() < text.size()))
+        line = line.substr(0, g_utf8_offset_to_pointer(line.c_str(), std::min<glong>(length, REPLY_SNIPPET_LENGTH)) -
+                                  line.c_str()) + "\xe2\x80\xa6";
+    return line;
+}
+
+// Gone with its tab, the id goes with it
+static void replyBarDestroyed(GtkWidget *bar, gpointer data)
+{
+    PurpleConversation *conv = static_cast<PurpleConversation *>(data);
+    if (purple_conversation_get_data(conv, REPLY_BAR_KEY) != bar)
+        return;
+    purple_conversation_set_data(conv, REPLY_BAR_KEY, nullptr);
+    g_free(purple_conversation_get_data(conv, REPLY_TO_KEY));
+    purple_conversation_set_data(conv, REPLY_TO_KEY, nullptr);
+}
+
+void clearReplyTarget(PurpleConversation *conv)
+{
+    if (!conv)
+        return;
+    g_free(purple_conversation_get_data(conv, REPLY_TO_KEY));
+    purple_conversation_set_data(conv, REPLY_TO_KEY, nullptr);
+    GtkWidget *bar = static_cast<GtkWidget *>(purple_conversation_get_data(conv, REPLY_BAR_KEY));
+    purple_conversation_set_data(conv, REPLY_BAR_KEY, nullptr);
+    if (bar)
+        p_gtk_widget_destroy(bar);
+}
+
+std::string takeReplyTarget(PurpleConversation *conv)
+{
+    const char *id     = conv ? static_cast<const char *>(purple_conversation_get_data(conv, REPLY_TO_KEY)) : nullptr;
+    std::string result = id ? id : "";
+    clearReplyTarget(conv);
+    return result;
+}
+
+static void unreplyClicked(GtkWidget *, gpointer data)
+{
+    PurpleConversation *conv = static_cast<PurpleConversation *>(data);
+    if (!g_list_find(purple_get_conversations(), conv))
+        return;
+    clearReplyTarget(conv);
+    GtkWidget *entry = getEntry(conv);
+    if (entry)
+        p_gtk_widget_grab_focus(entry);
+}
+
+// Escape in an input field with a bar over it takes the bar away, before the window's accelerators,
+// one of which may close the tab, see it; an edit in the field is given up first
+static gboolean replyWindowKeyPressed(GtkWidget *window, GdkEventKey *event, gpointer)
+{
+    if ((event->keyval != GDK_Escape) || (event->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_MOD1_MASK)))
+        return FALSE;
+    GtkWidget *focus = p_gtk_window_get_focus(reinterpret_cast<GtkWindow *>(window));
+    for (GList *item = purple_get_conversations(); focus && item; item = item->next) {
+        PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
+        if ((getEntry(conv) == focus) && purple_conversation_get_data(conv, REPLY_BAR_KEY) &&
+            !purple_conversation_get_data(conv, ENTRY_EDIT_KEY)) {
+            clearReplyTarget(conv);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static void disconnectReplyKeys(GtkWidget *window, gpointer)
+{
+    gulong handler = GPOINTER_TO_SIZE(p_g_object_get_data(G_OBJECT(window), REPLY_KEYS_KEY));
+    if (handler) {
+        p_g_signal_handler_disconnect(window, handler);
+        p_g_object_set_data_full(G_OBJECT(window), REPLY_KEYS_KEY, nullptr, nullptr);
+    }
+}
+
+// The window the bar is in, also once its tab is dragged into another
+static void watchReplyKeys(GtkWidget *bar, GtkWidget * = nullptr, gpointer = nullptr)
+{
+    GtkWidget *window = p_gtk_widget_get_toplevel(bar);
+    if (!window || !(reinterpret_cast<GtkObject *>(window)->flags & GTK_TOPLEVEL) ||
+        p_g_object_get_data(G_OBJECT(window), REPLY_KEYS_KEY))
+        return;
+    gulong handler = p_g_signal_connect_data(window, "key-press-event", G_CALLBACK(replyWindowKeyPressed), nullptr,
+                                             nullptr, GConnectFlags(0));
+    p_g_object_set_data_full(G_OBJECT(window), REPLY_KEYS_KEY, GSIZE_TO_POINTER(handler), nullptr);
+}
+
+bool setReplyTarget(PurpleConversation *conv, const std::string &id, const std::string &sender,
+                    const std::string &text)
+{
+    GtkWidget          *entry   = getEntry(conv);
+    PidginConversation *gtkconv = entry ? PIDGIN_CONVERSATION(conv) : nullptr;
+    GtkWidget          *pane    = (gtkconv && lookUpReplyFunctions()) ? p_gtk_widget_get_parent(gtkconv->lower_hbox)
+                                                                      : nullptr;
+    if (!pane)
+        return false;
+    clearReplyTarget(conv);
+    purple_conversation_set_data(conv, REPLY_TO_KEY, g_strdup(id.c_str()));
+
+    gchar *snippet = g_markup_escape_text(getReplySnippet(text).c_str(), -1);
+    gchar *name    = g_markup_escape_text(sender.c_str(), -1);
+    // TRANSLATOR: Bar over the input field, after "Reply" in a message's menu. Arguments are the message's sender, or "yourself", and the start of its text. Please preserve the HTML.
+    std::string markup = formatMessage(_("Replying to <b>{0}</b>: {1}"), {std::string(name), std::string(snippet)});
+    g_free(snippet);
+    g_free(name);
+    GtkWidget *bar   = p_gtk_hbox_new(FALSE, 6);
+    GtkWidget *label = p_gtk_label_new(nullptr);
+    p_gtk_label_set_markup(reinterpret_cast<GtkLabel *>(label), markup.c_str());
+    p_gtk_label_set_ellipsize(reinterpret_cast<GtkLabel *>(label), PANGO_ELLIPSIZE_END);
+    p_gtk_misc_set_alignment(reinterpret_cast<GtkMisc *>(label), 0, 0.5);
+    p_gtk_box_pack_start(reinterpret_cast<GtkBox *>(bar), label, TRUE, TRUE, 0);
+    GtkWidget *close = p_gtk_button_new_with_label("\xe2\x9c\x95");
+    p_gtk_button_set_relief(reinterpret_cast<GtkButton *>(close), GTK_RELIEF_NONE);
+    // TRANSLATOR: Tooltip of the button that takes away the bar over the input field saying which message the next one replies to.
+    p_gtk_widget_set_tooltip_text(close, _("Don't reply"));
+    p_g_signal_connect_data(close, "clicked", G_CALLBACK(unreplyClicked), conv, nullptr, GConnectFlags(0));
+    p_gtk_box_pack_start(reinterpret_cast<GtkBox *>(bar), close, FALSE, FALSE, 0);
+
+    // Just over the input field and its toolbar
+    gint position = 0;
+    p_gtk_container_child_get(reinterpret_cast<GtkContainer *>(pane), gtkconv->lower_hbox, "position", &position,
+                              nullptr);
+    p_gtk_box_pack_start(reinterpret_cast<GtkBox *>(pane), bar, FALSE, FALSE, 0);
+    p_gtk_box_reorder_child(reinterpret_cast<GtkBox *>(pane), bar, position);
+    p_g_signal_connect_data(bar, "destroy", G_CALLBACK(replyBarDestroyed), conv, nullptr, GConnectFlags(0));
+    p_g_signal_connect_data(bar, "hierarchy-changed", G_CALLBACK(watchReplyKeys), nullptr, nullptr,
+                            GConnectFlags(0));
+    purple_conversation_set_data(conv, REPLY_BAR_KEY, bar);
+    p_gtk_widget_show_all(bar);
+    watchReplyKeys(bar);
+    p_gtk_widget_grab_focus(entry);
+    return true;
+}
+
+static void disconnectReplies()
+{
+    for (GList *item = purple_get_conversations(); item; item = item->next) {
+        PurpleConversation *conv  = static_cast<PurpleConversation *>(item->data);
+        GtkWidget          *entry = getEntry(conv);
+        if (purple_conversation_get_data(conv, REPLY_BAR_KEY))
+            clearReplyTarget(conv);
+        GtkWidget *window = (entry && p_gtk_widget_get_toplevel) ? p_gtk_widget_get_toplevel(entry) : nullptr;
+        if (window && p_g_object_get_data)
+            disconnectReplyKeys(window, nullptr);
+    }
 }
 
 bool canReplaceMessage(PurpleConversation *conv, MessageId messageId)
@@ -5101,6 +5289,27 @@ bool beginEntryEdit(PurpleConversation *, const EntryEdit &, const std::string &
                     const std::string &, std::function<void()>)
 {
     return false;
+}
+
+bool setReplyTarget(PurpleConversation *, const std::string &, const std::string &, const std::string &)
+{
+    return false;
+}
+
+std::string takeReplyTarget(PurpleConversation *conv)
+{
+    const char *id     = conv ? static_cast<const char *>(purple_conversation_get_data(conv, "pidgin-ui-reply-to")) : nullptr;
+    std::string result = id ? id : "";
+    clearReplyTarget(conv);
+    return result;
+}
+
+void clearReplyTarget(PurpleConversation *conv)
+{
+    if (!conv)
+        return;
+    g_free(purple_conversation_get_data(conv, "pidgin-ui-reply-to"));
+    purple_conversation_set_data(conv, "pidgin-ui-reply-to", nullptr);
 }
 
 bool endEntryEdit(PurpleConversation *, EntryEdit *)

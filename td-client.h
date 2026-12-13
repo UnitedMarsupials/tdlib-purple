@@ -37,7 +37,7 @@ public:
     static void setLogLevel(int level);
     static void setTdlibLogCallback(td::ClientManager::LogMessageCallbackPtr callback);
     static std::string getBaseDatabasePath();
-    int  sendMessage(const char *buddyName, const char *message);
+    int  sendMessage(const char *buddyName, const char *message, MessageId replyTo = MessageId());
     void sendTyping(const char *buddyName, bool isTyping);
     void sendReadReceipts(PurpleConversation *conversation);
     // Fills a tab just opened with the chat's latest messages, as set; false if it is to be tried
@@ -98,7 +98,7 @@ public:
     void leaveGroup(const std::string &purpleChatName, bool deleteSupergroup, bool forOthers = true);
     // Whether the chat can be deleted for all its members, and has others than us to ask about
     bool canDeleteForOthers(const char *purpleChatName);
-    int  sendGroupMessage(int purpleChatId, const char *message);
+    int  sendGroupMessage(int purpleChatId, const char *message, MessageId replyTo = MessageId());
     void setGroupDescription(int purpleChatId, const char *description);
     void kickUserFromChat(PurpleConversation *conv, const char *name);
     void addUserToChat(int purpleChatId, const char *name);
@@ -167,6 +167,7 @@ public:
                      bool isCaption);
     void deleteMessage(ChatId chatId, MessageId messageId, bool forAll);
     void cancelEntryEdit(ChatId chatId);
+    void startReply(ChatId chatId, MessageId messageId, const std::string &sender, const std::string &text);
     void showEditCancelled(ChatId chatId);
 
     // Somewhere a message may be forwarded to: a buddy, or a chat, of an account in the buddy list,
@@ -456,6 +457,9 @@ private:
         bool                       canReport        = false;
         bool                       canForward       = false;
         bool                       canGetLink       = false; // a public one, of a public chat
+        bool                       canReply         = false;
+        std::string                quotedSender;     // as a reply's bar names it
+        std::string                quotedText;
         UserId                     sender;           // someone else who sent it
         bool                       senderBlocked    = false;
         SentMedia                  media;

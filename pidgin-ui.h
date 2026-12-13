@@ -100,6 +100,17 @@ void showEditOutcome(PurpleConversation *conv, const std::string &html);
 // Whether that message is being edited in the conversation's input field
 bool isEntryEditing(PurpleConversation *conv, MessageId messageId);
 
+// The message a conversation's next one replies to, in Pidgin: a bar over the input field names its
+// sender and its text's first line, with a button that gives the reply up, as Escape in the field
+// does. The id, a string, is kept with the conversation as "pidgin-ui-reply-to", as
+// purple-gowhatsapp keeps it. False where it cannot be shown.
+bool setReplyTarget(PurpleConversation *conv, const std::string &id, const std::string &sender,
+                    const std::string &text);
+// The id of the message the next one sent replies to, if any, the bar taken away
+std::string takeReplyTarget(PurpleConversation *conv);
+// The reply given up
+void clearReplyTarget(PurpleConversation *conv);
+
 // The files copied to the clipboard, or else its picture, as PNG; false if the clipboard cannot be
 // looked at, which only Pidgin's conversation can do
 bool readPidginClipboard(PurpleConversation *conv, ClipboardContent &content);

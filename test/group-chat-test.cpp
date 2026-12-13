@@ -551,6 +551,21 @@ TEST_F(GroupChatTest, SendMessageWithMemberList)
         groupChatPurpleName, selfFirstName + " " + selfLastName,
         "message", PURPLE_MESSAGE_SEND, date
     ));
+
+    // A reply to it, chosen in its menu
+    PurpleConversation *conv = purple_find_chat(connection, purpleChatId);
+    ASSERT_NE(nullptr, conv);
+    purple_conversation_set_data(conv, "pidgin-ui-reply-to", g_strdup(std::to_string(messageId).c_str()));
+    ASSERT_EQ(0, pluginInfo().chat_send(connection, purpleChatId, "reply", PURPLE_MESSAGE_SEND));
+    auto replyTo = make_object<inputMessageReplyToMessage>();
+    replyTo->message_id_ = messageId;
+    tgl.verifyRequest(*makeSendMessage(
+        groupChatId, 0, std::move(replyTo), nullptr, nullptr,
+        make_object<inputMessageText>(
+            make_object<formattedText>("reply", std::vector<object_ptr<textEntity>>()), nullptr, false
+        )
+    ));
+    ASSERT_EQ(nullptr, purple_conversation_get_data(conv, "pidgin-ui-reply-to"));
 }
 
 TEST_F(GroupChatTest, JoinBasicGroupByInviteLink)

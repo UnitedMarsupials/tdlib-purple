@@ -1786,7 +1786,19 @@ static size_t getAlbumSize(const std::vector<MessagePart> &parts, size_t first)
     return size;
 }
 
-int transmitMessage(ChatId chatId, const char *message, TdAccountData &account, TdTransceiver::ResponseCb response)
+// What the message sent replies to: only the first of those one message of Pidgin's becomes does
+static td::td_api::object_ptr<td::td_api::InputMessageReplyTo> takeReplyTo(MessageId &replyTo)
+{
+    if (!replyTo.valid())
+        return nullptr;
+    auto result = td::td_api::make_object<td::td_api::inputMessageReplyToMessage>();
+    result->message_id_ = replyTo.value();
+    replyTo = MessageId();
+    return result;
+}
+
+int transmitMessage(ChatId chatId, const char *message, TdAccountData &account, TdTransceiver::ResponseCb response,
+                    MessageId replyTo)
 {
     std::vector<MessagePart> parts;
     parseMessage(message, parts, account);
@@ -1818,11 +1830,13 @@ int transmitMessage(ChatId chatId, const char *message, TdAccountData &account, 
             if (albumSize == 1) {
                 auto sendMessageRequest = td::td_api::make_object<td::td_api::sendMessage>();
                 sendMessageRequest->chat_id_ = chatId.value();
+                sendMessageRequest->reply_to_ = takeReplyTo(replyTo);
                 sendMessageRequest->input_message_content_ = makeAttachment(input);
                 requestId = account.transceiver.sendQuery(std::move(sendMessageRequest), response);
             } else {
                 auto sendAlbumRequest = td::td_api::make_object<td::td_api::sendMessageAlbum>();
                 sendAlbumRequest->chat_id_ = chatId.value();
+                sendAlbumRequest->reply_to_ = takeReplyTo(replyTo);
                 for (size_t j = i; j < i + albumSize; j++)
                     sendAlbumRequest->input_message_contents_.push_back(makeAttachment(parts[j]));
                 requestId = account.transceiver.sendQuery(std::move(sendAlbumRequest), response);
@@ -1834,6 +1848,7 @@ int transmitMessage(ChatId chatId, const char *message, TdAccountData &account, 
 
         td::td_api::object_ptr<td::td_api::sendMessage> sendMessageRequest = td::td_api::make_object<td::td_api::sendMessage>();
         sendMessageRequest->chat_id_ = chatId.value();
+        sendMessageRequest->reply_to_ = takeReplyTo(replyTo);
         char *tempFileName = nullptr;
         bool  hasImage     = false;
 

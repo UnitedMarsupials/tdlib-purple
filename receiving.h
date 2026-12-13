@@ -116,6 +116,10 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
 // Logs those still awaiting their pictures as they were shown, as the account goes
 void logMessagesAwaitingPictures(TdAccountData &account);
 // The chat's conversation, if it is open; none is opened
+// Of a message quoted by a reply: who sent it, and its text, or what it is in brackets, its caption
+// after; for a message that could not be fetched (null), what says so
+std::string getQuotedAuthor(const td::td_api::message *message, TdAccountData &account);
+std::string getQuotedText(const td::td_api::message *message);
 PurpleConversation *findMessageConversation(TdAccountData &account, const td::td_api::chat &chat);
 PurpleConversation *findMessageConversation(TdAccountData &account, ChatId chatId);
 // Names a message by when it was sent, as the conversation window shows it

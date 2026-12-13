@@ -620,6 +620,13 @@ static bool sendEdit(PurpleTdClient *tdClient, PurpleConversation *conv, const c
     return true;
 }
 
+// The message the one sent from the conversation replies to, if one was chosen; the choice is used up
+static MessageId takeReply(PurpleConversation *conv)
+{
+    std::string id = takeReplyTarget(conv);
+    return id.empty() ? MessageId() : MessageId::fromString(id.c_str());
+}
+
 static int tgprpl_send_im (PurpleConnection *gc, const char *who, const char *message, PurpleMessageFlags flags)
 {
     PurpleTdClient *tdClient = getTdClient(gc);
@@ -628,7 +635,7 @@ static int tgprpl_send_im (PurpleConnection *gc, const char *who, const char *me
                                                                      purple_connection_get_account(gc));
     if (sendEdit(tdClient, conv, message))
         return 0;
-    return tdClient->sendMessage(who, message);
+    return tdClient->sendMessage(who, message, takeReply(conv));
 }
 
 static unsigned int tgprpl_send_typing (PurpleConnection *gc, const char *who, PurpleTypingState typing)
@@ -886,9 +893,10 @@ static int tgprpl_send_chat (PurpleConnection *gc, int id, const char *message, 
     purple_debug_misc(config::pluginId, "Sending group chat message: purple chat id %d, flags=0x%x\n",
                       id, (unsigned)flags);
     PurpleTdClient *tdClient = getTdClient(gc);
-    if (sendEdit(tdClient, purple_find_chat(gc, id), message))
+    PurpleConversation *conv = purple_find_chat(gc, id);
+    if (sendEdit(tdClient, conv, message))
         return 0;
-    return tdClient->sendGroupMessage(id, message);
+    return tdClient->sendGroupMessage(id, message, takeReply(conv));
 }
 
 static void tgprpl_rename_buddy(PurpleConnection *gc, const char *who, const char *alias)
