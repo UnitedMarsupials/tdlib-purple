@@ -124,12 +124,15 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
 // The group's sounds put off for one message of a muted member, to be put back as it is shown
 static const char *const SOUNDS_HELD_KEY = "tdlib-purple-sounds-held";
 
+// As the group's sounds are set now, which the user may have turned off meanwhile
 static void putSoundsBack(PurpleConversation *conv)
 {
     PidginConversation *gtkconv = pidginChat(conv);
     if (gtkconv && purple_conversation_get_data(conv, SOUNDS_HELD_KEY)) {
         purple_conversation_set_data(conv, SOUNDS_HELD_KEY, nullptr);
-        gtkconv->make_sound = TRUE;
+        PurpleChat *chat    = purple_blist_find_chat(purple_conversation_get_account(conv),
+                                                     purple_conversation_get_name(conv));
+        gtkconv->make_sound = !(chat && purple_blist_node_get_bool(&chat->node, "gtk-mute-sound"));
     }
 }
 

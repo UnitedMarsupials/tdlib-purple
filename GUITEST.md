@@ -821,7 +821,9 @@ mention the user there, then reply there to one of the user's messages, another 
 
 ### G8. Muting a member
 
-In the test group, right-click a member in the list of members, then another tab in front.
+Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its
+tab. Then right-click a member in the list of members, and have messages come with another tab in
+front.
 
 * The menu ends with "Mute", whose items are "Mute <name>" (a contact only), "Mute <name> in this
   group", "Mute mentions by <name>" (a contact only) and "Mute mentions by <name> in this group",
@@ -834,4 +836,5 @@ In the test group, right-click a member in the list of members, then another tab
   Options > Enable Sounds off, and their messages there make no sound.
 * With mentions muted, their mention of the user is a plain message; `/mute` alone lists both.
 * `/unmute <name> here`, then `/unmute mentions <name> here`, put both back, in any case and
-  spacing of the name.
+  spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
+  nobody is muted.
