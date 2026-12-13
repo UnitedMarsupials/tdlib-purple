@@ -30,6 +30,7 @@
 FRONT_END_FUNCTION(pidgin_conversations_get_conv_ui_ops);
 FRONT_END_FUNCTION(pidgin_conv_window_get_active_gtkconv);
 FRONT_END_FUNCTION(gtk_check_menu_item_set_active);
+FRONT_END_FUNCTION(gtk_check_menu_item_get_active);
 
 static void             *g_trayHandle = nullptr;
 static ChatMutedFunction g_chatMuted  = nullptr;
@@ -124,18 +125,23 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
 // The group's sounds put off for one message of a muted member, to be put back as it is shown
 static const char *const SOUNDS_HELD_KEY = "tdlib-purple-sounds-held";
 
-// As the group's sounds are set now, which the user may have changed meanwhile: Pidgin's switch, if
-// turned, holds as it is; else as the buddy list's chat has them, or as set here last for a chat not
-// there
+// As the group's sounds are set now, which the user may have changed meanwhile: as Pidgin's switch
+// shows them, for the tab in front, which holding them left alone; else as the buddy list's chat has
+// them, or as set here last for a chat not there
 static void putSoundsBack(PurpleConversation *conv)
 {
     PidginConversation *gtkconv = pidginChat(conv);
     if (!gtkconv || !purple_conversation_get_data(conv, SOUNDS_HELD_KEY))
         return;
     purple_conversation_set_data(conv, SOUNDS_HELD_KEY, nullptr);
-    if (gtkconv->make_sound)
+    PidginWindow *win = gtkconv->win;
+    if (win && win->menu.sounds && (p_pidgin_conv_window_get_active_gtkconv(win) == gtkconv)) {
+        gtkconv->make_sound =
+            p_gtk_check_menu_item_get_active(reinterpret_cast<GtkCheckMenuItem *>(win->menu.sounds));
         return;
-    PurpleChat *chat = purple_blist_find_chat(purple_conversation_get_account(conv), purple_conversation_get_name(conv));
+    }
+    PurpleChat *chat  = purple_blist_find_chat(purple_conversation_get_account(conv),
+                                               purple_conversation_get_name(conv));
     bool        muted = chat ? purple_blist_node_get_bool(&chat->node, "gtk-mute-sound") :
                                (getMark(nullptr, conv, MUTE_SET_KEY) == MUTE_ON);
     gtkconv->make_sound = !muted;
@@ -255,7 +261,7 @@ void pidginTrayLoad(PurplePlugin *plugin, ChatMutedFunction chatMuted)
     if (!pidginUiFound() || g_trayHandle)
         return;
     if (!LOOK_UP(pidgin_conversations_get_conv_ui_ops) || !LOOK_UP(pidgin_conv_window_get_active_gtkconv) ||
-        !LOOK_UP(gtk_check_menu_item_set_active)) {
+        !LOOK_UP(gtk_check_menu_item_set_active) || !LOOK_UP(gtk_check_menu_item_get_active)) {
         purple_debug_warning(config::pluginId, "Cannot alert the tray of groups' messages: some of Pidgin or GTK is not found\n");
         return;
     }
