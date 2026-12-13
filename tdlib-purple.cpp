@@ -8,6 +8,8 @@
 #include "buildopt.h"
 #include "pidgin-ui.h"
 #include "pidgin-tray.h"
+#include "pidgin-member-menu.h"
+#include "member-mute.h"
 #include "receiving.h"
 #include "clipboard.h"
 #include "user-info.h"
@@ -1048,6 +1050,18 @@ static PurpleCmdRet tgprpl_cmd_kick(PurpleConversation *conv, const gchar *, gch
     return PURPLE_CMD_RET_OK;
 }
 
+static PurpleCmdRet muteCommand(PurpleConversation *conv, const gchar *, gchar **args, gchar **, void *)
+{
+    runMuteCommand(conv, (args && *args) ? *args : "", true);
+    return PURPLE_CMD_RET_OK;
+}
+
+static PurpleCmdRet unmuteCommand(PurpleConversation *conv, const gchar *, gchar **args, gchar **, void *)
+{
+    runMuteCommand(conv, (args && *args) ? *args : "", false);
+    return PURPLE_CMD_RET_OK;
+}
+
 static PurpleMediaCaps getMediaCaps(PurpleAccount *, const char *)
 {
 #ifndef NoVoip
@@ -1860,6 +1874,7 @@ static gboolean tgprpl_unload (PurplePlugin *)
             g_source_remove(*source);
             *source = 0;
         }
+    pidginMemberMenuUnload();
     pidginTrayUnload();
     pidginUiUnload();
     AccountThread::finishAll();
@@ -1872,6 +1887,7 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
         return FALSE;
     pidginUiLoad(plugin);
     pidginTrayLoad(plugin, tgprpl_chat_muted);
+    pidginMemberMenuLoad(plugin);
     registerMessageLinks();
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
@@ -1886,6 +1902,17 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
                         config::pluginId, tgprpl_cmd_kick,
                         // TRANSLATOR: Command description, the initial "kick <user>" must remain verbatim!
                         _("kick <user>: Kick a user from the room using name or internal id"), nullptr);
+
+    // Rest of the line, if any: /mute alone lists who is muted
+    auto muteFlags = static_cast<PurpleCmdFlag>(PURPLE_CMD_FLAG_CHAT | PURPLE_CMD_FLAG_IM | PURPLE_CMD_FLAG_PRPL_ONLY |
+                                                PURPLE_CMD_FLAG_ALLOW_WRONG_ARGS);
+    purple_cmd_register("mute", "s", PURPLE_CMD_P_PLUGIN, muteFlags, config::pluginId, muteCommand,
+                        // TRANSLATOR: Command description; "mute [mentions] [member] [here]" must remain verbatim!
+                        _("mute [mentions] [member] [here]: Silence a group member's messages, or their mentions of you, everywhere or only in this group; alone, list who is muted here"),
+                        nullptr);
+    purple_cmd_register("unmute", "s", PURPLE_CMD_P_PLUGIN, muteFlags, config::pluginId, unmuteCommand,
+                        // TRANSLATOR: Command description; "unmute [mentions] member [here]" must remain verbatim!
+                        _("unmute [mentions] member [here]: Undo /mute"), nullptr);
 
     purple_cmd_register("hangup", "", PURPLE_CMD_P_PLUGIN,
                         (PurpleCmdFlag)(PURPLE_CMD_FLAG_IM | PURPLE_CMD_FLAG_PRPL_ONLY),

@@ -51,6 +51,8 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../secret-chat.cpp
     ../pidgin-ui.cpp
     ../pidgin-tray.cpp
+    ../pidgin-member-menu.cpp
+    ../member-mute.cpp
     ../log-history.cpp
     ../clipboard.cpp
     ../thumbnail.cpp

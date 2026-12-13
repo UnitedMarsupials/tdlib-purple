@@ -4,6 +4,7 @@
 #ifndef NoPidgin
 
 #include "client-utils.h"
+#include "member-mute.h"
 #include "pidgin-ui.h"
 #include "config.h"
 #include "purple-info.h"
@@ -33,6 +34,9 @@ FRONT_END_FUNCTION(gtk_check_menu_item_set_active);
 static void             *g_trayHandle = nullptr;
 static ChatMutedFunction g_chatMuted  = nullptr;
 static guint             g_connectIdle = 0;
+static guint             g_unsilenceIdle = 0;
+// The group whose member's message is being received, muted: its sound is not played
+static PurpleConversation *g_silenced = nullptr;
 
 // What was set here last: 0 nothing, else MUTE_OFF or MUTE_ON; and whether the user set it since
 static const char *const MUTE_SET_KEY   = "tdlib-purple-mute-set";
@@ -119,16 +123,59 @@ static void conversationCreated(PurpleConversation *conv, gpointer)
         setSounds(purple_conversation_get_account(conv), purple_conversation_get_name(conv), SOUNDS_KEEP);
 }
 
+// A muted member's message is neither played nor raised for the tray, but the group's sounds are left
+// alone: Pidgin's switch would show them off if its tab came in front meanwhile, and keep them so.
+// The group is kept silenced from receiving its message until Pidgin has played its sound, and
+// marked until the message is written and its tab marked unseen.
+static const char *const SILENCED_KEY = "tdlib-purple-silenced";
+
+static void unsilenceAll()
+{
+    g_silenced = nullptr;
+    for (GList *item = purple_get_chats(); item; item = item->next)
+        purple_conversation_set_data(static_cast<PurpleConversation *>(item->data), SILENCED_KEY, nullptr);
+}
+
+// Also once another plugin has dropped the message, so no received-chat-msg came
+static gboolean unsilenceIdle(gpointer)
+{
+    g_unsilenceIdle = 0;
+    unsilenceAll();
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean playingSound(PurpleSoundEventID event, PurpleAccount *, gpointer)
+{
+    return g_silenced && ((event == PURPLE_SOUND_CHAT_SAY) || (event == PURPLE_SOUND_CHAT_NICK));
+}
+
+// After Pidgin's sound for the message, which its own handler of this signal plays
+static void receivedChatMessage(PurpleAccount *, char *, char *, PurpleConversation *, PurpleMessageFlags, gpointer)
+{
+    g_silenced = nullptr;
+}
+
 // A message mentioning the user, or answering one of the user's, sounds even in a group whose sounds
 // are off, as the phone alerts of one in a muted group: Pidgin's own sound for it keeps to the
 // group's switch, so it is played here, as Pidgin would, but for the tab being looked at
-static gboolean receivingChatMessage(PurpleAccount *account, char **, char **, PurpleConversation *conv,
+static gboolean receivingChatMessage(PurpleAccount *account, char **sender, char **, PurpleConversation *conv,
                                      PurpleMessageFlags *flags, gpointer)
 {
     PidginConversation *gtkconv = pidginChat(conv);
     if (!gtkconv || !isOurs(account))
         return FALSE;
-    setSounds(account, purple_conversation_get_name(conv), SOUNDS_KEEP);
+    const char *name = purple_conversation_get_name(conv);
+    setSounds(account, name, SOUNDS_KEEP);
+    // A muted member's message neither sounds nor alerts the tray, as a muted group's: but for one
+    // mentioning the user, as there, unless the member's mentions are muted too
+    if (*sender && areMemberMentionsMuted(account, name, *sender))
+        *flags = static_cast<PurpleMessageFlags>(*flags & ~PURPLE_MESSAGE_NICK);
+    if (*sender && !(*flags & PURPLE_MESSAGE_NICK) && isMemberMuted(account, name, *sender)) {
+        g_silenced = conv;
+        purple_conversation_set_data(conv, SILENCED_KEY, GINT_TO_POINTER(1));
+        if (!g_unsilenceIdle)
+            g_unsilenceIdle = g_idle_add(unsilenceIdle, nullptr);
+    }
     // Not for one of the history caught up with, as Pidgin plays none for it
     if ((*flags & PURPLE_MESSAGE_NICK) && !(*flags & PURPLE_MESSAGE_DELAYED) && !gtkconv->make_sound &&
         !(purple_conversation_has_focus(conv) && !purple_prefs_get_bool("/pidgin/sound/conv_focus")))
@@ -142,7 +189,8 @@ static void conversationUpdated(PurpleConversation *conv, PurpleConvUpdateType t
         return;
     PidginConversation *gtkconv = pidginChat(conv);
     if (!gtkconv || !isOurs(purple_conversation_get_account(conv)) ||
-        (gtkconv->unseen_state != PIDGIN_UNSEEN_TEXT) || !gtkconv->make_sound)
+        (gtkconv->unseen_state != PIDGIN_UNSEEN_TEXT) || !gtkconv->make_sound ||
+        purple_conversation_get_data(conv, SILENCED_KEY))
         return;
     gtkconv->unseen_state = PIDGIN_UNSEEN_NICK;
     purple_conversation_update(conv, PURPLE_CONV_UPDATE_UNSEEN);
@@ -193,6 +241,12 @@ static gboolean connectSignals(gpointer plugin)
                               nullptr) &&
         purple_signal_connect(conversations, "conversation-updated", plugin, PURPLE_CALLBACK(conversationUpdated),
                               nullptr) &&
+        // After Pidgin's own handler, which plays the message's sound
+        purple_signal_connect_priority(conversations, "received-chat-msg", plugin,
+                                       PURPLE_CALLBACK(receivedChatMessage), nullptr,
+                                       PURPLE_SIGNAL_PRIORITY_HIGHEST) &&
+        purple_signal_connect(purple_sounds_get_handle(), "playing-sound-event", plugin,
+                              PURPLE_CALLBACK(playingSound), nullptr) &&
         purple_signal_connect(purple_blist_get_handle(), "blist-node-extended-menu", plugin,
                               PURPLE_CALLBACK(extendedMenu), nullptr);
     if (!connected)
@@ -222,6 +276,11 @@ void pidginTrayUnload()
         g_source_remove(g_connectIdle);
         g_connectIdle = 0;
     }
+    if (g_unsilenceIdle) {
+        g_source_remove(g_unsilenceIdle);
+        g_unsilenceIdle = 0;
+    }
+    unsilenceAll();
     g_trayHandle = nullptr;
     g_chatMuted  = nullptr;
 }

@@ -3,6 +3,7 @@
 #include "libpurple-mock.h"
 #include "td-client.h"
 #include "pidgin-ui.h"
+#include "member-mute.h"
 #include <algorithm>
 #include <glib/gstrfuncs.h>
 #include <glib/gstdio.h>
@@ -2095,4 +2096,55 @@ TEST_F(GroupChatTest, ReportMember)
     tgl.reply(make_object<reportChatResultOk>());
     prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, NotificationWho,
                                              "Reported to Telegram's moderators.", PURPLE_MESSAGE_SYSTEM, 0));
+}
+
+TEST_F(GroupChatTest, MuteMember)
+{
+    constexpr int purpleChatId = 1;
+    loginWithBasicGroup();
+    GHashTable *components = g_hash_table_new_full(g_str_hash, g_str_equal, nullptr, g_free);
+    g_hash_table_insert(components, (char *)"id", g_strdup(groupChatPurpleName.c_str()));
+    pluginInfo().join_chat(connection, components);
+    g_hash_table_destroy(components);
+    PurpleConversation *conv = purple_find_conversation_with_account(PURPLE_CONV_TYPE_CHAT,
+                                                                     groupChatPurpleName.c_str(), account);
+    ASSERT_NE(nullptr, conv);
+    // A buddy, and someone who is not one
+    purple_blist_add_buddy(purple_buddy_new(account, purpleUserName(0).c_str(), "Alice Smith"), nullptr, nullptr,
+                           nullptr);
+    purple_conv_chat_add_user(PURPLE_CONV_CHAT(conv), purpleUserName(0).c_str(), nullptr, PURPLE_CBFLAGS_NONE, FALSE);
+    purple_conv_chat_add_user(PURPLE_CONV_CHAT(conv), purpleUserName(1).c_str(), nullptr, PURPLE_CBFLAGS_NONE, FALSE);
+    prpl.discardEvents();
+    const auto notice = static_cast<PurpleMessageFlags>(PURPLE_MESSAGE_SYSTEM | PURPLE_MESSAGE_NO_LOG);
+
+    prpl.runCommand("mute", conv, {});
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "", "Nobody is muted here.", notice, 0));
+
+    // By the name as typed, everywhere: the buddy's sounds off
+    prpl.runCommand("mute", conv, {"alicesmith"});
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "", "Alice Smith: muted everywhere.", notice, 0));
+    EXPECT_TRUE(isMemberMuted(account, groupChatPurpleName.c_str(), purpleUserName(0).c_str()));
+    EXPECT_TRUE(purple_blist_node_get_bool(&purple_find_buddy(account, purpleUserName(0).c_str())->node,
+                                           "gtk-mute-sound"));
+    EXPECT_FALSE(areMemberMentionsMuted(account, groupChatPurpleName.c_str(), purpleUserName(0).c_str()));
+
+    // Not a buddy: only in this group
+    prpl.runCommand("mute", conv, {"mentions " + purpleUserName(1)});
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "",
+        purpleUserName(1) + " is not a buddy: write &quot;here&quot; to mute in this group only.", notice, 0));
+    prpl.runCommand("mute", conv, {"mentions " + purpleUserName(1) + " here"});
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "",
+        purpleUserName(1) + ": mentions muted in this group.", notice, 0));
+    EXPECT_TRUE(areMemberMentionsMuted(account, groupChatPurpleName.c_str(), purpleUserName(1).c_str()));
+    EXPECT_FALSE(isMemberMuted(account, groupChatPurpleName.c_str(), purpleUserName(1).c_str()));
+
+    prpl.runCommand("unmute", conv, {"Alice Smith"});
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "", "Alice Smith: no longer muted everywhere.",
+                                             notice, 0));
+    EXPECT_FALSE(isMemberMuted(account, groupChatPurpleName.c_str(), purpleUserName(0).c_str()));
+
+    prpl.runCommand("mute", conv, {"nobody"});
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "",
+        "No member &quot;nobody&quot; here. Write /mute [mentions] MEMBER [here], or /unmute so.", notice, 0));
+    (void)purpleChatId;
 }

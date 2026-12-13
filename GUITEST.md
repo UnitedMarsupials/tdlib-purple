@@ -818,3 +818,23 @@ mention the user there, then reply there to one of the user's messages, another 
 
 * Each sounds as a message naming the user does, the tab is coloured so, and the tray blinks,
   although the group's sounds are off; other messages there stay silent.
+
+### G8. Muting a member
+
+Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its
+tab. Then right-click a member in the list of members, and have messages come with another tab in
+front.
+
+* The menu ends with "Mute", whose items are "Mute <name>" (a contact only), "Mute <name> in this
+  group", "Mute mentions by <name>" (a contact only) and "Mute mentions by <name> in this group",
+  each ticked as it is set.
+* Selected with the keyboard and opened by Shift+F10 or the menu key, the member's menu has "Mute"
+  too.
+* Muted in this group, the member's messages make no sound (no `PlayingSoundEvent` on D-Bus) and
+  the tray does not blink for them; other members' still sound.
+* Muted everywhere ("Mute <name>") while their IM is closed, the IM opens with Conversation >
+  Options > Enable Sounds off, and their messages there make no sound.
+* With mentions muted, their mention of the user is a plain message; `/mute` alone lists both.
+* `/unmute <name> here`, then `/unmute mentions <name> here`, put both back, in any case and
+  spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
+  nobody is muted.

@@ -11,6 +11,7 @@
 #include "call.h"
 #include "pidgin-ui.h"
 #include "log-history.h"
+#include "member-mute.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -610,7 +611,9 @@ static void showMessageTextChat(TdAccountData &account, const td::td_api::chat &
         } else if (purpleId != 0) {
             // As one naming the user, which sounds even in a muted group, as the phone alerts of
             // it; not again as the tab is filled anew
-            if (message.mentionsMe && !message.redrawn)
+            if (message.mentionsMe && !message.redrawn &&
+                !areMemberMentionsMuted(account.purpleAccount, getPurpleChatName(chat).c_str(),
+                                        message.getGroupchatSender().c_str()))
                 flags = static_cast<PurpleMessageFlags>(flags | PURPLE_MESSAGE_NICK);
             serv_got_chat_in(purple_account_get_connection(account.purpleAccount), purpleId,
                              message.getGroupchatSender().c_str(), flags, text, message.timestamp);

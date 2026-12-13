@@ -12,6 +12,8 @@ file-transfer.cpp
 format.cpp
 identifiers.cpp
 media-variants.cpp
+member-mute.cpp
+pidgin-member-menu.cpp
 pidgin-tray.cpp
 pidgin-ui.cpp
 purple-info.cpp

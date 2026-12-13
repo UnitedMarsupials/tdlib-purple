@@ -229,6 +229,16 @@ const char *purple_account_get_protocol_id(const PurpleAccount *account)
     return account->protocol_id ? account->protocol_id : "";
 }
 
+GList *purple_accounts_get_all()
+{
+    static GList *all = nullptr;
+    g_list_free(all);
+    all = nullptr;
+    for (const AccountInfo &info: g_accounts)
+        all = g_list_append(all, info.account);
+    return all;
+}
+
 PurpleAccount *purple_accounts_find(const char *name, const char *protocol)
 {
     auto it = std::find_if(g_accounts.begin(), g_accounts.end(),
@@ -642,6 +652,8 @@ static PurpleConversation *purple_conversation_new_impl(PurpleConversationType t
     if (conv->type == PURPLE_CONV_TYPE_CHAT) {
         conv->u.chat = new PurpleConvChat;
         conv->u.chat->conv = conv;
+        conv->u.chat->in_room = nullptr;
+        conv->u.chat->nick = nullptr;
         conv->u.chat->left = FALSE;
         conv->u.chat->id = 0;
     }
@@ -682,6 +694,19 @@ static std::vector<PurpleConversation *> *getConversationList(PurpleAccount *acc
 
 static void emitDeletingConversation(PurpleConversation *conv);
 
+// The members added are kept, besides being told of as events, for those looking them up
+static void freeChatMembers(PurpleConvChat *chat)
+{
+    for (GList *item = chat->in_room; item; item = item->next) {
+        auto *member = static_cast<PurpleConvChatBuddy *>(item->data);
+        g_free(member->name);
+        g_free(member->alias);
+        g_free(member);
+    }
+    g_list_free(chat->in_room);
+    chat->in_room = nullptr;
+}
+
 void purple_conversation_destroy(PurpleConversation *conv)
 {
     emitDeletingConversation(conv);
@@ -696,8 +721,10 @@ void purple_conversation_destroy(PurpleConversation *conv)
     free(conv->title);
     if (conv->type == PURPLE_CONV_TYPE_IM)
         delete conv->u.im;
-    if (conv->type == PURPLE_CONV_TYPE_CHAT)
+    if (conv->type == PURPLE_CONV_TYPE_CHAT) {
+        freeChatMembers(conv->u.chat);
         delete conv->u.chat;
+    }
     delete conv;
 }
 
@@ -1566,6 +1593,32 @@ void purple_conv_chat_add_user(PurpleConvChat *chat, const char *user,
 							 gboolean new_arrival)
 {
     EVENT(ChatAddUserEvent, chat->conv->name, user, extra_msg ? extra_msg : "", flags, new_arrival);
+    if (!purple_conv_chat_cb_find(chat, user)) {
+        PurpleConvChatBuddy *member = g_new0(PurpleConvChatBuddy, 1);
+        member->name  = g_strdup(user);
+        member->flags = flags;
+        PurpleBuddy *buddy = purple_find_buddy(purple_conversation_get_account(chat->conv), user);
+        member->alias = g_strdup(buddy ? purple_buddy_get_alias(buddy) : user);
+        chat->in_room = g_list_append(chat->in_room, member);
+    }
+}
+
+PurpleConvChatBuddy *purple_conv_chat_cb_find(PurpleConvChat *chat, const char *name)
+{
+    for (GList *item = chat->in_room; item; item = item->next)
+        if (!strcmp(static_cast<PurpleConvChatBuddy *>(item->data)->name, name))
+            return static_cast<PurpleConvChatBuddy *>(item->data);
+    return nullptr;
+}
+
+GList *purple_conv_chat_get_users(const PurpleConvChat *chat)
+{
+    return chat->in_room;
+}
+
+const char *purple_conv_chat_get_nick(PurpleConvChat *chat)
+{
+    return chat->nick ? chat->nick : purple_account_get_username(purple_conversation_get_account(chat->conv));
 }
 
 void purple_conv_chat_add_users(PurpleConvChat *chat, GList *users, GList *,
@@ -1579,6 +1632,7 @@ void purple_conv_chat_add_users(PurpleConvChat *chat, GList *users, GList *,
 
 void purple_conv_chat_clear_users(PurpleConvChat *chat)
 {
+    freeChatMembers(chat);
     EVENT(ChatClearUsersEvent, chat->conv->name);
 }
 
@@ -2189,6 +2243,18 @@ GList *purple_get_chats(void)
     return chats;
 }
 
+GList *purple_get_ims(void)
+{
+    // As purple_get_chats
+    static GList *ims = nullptr;
+    g_list_free(ims);
+    ims = nullptr;
+    for (GList *item = purple_get_conversations(); item; item = item->next)
+        if (purple_conversation_get_type(static_cast<PurpleConversation *>(item->data)) == PURPLE_CONV_TYPE_IM)
+            ims = g_list_append(ims, item->data);
+    return ims;
+}
+
 // None unless a test gives the connection one
 PurplePlugin *purple_connection_get_prpl(const PurpleConnection *gc)
 {
@@ -2421,6 +2487,12 @@ struct SignalHandler {
 };
 static std::vector<SignalHandler> g_signalHandlers;
 
+gulong purple_signal_connect_priority(void *instance, const char *signal, void *handle, PurpleCallback func,
+                                      void *data, int)
+{
+    return purple_signal_connect(instance, signal, handle, func, data);
+}
+
 gulong purple_signal_connect(void *, const char *signal,
 	void *, PurpleCallback func, void *data)
 {
@@ -2444,6 +2516,12 @@ void purple_signal_disconnect(void *, const char *signal,
 }
 
 void *purple_blist_get_handle()
+{
+    static int handle;
+    return &handle;
+}
+
+void *purple_sounds_get_handle()
 {
     static int handle;
     return &handle;
