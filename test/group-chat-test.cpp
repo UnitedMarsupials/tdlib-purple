@@ -1380,12 +1380,16 @@ TEST_F(GroupChatTest, Invite)
     tgl.verifyRequest(addChatMember(groupChatId, userIds[0], 0));
     tgl.reply(make_object<failedToAddMembers>());
 
-    // As typed, in another case and without the space
+    // As typed, in another case and without the space: asked first, which only Pidgin can
     std::string typed = userFirstNames[0] + userLastNames[0];
     std::transform(typed.begin(), typed.end(), typed.begin(), [](unsigned char c) { return std::tolower(c); });
     pluginInfo().chat_invite(connection, purpleChatId, nullptr, typed.c_str());
-    tgl.verifyRequest(addChatMember(groupChatId, userIds[0], 0));
-    tgl.reply(make_object<failedToAddMembers>());
+    tgl.verifyNoRequests();
+    prpl.verifyEvents(ConversationWriteEvent(
+        groupChatPurpleName, NotificationWho,
+        "Cannot add user to group: No user known with exactly the name '" + typed + "'",
+        PURPLE_MESSAGE_NO_LOG, 0
+    ));
 }
 
 TEST_F(GroupChatTest, GetInviteLink)
@@ -2146,6 +2150,13 @@ TEST_F(GroupChatTest, InviteFound)
     tgl.verifyRequest(*makeSearchChatsOnServer("@someone", 50));
     tgl.reply(make_object<chats>(0, std::vector<int64_t>()));
     tgl.verifyRequest(searchPublicChat("someone"));
+    // TDLib tells of the user, with the username, before the chat
+    auto withUsername = makeUser(userIds[1], userFirstNames[1], userLastNames[1], "", make_object<userStatusOffline>());
+    withUsername->usernames_                     = make_object<usernames>();
+    withUsername->usernames_->editable_username_ = "someone";
+    withUsername->usernames_->active_usernames_.push_back("someone");
+    tgl.update(make_object<updateUser>(std::move(withUsername)));
+    prpl.discardEvents();
     tgl.reply(makeChat(userIds[1] * 10, make_object<chatTypePrivate>(userIds[1]), "", nullptr, 0, 0, 0));
     tgl.verifyRequest(addChatMember(groupChatId, userIds[1], 0));
     tgl.reply(make_object<failedToAddMembers>());
@@ -2175,14 +2186,14 @@ TEST_F(GroupChatTest, InviteFound)
 
     // A @username is its owner's, though another's display name reads as it, loosely
     constexpr int32_t lookalikeId = 1001, ownerId = 1002;
-    tgl.update(make_object<updateUser>(makeUser(lookalikeId, "@Some", "One", "", make_object<userStatusOffline>())));
+    tgl.update(make_object<updateUser>(makeUser(lookalikeId, "@The", "Owner", "", make_object<userStatusOffline>())));
     auto owner = makeUser(ownerId, "Owner", "", "", make_object<userStatusOffline>());
     owner->usernames_                     = make_object<usernames>();
-    owner->usernames_->editable_username_ = "someone";
-    owner->usernames_->active_usernames_.push_back("someone");
+    owner->usernames_->editable_username_ = "theowner";
+    owner->usernames_->active_usernames_.push_back("theowner");
     tgl.update(make_object<updateUser>(std::move(owner)));
     prpl.discardEvents();
-    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@someone");
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@theowner");
     tgl.verifyRequest(addChatMember(groupChatId, ownerId, 0));
     tgl.reply(make_object<failedToAddMembers>());
 }

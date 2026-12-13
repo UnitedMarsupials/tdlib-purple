@@ -4,14 +4,14 @@
 #include "translate.h"
 
 void chooseInvitees(PurpleAccount *account, const std::string &groupName, const std::string &typed,
-                    const std::vector<Invitee> &found, const std::string &noneFound, InviteesChosen chosen,
-                    InviteRefused refused)
+                    const std::vector<Invitee> &found, const std::string &noneFound, bool loose,
+                    InviteesChosen chosen, InviteRefused refused)
 {
     if (found.empty()) {
         refused(noneFound);
         return;
     }
-    if (found.size() == 1) {
+    if ((found.size() == 1) && !loose) {
         chosen({0});
         return;
     }
@@ -25,8 +25,11 @@ void chooseInvitees(PurpleAccount *account, const std::string &groupName, const 
     }
     // TRANSLATOR: Dialog title, argument is the group's name
     std::string title = formatMessage(_("Add to {}"), groupName);
-    // TRANSLATOR: Dialog text, over a list of people found by what was typed as a name, to add to a group. Argument is what was typed.
-    std::string prompt = formatMessage(_("More than one person goes by \"{}\": whom to add?"), typed);
+    std::string prompt = (found.size() == 1) ?
+                         // TRANSLATOR: Dialog text, over the one person found by a name like what was typed, to add to a group. Argument is what was typed.
+                         formatMessage(_("No one goes by \"{}\" exactly: add this one?"), typed) :
+                         // TRANSLATOR: Dialog text, over a list of people found by what was typed as a name, to add to a group. Argument is what was typed.
+                         formatMessage(_("More than one person goes by \"{}\": whom to add?"), typed);
     if (chooseFromList(title, prompt, items, [chosen](const std::vector<int> &indices) {
             std::vector<size_t> picked;
             for (int index: indices)
@@ -36,6 +39,9 @@ void chooseInvitees(PurpleAccount *account, const std::string &groupName, const 
                 chosen(picked);
         }))
         return;
-    // TRANSLATOR: Error message, argument is a name several people go by
-    refused(formatMessage(_("More than one user known with name '{}'"), typed));
+    refused((found.size() == 1) ?
+            // TRANSLATOR: Error message, argument is a name nobody goes by exactly, though one by a name like it
+            formatMessage(_("No user known with exactly the name '{}'"), typed) :
+            // TRANSLATOR: Error message, argument is a name several people go by
+            formatMessage(_("More than one user known with name '{}'"), typed));
 }

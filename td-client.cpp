@@ -5909,6 +5909,7 @@ void PurpleTdClient::chooseInvitee(ChatId chatId, const std::string &name, const
     const td::td_api::user *self = m_data.getUserByPhone(purple_account_get_username(m_account));
     PurpleConvChat         *conv = findChatConversation(m_account, *chat);
     bool                    inGroup = false;
+    bool                    loose   = false;
     for (UserId userId: found) {
         const td::td_api::user *user = m_data.getUser(userId);
         bool member = user && ((user == self) || (conv && purple_conv_chat_find_user(conv, getPurpleBuddyName(*user).c_str())));
@@ -5921,6 +5922,14 @@ void PurpleTdClient::chooseInvitee(ChatId chatId, const std::string &name, const
             invitee.details = "@" + user->usernames_->active_usernames_.front();
         if (!user->phone_number_.empty())
             invitee.details += (invitee.details.empty() ? "+" : ", +") + user->phone_number_;
+        // Found by what was typed exactly: the name shown, a username, with its @ or not, the phone
+        // number, which Telegram finds only its owner by, or the id
+        bool        exact = (invitee.label == name) || (getPurpleBuddyName(*user) == name) || isPhoneNumber(name.c_str());
+        const char *typed = name.c_str() + ((name[0] == '@') ? 1 : 0);
+        if (user->usernames_)
+            for (const std::string &username: user->usernames_->active_usernames_)
+                exact = exact || !g_ascii_strcasecmp(username.c_str(), typed);
+        loose = loose || !exact;
         userIds.push_back(userId);
         invitees.push_back(std::move(invitee));
     }
@@ -5930,7 +5939,7 @@ void PurpleTdClient::chooseInvitee(ChatId chatId, const std::string &name, const
                             _("No one found by that name: Telegram finds people by phone number or @username, besides your contacts and chats");
     // The list may be answered once the account is gone: its client is looked for again then
     std::string accountName = purple_account_get_username(m_account);
-    chooseInvitees(m_data.purpleAccount, chat->title_, name, invitees, noneFound,
+    chooseInvitees(m_data.purpleAccount, chat->title_, name, invitees, noneFound, loose,
                    [accountName, chatId, userIds](const std::vector<size_t> &indices) {
                        PurpleTdClient *client = findConnected(accountName.c_str());
                        for (size_t index: indices)

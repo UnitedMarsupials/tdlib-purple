@@ -809,3 +809,8 @@ someone who is in the group already; and a @username.
 * The member already in the group is not offered; with nobody else, the tab says that no one was
   found, and what Telegram finds people by.
 
+Type a contact's name in another case, or part of it, that only they go by.
+
+* The list asks "No one goes by "<typed>" exactly: add this one?", with the one contact in it;
+  nobody is added until it is picked. Their exact name, number or @username adds them at once.
+
