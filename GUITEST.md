@@ -372,6 +372,28 @@ answer with choices, and reactions too, if one has both.
 * Right-clicking the buttons' lines gives the message's menu.
 * A reaction given meanwhile, or taken back, leaves the buttons as they were.
 
+### M8. Replying
+
+Type a message without sending it. Right-click a message of the test group's other member, then
+one of ours, then a picture without a caption; then a message in a private chat.
+
+* "Reply" is the menu's first item, above "Reactions". Picked, a bar over the input field and its
+  toolbar says "Replying to", their name in bold, and the message's first line, cut after 60
+  characters with "…" (a picture's "[photo]"), with ✕ at its end; "yourself" for one's own. The text
+  typed stays, and the input field has the focus.
+* Sent, the message is a reply to that one, in the tab ("> name wrote:" over it, its text linking
+  to the original) and in the phone app; the bar goes, and the message after it is no reply.
+* Picking "Reply" on another message changes the bar. Escape in the input field takes the bar
+  away, and the tab stays open, even with Pidgin's "close conversations with the Escape key" on;
+  so does ✕, its tooltip "Don't reply". An edit begun with the bar up is given up first by
+  Escape, the bar staying; "Reply" picked while a message is being edited gives the edit up.
+* With two buddies of one contact in one tab, "Reply" in one, then "Send To" the other and
+  "Reply" there: one bar only. "Send To" the first one again: no bar, and what is sent is no
+  reply. Close the tab with a bar up: Pidgin goes on.
+* Drag the tab, with the bar up, into a window of its own: Escape there still takes it away.
+* Edit the reply sent, changing one word: the "> name wrote:" lines over it, and their link, are
+  left as they were, and only that word is marked as changed.
+
 ## History
 
 ### H1. Opening a chat

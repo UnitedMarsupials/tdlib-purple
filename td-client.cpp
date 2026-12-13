@@ -1788,6 +1788,9 @@ void PurpleTdClient::showMessageMenu(ChatId chatId, MessageId messageId, OpenMen
             getMessageFileKind(*message.content_, menu.hasFile, menu.picture);
         if (!message.is_outgoing_)
             menu.sender = getSenderUserId(message);
+        // TRANSLATOR: Who sent the message a reply's bar names, over the input field, when it is one's own.
+        menu.quotedSender = message.is_outgoing_ ? _("yourself") : getQuotedAuthor(&message, m_data);
+        menu.quotedText   = getQuotedText(&message);
 
         auto properties = td::td_api::make_object<td::td_api::getMessageProperties>(chatId.value(), messageId.value());
         m_transceiver.sendQuery(std::move(properties), [this, chatId, messageId, menu, openMenu,
@@ -1800,6 +1803,7 @@ void PurpleTdClient::showMessageMenu(ChatId chatId, MessageId messageId, OpenMen
                 menu.canReport        = properties.can_report_chat_;
                 menu.canForward       = properties.can_be_forwarded_;
                 menu.canGetLink       = properties.can_get_link_ && isChatPublic(m_data, chatId);
+                menu.canReply         = properties.can_be_replied_;
             } else
                 purple_debug_warning(config::pluginId, "What may be done to message %" G_GINT64_FORMAT " unknown: %s\n",
                                      messageId.value(), getDisplayedError(object).c_str());
@@ -1936,9 +1940,21 @@ void PurpleTdClient::showMessageMenuResponse(ChatId chatId, MessageId messageId,
     reactionItem.label   = _("Reactions");
     reactionItem.columns = REACTION_MENU_COLUMNS;
     reactionItem.submenu = std::move(shown);
-    std::vector<MenuItem> items{std::move(reactionItem)};
+    std::vector<MenuItem> items;
+    PurpleConversation   *conv = findMessageConversation(m_data, chatId);
+    // First, as purple-gowhatsapp has it too
+    if (menu.canReply && conv) {
+        MenuItem item;
+        // TRANSLATOR: Item of a message's menu: a bar over the input field then says the next message sent replies to it.
+        item.label  = _("Reply");
+        item.action = onClient(accountName, [chatId, messageId, sender = menu.quotedSender,
+                                             text = menu.quotedText](PurpleTdClient &client) {
+            client.startReply(chatId, messageId, sender, text);
+        });
+        items.push_back(std::move(item));
+    }
+    items.push_back(std::move(reactionItem));
 
-    PurpleConversation *conv = findMessageConversation(m_data, chatId);
     bool marked;
     if (canMarkChanges(conv, messageId, marked)) {
         MenuItem item;
@@ -2331,6 +2347,16 @@ void PurpleTdClient::cancelEntryEdit(ChatId chatId)
     PurpleConversation *conv = findMessageConversation(m_data, chatId);
     if (conv && endEntryEdit(conv, nullptr))
         showEditCancelled(chatId);
+}
+
+void PurpleTdClient::startReply(ChatId chatId, MessageId messageId, const std::string &sender, const std::string &text)
+{
+    PurpleConversation *conv = findMessageConversation(m_data, chatId);
+    if (!conv)
+        return;
+    // Sent while an edit lasts, the message would be the edit
+    cancelEntryEdit(chatId);
+    setReplyTarget(conv, std::to_string(messageId.value()), sender, text);
 }
 
 void PurpleTdClient::showEditCancelled(ChatId chatId)
@@ -4373,7 +4399,7 @@ void PurpleTdClient::updateChatLastMessage(td::td_api::updateChatLastMessage &la
     }
 }
 
-int PurpleTdClient::sendMessage(const char *buddyName, const char *message)
+int PurpleTdClient::sendMessage(const char *buddyName, const char *message, MessageId replyTo)
 {
     // Auth-input fallback: while waiting for a login code, 2FA password or display name (asked
     // for through the "Telegram" chat because there is no request UI), take a message sent to that
@@ -4428,7 +4454,7 @@ int PurpleTdClient::sendMessage(const char *buddyName, const char *message)
         // Into a tab that ends where its chat does, not after a gap
         ::showNewestMessages(m_data, getId(*chat));
         // Message shall not be echoed: tdlib will shortly present it as a new message and it will be displayed then
-        return transmitMessage(getId(*chat), message, m_data, &PurpleTdClient::sendMessageResponse);
+        return transmitMessage(getId(*chat), message, m_data, &PurpleTdClient::sendMessageResponse, replyTo);
     }
     if (privateUser) {
         purpleDebug("Requesting private chat for user id {}", privateUser->id_);
@@ -5135,7 +5161,7 @@ bool PurpleTdClient::joinChat(const char *chatName, bool lookUp)
     return conv != nullptr;
 }
 
-int PurpleTdClient::sendGroupMessage(int purpleChatId, const char *message)
+int PurpleTdClient::sendGroupMessage(int purpleChatId, const char *message, MessageId replyTo)
 {
     const td::td_api::chat *chat = m_data.getChatByPurpleId(purpleChatId);
 
@@ -5147,7 +5173,7 @@ int PurpleTdClient::sendGroupMessage(int purpleChatId, const char *message)
     else {
         // Into a tab that ends where its chat does, not after a gap
         ::showNewestMessages(m_data, getId(*chat));
-        return transmitMessage(getId(*chat), message, m_data, &PurpleTdClient::sendMessageResponse);
+        return transmitMessage(getId(*chat), message, m_data, &PurpleTdClient::sendMessageResponse, replyTo);
     }
 
     return -1;

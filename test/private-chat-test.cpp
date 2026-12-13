@@ -1665,6 +1665,32 @@ TEST_F(PrivateChatTest, SendMessage_SpecialCharactersAndHtml)
     ));
 }
 
+TEST_F(PrivateChatTest, SendReply)
+{
+    // As Telegram's links have it, message 12719
+    const int64_t repliedId = 13336838144;
+    loginWithOneContact();
+    PurpleConversation *conv = getImConversation(account, purpleUserName(0).c_str());
+    prpl.discardEvents();
+
+    // As "Reply" in a message's menu leaves it
+    purple_conversation_set_data(conv, "pidgin-ui-reply-to", g_strdup(std::to_string(repliedId).c_str()));
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), "Yes", PURPLE_MESSAGE_SEND));
+    auto replyTo = make_object<inputMessageReplyToMessage>();
+    replyTo->message_id_ = repliedId;
+    auto input = make_object<inputMessageText>();
+    input->text_ = makeFormattedText("Yes");
+    tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, std::move(replyTo), nullptr, nullptr, std::move(input)));
+    ASSERT_EQ(nullptr, purple_conversation_get_data(conv, "pidgin-ui-reply-to"));
+
+    // Only the one after the choice replies
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), "No", PURPLE_MESSAGE_SEND));
+    input = make_object<inputMessageText>();
+    input->text_ = makeFormattedText("No");
+    tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr, std::move(input)));
+    prpl.verifyNoEvents();
+}
+
 TEST_F(PrivateChatTest, SentMessageLoggedOnceSent)
 {
     const int64_t tempId  = 0x100001;

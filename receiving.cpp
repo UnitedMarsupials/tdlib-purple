@@ -636,7 +636,7 @@ static void showMessageTextChat(TdAccountData &account, const td::td_api::chat &
         sendConversationReadReceipts(account, baseConv);
 }
 
-static std::string quoteMessage(const td::td_api::message *message, TdAccountData &account)
+std::string getQuotedAuthor(const td::td_api::message *message, TdAccountData &account)
 {
     const td::td_api::user *originalAuthor = nullptr;
     if (message)
@@ -663,7 +663,11 @@ static std::string quoteMessage(const td::td_api::message *message, TdAccountDat
         // TRANSLATOR: In-line placeholder if the original author of a quote is unknown. Is at the beginning of the line if and only if you make it so, see "<b>&bt {} wrote:"...
         originalName = _("Unknown user");
     }
+    return originalName;
+}
 
+std::string getQuotedText(const td::td_api::message *message)
+{
     std::string text;
     if (!message || !message->content_) {
         // TRANSLATOR: In-chat placeholder when something unknown is being replied to.
@@ -748,6 +752,13 @@ static std::string quoteMessage(const td::td_api::message *message, TdAccountDat
             break;
     }
 
+    return text;
+}
+
+static std::string quoteMessage(const td::td_api::message *message, TdAccountData &account)
+{
+    std::string originalName = getQuotedAuthor(message, account);
+    std::string text         = getQuotedText(message);
     for (char &c: text)
         if (c == '\n') c = ' ';
 

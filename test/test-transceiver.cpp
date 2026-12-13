@@ -377,13 +377,24 @@ static void compare(const object_ptr<InputMessageContent> &actual,
     }
 }
 
+// What a message sent replies to: a message of the same chat, as the plugin sends only
+static void compare(const object_ptr<InputMessageReplyTo> &actual, const object_ptr<InputMessageReplyTo> &expected)
+{
+    ASSERT_EQ(expected != nullptr, actual != nullptr);
+    if (!actual)
+        return;
+    ASSERT_EQ(inputMessageReplyToMessage::ID, expected->get_id());
+    ASSERT_EQ(expected->get_id(), actual->get_id());
+    ASSERT_EQ(static_cast<const inputMessageReplyToMessage &>(*expected).message_id_,
+              static_cast<const inputMessageReplyToMessage &>(*actual).message_id_);
+    ASSERT_EQ(nullptr, static_cast<const inputMessageReplyToMessage &>(*actual).quote_);
+}
+
 static void compare(const sendMessage &actual, const sendMessage &expected,
                     std::vector<std::string> &m_inputPhotoPaths)
 {
     COMPARE(chat_id_);
-    // reply_to_message_id_ became the InputMessageReplyTo object reply_to_, which the plugin
-    // does not set when sending
-    COMPARE(reply_to_ != nullptr);
+    compare(actual.reply_to_, expected.reply_to_);
 
     compare(actual.options_,               expected.options_);
     compare(actual.reply_markup_,          expected.reply_markup_);
@@ -394,6 +405,7 @@ static void compare(const sendMessageAlbum &actual, const sendMessageAlbum &expe
                     std::vector<std::string> &m_inputPhotoPaths)
 {
     COMPARE(chat_id_);
+    compare(actual.reply_to_, expected.reply_to_);
     COMPARE(input_message_contents_.size());
     for (size_t i = 0; i < actual.input_message_contents_.size(); i++)
         compare(actual.input_message_contents_[i], expected.input_message_contents_[i], m_inputPhotoPaths);
