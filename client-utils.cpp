@@ -350,11 +350,15 @@ std::vector<const td::td_api::user *> getUsersByPurpleName(const char *buddyName
         else if (action)
             purple_debug_warning(config::pluginId, "Cannot %s: no Telegram user with phone number %s\n", action, buddyName);
     } else {
-        // A display name, which anyone may choose, only where a person types it, as for a group;
-        // else, as there too failing that, a @username, which is someone's own
-        if (byDisplayName)
-            account.getUsersByDisplayName(buddyName, result, true);
-        if (result.empty())
+        // A @username, named so, is someone's own, whatever display name reads as it. Else a display
+        // name, which anyone may choose, only where a person types it, as for a group; failing that,
+        // the username it may be
+        bool username = (buddyName[0] == '@');
+        if (username)
+            account.getUsersByUsername(buddyName, result);
+        if (result.empty() && byDisplayName)
+            account.getUsersByDisplayName(buddyName, result, !username);
+        if (result.empty() && !username)
             account.getUsersByUsername(buddyName, result);
         if (action) {
             if (result.empty())

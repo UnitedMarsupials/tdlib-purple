@@ -2172,4 +2172,17 @@ TEST_F(GroupChatTest, InviteFound)
         "Cannot add user to group: they are in the group already",
         PURPLE_MESSAGE_SYSTEM, 0
     ));
+
+    // A @username is its owner's, though another's display name reads as it, loosely
+    constexpr int32_t lookalikeId = 1001, ownerId = 1002;
+    tgl.update(make_object<updateUser>(makeUser(lookalikeId, "@Some", "One", "", make_object<userStatusOffline>())));
+    auto owner = makeUser(ownerId, "Owner", "", "", make_object<userStatusOffline>());
+    owner->usernames_                     = make_object<usernames>();
+    owner->usernames_->editable_username_ = "someone";
+    owner->usernames_->active_usernames_.push_back("someone");
+    tgl.update(make_object<updateUser>(std::move(owner)));
+    prpl.discardEvents();
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@someone");
+    tgl.verifyRequest(addChatMember(groupChatId, ownerId, 0));
+    tgl.reply(make_object<failedToAddMembers>());
 }
