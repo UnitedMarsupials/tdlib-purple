@@ -380,6 +380,8 @@ one of ours, then a picture without a caption; then a message in a private chat.
   "Reply" there: one bar only. "Send To" the first one again: no bar, and what is sent is no
   reply. Close the tab with a bar up: Pidgin goes on.
 * Drag the tab, with the bar up, into a window of its own: Escape there still takes it away.
+* Edit the reply sent, changing one word: the "> name wrote:" lines over it, and their link, are
+  left as they were, and only that word is marked as changed.
 
 ## History
 
