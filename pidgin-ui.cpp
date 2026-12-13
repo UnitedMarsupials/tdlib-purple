@@ -718,6 +718,8 @@ static gboolean connectSignals(gpointer plugin)
                     connected;
     connected = purple_signal_connect(purple_conversations_get_handle(), "cleared-message-history", plugin,
                                       PURPLE_CALLBACK(historyCleared), nullptr) && connected;
+    connected = purple_signal_connect(purple_conversations_get_handle(), "deleting-conversation", plugin,
+                                      PURPLE_CALLBACK(clearReplyTarget), nullptr) && connected;
     if (!connected)
         purple_debug_warning(config::pluginId, "Cannot follow Pidgin's conversation window\n");
     if (!LOOK_UP(pidgin_blist_get_handle) ||
@@ -2270,7 +2272,8 @@ static std::string getReplySnippet(const std::string &text)
     return line;
 }
 
-// Gone with its tab, the id goes with it
+// Gone with its tab, the id goes with it. A conversation's bar is taken away as the conversation
+// is deleted, before its tab, which other conversations may share, goes.
 static void replyBarDestroyed(GtkWidget *bar, gpointer data)
 {
     PurpleConversation *conv = static_cast<PurpleConversation *>(data);
@@ -2360,7 +2363,11 @@ bool setReplyTarget(PurpleConversation *conv, const std::string &id, const std::
                                                                       : nullptr;
     if (!pane)
         return false;
-    clearReplyTarget(conv);
+    // Also the bar of another conversation sharing the tab and its input field, as a contact's
+    // buddies' may
+    for (GList *item = purple_get_conversations(); item; item = item->next)
+        if (getEntry(static_cast<PurpleConversation *>(item->data)) == entry)
+            clearReplyTarget(static_cast<PurpleConversation *>(item->data));
     purple_conversation_set_data(conv, REPLY_TO_KEY, g_strdup(id.c_str()));
 
     gchar *snippet = g_markup_escape_text(getReplySnippet(text).c_str(), -1);

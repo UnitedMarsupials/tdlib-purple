@@ -2337,8 +2337,11 @@ void PurpleTdClient::cancelEntryEdit(ChatId chatId)
 void PurpleTdClient::startReply(ChatId chatId, MessageId messageId, const std::string &sender, const std::string &text)
 {
     PurpleConversation *conv = findMessageConversation(m_data, chatId);
-    if (conv)
-        setReplyTarget(conv, std::to_string(messageId.value()), sender, text);
+    if (!conv)
+        return;
+    // Sent while an edit lasts, the message would be the edit
+    cancelEntryEdit(chatId);
+    setReplyTarget(conv, std::to_string(messageId.value()), sender, text);
 }
 
 void PurpleTdClient::showEditCancelled(ChatId chatId)

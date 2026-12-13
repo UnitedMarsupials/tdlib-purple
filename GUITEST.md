@@ -374,8 +374,10 @@ one of ours, then a picture without a caption; then a message in a private chat.
   to the original) and in the phone app; the bar goes, and the message after it is no reply.
 * Picking "Reply" on another message changes the bar. Escape in the input field takes the bar
   away, and the tab stays open, even with Pidgin's "close conversations with the Escape key" on;
-  so does ✕, its tooltip "Don't reply". While a message is being edited, Escape gives the edit up
-  first, the bar staying.
+  so does ✕, its tooltip "Don't reply". An edit begun with the bar up is given up first by
+  Escape, the bar staying; "Reply" picked while a message is being edited gives the edit up.
+* With two buddies of one contact in one tab, "Reply" in one, then "Send To" the other and
+  "Reply" there: one bar only. Close the tab with a bar up: Pidgin goes on.
 * Drag the tab, with the bar up, into a window of its own: Escape there still takes it away.
 
 ## History
