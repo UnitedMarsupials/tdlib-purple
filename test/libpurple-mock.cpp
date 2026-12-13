@@ -2243,6 +2243,18 @@ GList *purple_get_chats(void)
     return chats;
 }
 
+GList *purple_get_ims(void)
+{
+    // As purple_get_chats
+    static GList *ims = nullptr;
+    g_list_free(ims);
+    ims = nullptr;
+    for (GList *item = purple_get_conversations(); item; item = item->next)
+        if (purple_conversation_get_type(static_cast<PurpleConversation *>(item->data)) == PURPLE_CONV_TYPE_IM)
+            ims = g_list_append(ims, item->data);
+    return ims;
+}
+
 // None unless a test gives the connection one
 PurplePlugin *purple_connection_get_prpl(const PurpleConnection *gc)
 {
