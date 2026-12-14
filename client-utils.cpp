@@ -2043,13 +2043,17 @@ bool parseInviteActionLink(const char *link, std::string &accountName, bool &joi
     return valid;
 }
 
-bool isChatInviteLink(const std::string &link)
+static std::string toLower(const std::string &text)
 {
-    std::string lower = link;
+    std::string lower = text;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
-    for (const char *prefix: {"tg:join?invite=", "tg://join?invite="})
-        if ((lower.compare(0, strlen(prefix), prefix) == 0) && (lower.size() > strlen(prefix)))
-            return true;
+    return lower;
+}
+
+// What follows the host of a web link of Telegram's, lowercased; false for any other link
+static bool getTelegramLinkPath(const std::string &link, std::string &path)
+{
+    std::string lower = toLower(link);
     for (const char *scheme: {"https://", "http://"})
         if (lower.compare(0, strlen(scheme), scheme) == 0) {
             lower.erase(0, strlen(scheme));
@@ -2057,17 +2061,21 @@ bool isChatInviteLink(const std::string &link)
         }
     if (lower.compare(0, 4, "www.") == 0)
         lower.erase(0, 4);
-    for (const char *host: {"t.me/", "telegram.me/", "telegram.dog/"}) {
-        if (lower.compare(0, strlen(host), host))
-            continue;
-        std::string path = lower.substr(strlen(host));
-        if (path.compare(0, 9, "joinchat/") == 0)
-            return path.size() > 9;
-        // A phone number's link is of digits only
-        return (path.size() > 1) && (path[0] == '+') &&
-               (path.find_first_not_of("0123456789", 1) != std::string::npos);
-    }
+    for (const char *host: {"t.me/", "telegram.me/", "telegram.dog/"})
+        if (lower.compare(0, strlen(host), host) == 0) {
+            path = lower.substr(strlen(host));
+            return true;
+        }
     return false;
+}
+
+bool isTelegramLink(const std::string &link)
+{
+    std::string path;
+    if (getTelegramLinkPath(link, path))
+        return !path.empty();
+    std::string lower = toLower(link);
+    return (lower.compare(0, 3, "tg:") == 0) && (lower.size() > 3);
 }
 
 void getFormattedTextLinks(const td::td_api::formattedText &text, std::vector<std::string> &links)

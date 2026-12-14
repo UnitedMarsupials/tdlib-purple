@@ -139,6 +139,16 @@ object_ptr<messageVideo> makeMessageVideo(object_ptr<video> &&video_,
                                           bool show_caption_above_media_, bool has_spoiler_, bool is_secret_);
 object_ptr<textEntity> makeTextEntity(std::int32_t offset, std::int32_t length, object_ptr<TextEntityType> &&type);
 object_ptr<textEntityTypeTextUrl> makeTextUrl(const std::string &url);
+// A text message with links: each a URL, between spaces, after the text before them
+object_ptr<messageText> makeTextMessageWithUrls(const std::string &before, const std::vector<std::string> &urls);
+object_ptr<getInternalLinkType> makeGetInternalLinkType(const std::string &link);
+object_ptr<getInternalLink> makeGetInternalLink(object_ptr<InternalLinkType> &&type, bool isHttp);
+object_ptr<checkChatInviteLink> makeCheckChatInviteLink(const std::string &link);
+object_ptr<internalLinkTypeChatInvite> makeChatInviteLinkType(const std::string &link);
+object_ptr<internalLinkTypeChatFolderInvite> makeChatFolderInviteLinkType(const std::string &link);
+object_ptr<internalLinkTypeVideoChat> makeVideoChatLinkType(const std::string &username, const std::string &hash);
+object_ptr<internalLinkTypePublicChat> makePublicChatLinkType(const std::string &username);
+object_ptr<httpUrl> makeHttpUrl(const std::string &url);
 object_ptr<alternativeVideo> makeAlternativeVideo(std::int64_t id, std::int32_t width, std::int32_t height,
                                                   const std::string &codec, object_ptr<file> &&video);
 object_ptr<messages> makeMessages(std::vector<object_ptr<message>> &&list);

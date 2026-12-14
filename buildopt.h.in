@@ -31,6 +31,8 @@
 // joinChat and joinChatByInviteLink tell how joining went by a ChatJoinResult,
 // not ok and a chat; it may be asking to join, or need a bot's approval (1.8.65)
 #define TDLIB_API_CHAT_JOIN_RESULT ${TDLIB_API_CHAT_JOIN_RESULT}
+// a link may invite to a group call, not a chat's video chat (1.8.48)
+#define TDLIB_API_GROUP_CALL_LINK  ${TDLIB_API_GROUP_CALL_LINK}
 
 
 #define TEST_SOURCE_DIR "${CMAKE_SOURCE_DIR}/test"

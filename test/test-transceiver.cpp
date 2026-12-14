@@ -719,6 +719,13 @@ static void compare(const getInternalLinkType &actual, const getInternalLinkType
     COMPARE(link_);
 }
 
+// The link's kind and what it holds, which is to reach TDLib as it came from it
+static void compare(const getInternalLink &actual, const getInternalLink &expected)
+{
+    ASSERT_EQ(to_string(expected.type_), to_string(actual.type_));
+    COMPARE(is_http_);
+}
+
 static void compare(const getMessageLinkInfo &actual, const getMessageLinkInfo &expected)
 {
     COMPARE(url_);
@@ -931,6 +938,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(searchContacts)
         C(searchChatsOnServer)
         C(getInternalLinkType)
+        C(getInternalLink)
         C(checkChatInviteLink)
         C(getMessageLinkInfo)
         C(joinChat)
@@ -1505,6 +1513,79 @@ object_ptr<textEntity> makeTextEntity(std::int32_t offset, std::int32_t length, 
     result->offset_ = offset;
     result->length_ = length;
     result->type_   = std::move(type);
+    return result;
+}
+
+object_ptr<messageText> makeTextMessageWithUrls(const std::string &before, const std::vector<std::string> &urls)
+{
+    auto result   = make_object<messageText>();
+    result->text_ = make_object<formattedText>();
+    std::string &text = result->text_->text_;
+    text = before;
+    for (const std::string &url: urls) {
+        if (!text.empty())
+            text += ' ';
+        result->text_->entities_.push_back(makeTextEntity(text.size(), url.size(), make_object<textEntityTypeUrl>()));
+        text += url;
+    }
+    return result;
+}
+
+object_ptr<getInternalLinkType> makeGetInternalLinkType(const std::string &link)
+{
+    auto result   = make_object<getInternalLinkType>();
+    result->link_ = link;
+    return result;
+}
+
+object_ptr<getInternalLink> makeGetInternalLink(object_ptr<InternalLinkType> &&type, bool isHttp)
+{
+    auto result      = make_object<getInternalLink>();
+    result->type_    = std::move(type);
+    result->is_http_ = isHttp;
+    return result;
+}
+
+object_ptr<checkChatInviteLink> makeCheckChatInviteLink(const std::string &link)
+{
+    auto result          = make_object<checkChatInviteLink>();
+    result->invite_link_ = link;
+    return result;
+}
+
+object_ptr<internalLinkTypeChatInvite> makeChatInviteLinkType(const std::string &link)
+{
+    auto result          = make_object<internalLinkTypeChatInvite>();
+    result->invite_link_ = link;
+    return result;
+}
+
+object_ptr<internalLinkTypeChatFolderInvite> makeChatFolderInviteLinkType(const std::string &link)
+{
+    auto result          = make_object<internalLinkTypeChatFolderInvite>();
+    result->invite_link_ = link;
+    return result;
+}
+
+object_ptr<internalLinkTypeVideoChat> makeVideoChatLinkType(const std::string &username, const std::string &hash)
+{
+    auto result            = make_object<internalLinkTypeVideoChat>();
+    result->chat_username_ = username;
+    result->invite_hash_   = hash;
+    return result;
+}
+
+object_ptr<internalLinkTypePublicChat> makePublicChatLinkType(const std::string &username)
+{
+    auto result            = make_object<internalLinkTypePublicChat>();
+    result->chat_username_ = username;
+    return result;
+}
+
+object_ptr<httpUrl> makeHttpUrl(const std::string &url)
+{
+    auto result  = make_object<httpUrl>();
+    result->url_ = url;
     return result;
 }
 

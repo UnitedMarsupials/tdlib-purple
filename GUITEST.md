@@ -883,6 +883,13 @@ the group's "Invite via link"), and one to a public group or channel.
 * Opening `tg://join?invite=<hash>` from a web browser shows the group, or asks "Join <group>?",
   Cancel being the default.
 
+From the other account, send links inviting elsewhere: `https://t.me/addlist/<slug>`,
+`tg://resolve?domain=<public group>&videochat` and `https://t.me/somechannel`.
+
+* After the first two, a notice: "<name> sent you an invitation to a chat folder" (or "to a video
+  chat"), "click to review it in the browser"; the invitation's words are a link, to `https://t.me/`
+  for the `tg:` one as well, which the web browser opens. Nothing follows the channel's link.
+
 ### G8. Muting a member
 
 Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its

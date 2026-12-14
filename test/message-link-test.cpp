@@ -2514,15 +2514,17 @@ TEST_F(ConversationInfoTest, ChosenWhileDisconnected)
     EXPECT_EQ("None.", getInfoTabText(window, 2));
 }
 
-TEST(InviteLink, Recognized)
+TEST(TelegramLink, Recognized)
 {
-    EXPECT_TRUE(isChatInviteLink("https://t.me/+AbCdEf_12"));
-    EXPECT_TRUE(isChatInviteLink("t.me/joinchat/AbCdEf"));
-    EXPECT_TRUE(isChatInviteLink("HTTPS://Telegram.Me/+abc"));
-    EXPECT_TRUE(isChatInviteLink("tg://join?invite=AbCdEf"));
-    // A person's by phone number, a public chat's, and others
-    EXPECT_FALSE(isChatInviteLink("https://t.me/+15551234567"));
-    EXPECT_FALSE(isChatInviteLink("https://t.me/somechannel"));
-    EXPECT_FALSE(isChatInviteLink("https://t.me/joinchat/"));
-    EXPECT_FALSE(isChatInviteLink("https://example.com/+AbCdEf"));
+    EXPECT_TRUE(isTelegramLink("https://t.me/+AbCdEf_12"));
+    EXPECT_TRUE(isTelegramLink("t.me/joinchat/AbCdEf"));
+    EXPECT_TRUE(isTelegramLink("HTTPS://www.Telegram.Me/addlist/abc"));
+    EXPECT_TRUE(isTelegramLink("https://telegram.dog/somechannel"));
+    EXPECT_TRUE(isTelegramLink("tg://join?invite=AbCdEf"));
+    EXPECT_TRUE(isTelegramLink("TG:addlist?slug=abc"));
+    // Telegram's site itself, and others
+    EXPECT_FALSE(isTelegramLink("https://t.me/"));
+    EXPECT_FALSE(isTelegramLink("tg:"));
+    EXPECT_FALSE(isTelegramLink("https://example.com/t.me/+AbCdEf"));
+    EXPECT_FALSE(isTelegramLink("https://telegram.org/apps"));
 }
