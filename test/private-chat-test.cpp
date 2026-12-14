@@ -2768,14 +2768,11 @@ TEST_F(PrivateChatTest, InvitationExpanded)
     const std::string link = "https://t.me/+AbCdEf_12";
     loginWithOneContact();
 
-    auto text = make_object<formattedText>();
-    text->text_ = "Join us: " + link;
-    text->entities_.push_back(make_object<textEntity>(9, link.size(), make_object<textEntityTypeUrl>()));
     tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
-                                                         make_object<messageText>(std::move(text), nullptr, nullptr))));
+                                                         makeTextMessageWithUrls("Join us:", {link}))));
     tgl.verifyRequests({
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>{1}, nullptr, true),
-        make_object<getInternalLinkType>(link)
+        makeGetInternalLinkType(link)
     });
     prpl.verifyEvents(
         ServGotImEvent(connection, purpleUserName(0), "Join us: " + link, PURPLE_MESSAGE_RECV, date)
@@ -2783,8 +2780,8 @@ TEST_F(PrivateChatTest, InvitationExpanded)
 
     // Told after it, once TDLib says it invites to a group, and Telegram what group
     tgl.reply(make_object<ok>());
-    tgl.reply(make_object<internalLinkTypeChatInvite>(link));
-    tgl.verifyRequest(checkChatInviteLink(link));
+    tgl.reply(makeChatInviteLinkType(link));
+    tgl.verifyRequest(*makeCheckChatInviteLink(link));
     auto info = make_object<chatInviteLinkInfo>();
     info->title_        = "Group";
     info->description_  = "About\nmore";
@@ -2797,22 +2794,19 @@ TEST_F(PrivateChatTest, InvitationExpanded)
     ));
 
     // Nothing told once the conversation was closed meanwhile
-    text        = make_object<formattedText>();
-    text->text_ = link;
-    text->entities_.push_back(make_object<textEntity>(0, link.size(), make_object<textEntityTypeUrl>()));
     tgl.update(make_object<updateNewMessage>(makeMessage(2, userIds[0], chatIds[0], false, date,
-                                                         make_object<messageText>(std::move(text), nullptr, nullptr))));
+                                                         makeTextMessageWithUrls("", {link}))));
     tgl.verifyRequests({
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>{2}, nullptr, true),
-        make_object<getInternalLinkType>(link)
+        makeGetInternalLinkType(link)
     });
     prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), link, PURPLE_MESSAGE_RECV, date));
     purple_conversation_destroy(purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM,
                                                                       purpleUserName(0).c_str(), account));
     prpl.discardEvents();
     tgl.reply(make_object<ok>());
-    tgl.reply(make_object<internalLinkTypeChatInvite>(link));
-    tgl.verifyRequest(checkChatInviteLink(link));
+    tgl.reply(makeChatInviteLinkType(link));
+    tgl.verifyRequest(*makeCheckChatInviteLink(link));
     info = make_object<chatInviteLinkInfo>();
     info->title_ = "Group";
     tgl.reply(std::move(info));
@@ -2829,46 +2823,36 @@ TEST_F(PrivateChatTest, OtherInvitationsDescribed)
     loginWithOneContact();
 
     // Of the links, only Telegram's are TDLib's to tell the kind of, each once
-    std::string body = folder + " " + call + " " + channel + " " + site + " " + folder;
-    auto        text = make_object<formattedText>();
-    text->text_ = body;
-    size_t offset = 0;
-    for (const std::string &link: {folder, call, channel, site, folder}) {
-        text->entities_.push_back(make_object<textEntity>(offset, link.size(), make_object<textEntityTypeUrl>()));
-        offset += link.size() + 1;
-    }
-    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date,
-                                                         make_object<messageText>(std::move(text), nullptr, nullptr))));
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        1, userIds[0], chatIds[0], false, date, makeTextMessageWithUrls("", {folder, call, channel, site, folder}))));
     uint64_t channelRequest = tgl.verifyRequests({
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>{1}, nullptr, true),
-        make_object<getInternalLinkType>(folder),
-        make_object<getInternalLinkType>(call),
-        make_object<getInternalLinkType>(channel)
+        makeGetInternalLinkType(folder),
+        makeGetInternalLinkType(call),
+        makeGetInternalLinkType(channel)
     })[3];
     prpl.discardEvents();
     const std::string sender = userFirstNames[0] + " " + userLastNames[0];
 
     // A web link's notice links to it
     tgl.reply(make_object<ok>());
-    tgl.reply(make_object<internalLinkTypeChatFolderInvite>(folder));
+    tgl.reply(makeChatFolderInviteLinkType(folder));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         sender + " sent you <a href=\"" + folder + "\">an invitation to a chat folder</a>; click to review it in "
         "the browser.", PURPLE_MESSAGE_NO_LOG, 0));
 
     // A tg: one's to the web link TDLib makes of it, which a browser opens
-    tgl.reply(make_object<internalLinkTypeVideoChat>("club", "XyZ", false));
-    tgl.verifyRequest(getInternalLink(make_object<internalLinkTypeVideoChat>("club", "XyZ", false), true));
-    tgl.reply(make_object<httpUrl>("https://t.me/club?videochat=XyZ"));
+    tgl.reply(makeVideoChatLinkType("club", "XyZ"));
+    tgl.verifyRequest(*makeGetInternalLink(makeVideoChatLinkType("club", "XyZ"), true));
+    tgl.reply(makeHttpUrl("https://t.me/club?videochat=XyZ"));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         sender + " sent you <a href=\"https://t.me/club?videochat=XyZ\">an invitation to a video chat</a>; click "
         "to review it in the browser.", PURPLE_MESSAGE_NO_LOG, 0));
 
     // A link that invites nowhere is left as it is
-    auto publicChat = make_object<internalLinkTypePublicChat>();
-    publicChat->chat_username_ = "club";
-    tgl.reply(channelRequest, std::move(publicChat));
+    tgl.reply(channelRequest, makePublicChatLinkType("club"));
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 }

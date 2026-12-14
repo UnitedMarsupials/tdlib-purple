@@ -1293,7 +1293,9 @@ static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::stri
         return;
     if (object->get_id() == td::td_api::internalLinkTypeChatInvite::ID) {
         std::string invite = static_cast<const td::td_api::internalLinkTypeChatInvite &>(*object).invite_link_;
-        account.transceiver.sendQuery(td::td_api::make_object<td::td_api::checkChatInviteLink>(invite),
+        auto request          = td::td_api::make_object<td::td_api::checkChatInviteLink>();
+        request->invite_link_ = invite;
+        account.transceiver.sendQuery(std::move(request),
             [&account, chatId, sender, invite](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
                 if (object && (object->get_id() == td::td_api::chatInviteLinkInfo::ID))
                     showInvitation(account, chatId, sender, invite,
@@ -1313,8 +1315,9 @@ static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::stri
         showOtherInvitation(account, chatId, sender, link, kind);
         return;
     }
-    auto request = td::td_api::make_object<td::td_api::getInternalLink>(
-        td::td_api::move_object_as<td::td_api::InternalLinkType>(object), true);
+    auto request      = td::td_api::make_object<td::td_api::getInternalLink>();
+    request->type_    = td::td_api::move_object_as<td::td_api::InternalLinkType>(object);
+    request->is_http_ = true;
     account.transceiver.sendQuery(std::move(request),
         [&account, chatId, sender, link, kind](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             bool web = object && (object->get_id() == td::td_api::httpUrl::ID);
@@ -1339,7 +1342,9 @@ static void expandInvitations(TdAccountData &account, const td::td_api::chat &ch
         const std::string &link = links[i];
         if (!isTelegramLink(link) || (std::find(links.begin(), links.begin() + i, link) != links.begin() + i))
             continue;
-        account.transceiver.sendQuery(td::td_api::make_object<td::td_api::getInternalLinkType>(link),
+        auto request   = td::td_api::make_object<td::td_api::getInternalLinkType>();
+        request->link_ = link;
+        account.transceiver.sendQuery(std::move(request),
             [&account, chatId, sender, link](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
                 linkTypeKnown(account, chatId, sender, link, std::move(object));
             });
