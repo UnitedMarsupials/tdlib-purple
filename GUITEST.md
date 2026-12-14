@@ -862,8 +862,9 @@ someone who is in the group already; and a @username.
   them, the tab says so and suggests the invite link.
 * For the shared name, a list titled "Add to <group>" offers those contacts, with their @username
   or number under each; those ticked, or the one double-clicked, are added.
-* The member already in the group is not offered; with nobody else, the tab says that no one was
-  found, and what Telegram finds people by.
+* The member already in the group is not offered; with nobody else, the tab says that they are
+  in the group already. Typed text matching no one, it says that no one was found, and what
+  Telegram finds people by.
 
 Type a contact's name in another case, or part of it, that only they go by.
 
@@ -893,11 +894,13 @@ front.
   each ticked as it is set.
 * Selected with the keyboard and opened by Shift+F10 or the menu key, the member's menu has "Mute"
   too.
-* Muted in this group, the member's messages make no sound (no `PlayingSoundEvent` on D-Bus) and
-  the tray does not blink for them; other members' still sound.
+* Muted in this group, the member's messages make no sound and the tray does not blink for them;
+  other members' still sound. Listen: `PlayingSoundEvent` still comes on D-Bus, before the sound
+  is called off.
 * Muted everywhere ("Mute <name>") while their IM is closed, the IM opens with Conversation >
   Options > Enable Sounds off, and their messages there make no sound.
 * With mentions muted, their mention of the user is a plain message; `/mute` alone lists both.
 * `/unmute <name> here`, then `/unmute mentions <name> here`, put both back, in any case and
   spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
-  nobody is muted.
+  nobody is muted. The commands' answers are grey, with no time before them (not one of 1969 or
+  1970).

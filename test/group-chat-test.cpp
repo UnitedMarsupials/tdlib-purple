@@ -2154,7 +2154,7 @@ TEST_F(GroupChatTest, MuteMember)
     purple_conv_chat_add_user(PURPLE_CONV_CHAT(conv), purpleUserName(0).c_str(), nullptr, PURPLE_CBFLAGS_NONE, FALSE);
     purple_conv_chat_add_user(PURPLE_CONV_CHAT(conv), purpleUserName(1).c_str(), nullptr, PURPLE_CBFLAGS_NONE, FALSE);
     prpl.discardEvents();
-    const auto notice = static_cast<PurpleMessageFlags>(PURPLE_MESSAGE_SYSTEM | PURPLE_MESSAGE_NO_LOG);
+    const auto notice = PURPLE_MESSAGE_NO_LOG;
 
     prpl.runCommand("mute", conv, {});
     prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, "", "Nobody is muted here.", notice, 0));

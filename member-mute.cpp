@@ -199,11 +199,12 @@ static std::string describeMute(MemberMute mute, bool on = true)
     return std::string();
 }
 
+// An answer to the command, as the plugin's others: unlogged, with no time, which Pidgin leaves out
+// only for one not marked as a system message (it showed the epoch's then)
 static void writeNotice(PurpleConversation *conv, const std::string &text)
 {
     gchar *escaped = g_markup_escape_text(text.c_str(), -1);
-    purple_conversation_write(conv, nullptr, escaped,
-                              static_cast<PurpleMessageFlags>(PURPLE_MESSAGE_SYSTEM | PURPLE_MESSAGE_NO_LOG), 0);
+    purple_conversation_write(conv, nullptr, escaped, PURPLE_MESSAGE_NO_LOG, 0);
     g_free(escaped);
 }
 
