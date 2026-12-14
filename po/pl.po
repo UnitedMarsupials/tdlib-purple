@@ -470,7 +470,7 @@ msgstr "Wyciszeni tutaj:"
 #, c++-format
 msgid ""
 "No member \"{}\" here. Write /mute [mentions] MEMBER [here], or /unmute so."
-msgstr "Brak członka „{}” tutaj. Napisz /mute [mentions] CZŁONEK [here] lub tak samo /unmute."
+msgstr "Brak członka „{}” tutaj. Napisz /mute [mentions] MEMBER [here] lub tak samo /unmute."
 
 #. TRANSLATOR: In-chat notice, after /mute ... here. Argument is the member's name.
 #: ../member-mute.cpp:256
@@ -2656,12 +2656,12 @@ msgid ""
 "mute [mentions] [member] [here]: Silence a group member's messages, or their "
 "mentions of you, everywhere or only in this group; alone, list who is muted "
 "here"
-msgstr "mute [mentions] [członek] [here]: Wycisz wiadomości członka grupy lub jego wzmianki o tobie, wszędzie albo tylko w tej grupie; samo wypisuje, kto jest tu wyciszony"
+msgstr "mute [mentions] [member] [here]: Wycisz wiadomości członka grupy lub jego wzmianki o tobie, wszędzie albo tylko w tej grupie; samo wypisuje, kto jest tu wyciszony"
 
 #. TRANSLATOR: Command description; "unmute [mentions] member [here]" must remain verbatim!
 #: ../tdlib-purple.cpp:1935
 msgid "unmute [mentions] member [here]: Undo /mute"
-msgstr "unmute [mentions] członek [here]: Cofnij /mute"
+msgstr "unmute [mentions] member [here]: Cofnij /mute"
 
 #. TRANSLATOR: Command description, the initial "hangup" must remain verbatim!
 #: ../tdlib-purple.cpp:1941

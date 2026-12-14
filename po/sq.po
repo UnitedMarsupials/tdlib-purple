@@ -468,7 +468,7 @@ msgstr "Të heshtur këtu:"
 #, c++-format
 msgid ""
 "No member \"{}\" here. Write /mute [mentions] MEMBER [here], or /unmute so."
-msgstr "Nuk ka anëtar „{}“ këtu. Shkruani /mute [mentions] ANËTARI [here], ose njëlloj /unmute."
+msgstr "Nuk ka anëtar „{}“ këtu. Shkruani /mute [mentions] MEMBER [here], ose njëlloj /unmute."
 
 #. TRANSLATOR: In-chat notice, after /mute ... here. Argument is the member's name.
 #: ../member-mute.cpp:256
@@ -2646,12 +2646,12 @@ msgid ""
 "mute [mentions] [member] [here]: Silence a group member's messages, or their "
 "mentions of you, everywhere or only in this group; alone, list who is muted "
 "here"
-msgstr "mute [mentions] [anëtari] [here]: Heshtni mesazhet e një anëtari të grupit, ose përmendjet e tij për ju, kudo ose vetëm në këtë grup; vetëm, liston kush është i heshtur këtu"
+msgstr "mute [mentions] [member] [here]: Heshtni mesazhet e një anëtari të grupit, ose përmendjet e tij për ju, kudo ose vetëm në këtë grup; vetëm, liston kush është i heshtur këtu"
 
 #. TRANSLATOR: Command description; "unmute [mentions] member [here]" must remain verbatim!
 #: ../tdlib-purple.cpp:1935
 msgid "unmute [mentions] member [here]: Undo /mute"
-msgstr "unmute [mentions] anëtari [here]: Zhbëj /mute"
+msgstr "unmute [mentions] member [here]: Zhbëj /mute"
 
 #. TRANSLATOR: Command description, the initial "hangup" must remain verbatim!
 #: ../tdlib-purple.cpp:1941

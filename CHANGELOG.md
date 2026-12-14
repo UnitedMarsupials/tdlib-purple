@@ -35,6 +35,10 @@
 - **A closed Telegram tab is no longer taken for shown.** Libpurple registers the conversations' signals only after the protocols are loaded, so the plugin's watch for a conversation's closing was never connected when it was loaded at startup: a closed tab stayed among those shown, its checks of what is in view still running. It is connected at the first login now.
 - **Everyone written with who is not a contact is under "Telegram: not in contacts", also those an earlier version saved as buddies.** Up to 0.9.5, anyone written with was saved in the buddy list as a contact is, in an ordinary group, and 0.9.6 left such buddies there; only those written with since went under "Telegram: not in contacts". Now, at each login, a saved buddy whom Telegram says is not a contact goes there too, no longer saved: one whose chat is in the chat list is there again after every start, as one written with since 0.9.6 is; one whose chat is not leaves the buddy list as Pidgin quits, their messages and log kept. A buddy merged by hand into one contact with other buddies stays as it is, and so do ourselves, as Saved Messages, and deleted accounts.
 
+### Translations
+
+- **Czech, German, Polish, Albanian and Ukrainian are complete again, with the strings 0.9.8 adds: deleting an account's data, muting a member and a group's sounds, replying, inviting to a group and the invitations in messages, a chat's window of information, reporting, and the notes on a downloaded file.** The command syntax in `/mute`'s and `/unmute`'s help stays in English, as the commands take it.
+
 ## 0.9.7 (2026-11-28)
 
 ### Features

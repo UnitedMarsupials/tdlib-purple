@@ -469,7 +469,7 @@ msgstr "Ztlumeno zde:"
 #, c++-format
 msgid ""
 "No member \"{}\" here. Write /mute [mentions] MEMBER [here], or /unmute so."
-msgstr "Žádný člen „{}“ tu není. Napište /mute [mentions] ČLEN [here], nebo stejně /unmute."
+msgstr "Žádný člen „{}“ tu není. Napište /mute [mentions] MEMBER [here], nebo stejně /unmute."
 
 #. TRANSLATOR: In-chat notice, after /mute ... here. Argument is the member's name.
 #: ../member-mute.cpp:256
@@ -2638,12 +2638,12 @@ msgid ""
 "mute [mentions] [member] [here]: Silence a group member's messages, or their "
 "mentions of you, everywhere or only in this group; alone, list who is muted "
 "here"
-msgstr "mute [mentions] [člen] [here]: Ztlumit zprávy člena skupiny, nebo jeho zmínky o vás, všude nebo jen v této skupině; samotné vypíše, kdo je zde ztlumen"
+msgstr "mute [mentions] [member] [here]: Ztlumit zprávy člena skupiny, nebo jeho zmínky o vás, všude nebo jen v této skupině; samotné vypíše, kdo je zde ztlumen"
 
 #. TRANSLATOR: Command description; "unmute [mentions] member [here]" must remain verbatim!
 #: ../tdlib-purple.cpp:1935
 msgid "unmute [mentions] member [here]: Undo /mute"
-msgstr "unmute [mentions] člen [here]: Zrušit /mute"
+msgstr "unmute [mentions] member [here]: Zrušit /mute"
 
 #. TRANSLATOR: Command description, the initial "hangup" must remain verbatim!
 #: ../tdlib-purple.cpp:1941
