@@ -719,6 +719,15 @@ static void compare(const getInternalLinkType &actual, const getInternalLinkType
     COMPARE(link_);
 }
 
+// The link's kind alone: TDLib builds the link of it
+static void compare(const getInternalLink &actual, const getInternalLink &expected)
+{
+    ASSERT_EQ(nullptr == expected.type_, nullptr == actual.type_);
+    if (expected.type_)
+        ASSERT_EQ(expected.type_->get_id(), actual.type_->get_id());
+    COMPARE(is_http_);
+}
+
 static void compare(const getMessageLinkInfo &actual, const getMessageLinkInfo &expected)
 {
     COMPARE(url_);
@@ -931,6 +940,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(searchContacts)
         C(searchChatsOnServer)
         C(getInternalLinkType)
+        C(getInternalLink)
         C(checkChatInviteLink)
         C(getMessageLinkInfo)
         C(joinChat)

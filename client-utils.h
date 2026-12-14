@@ -115,9 +115,9 @@ bool        parseUserPhotoLink(const char *link, std::string &accountName, UserI
 std::string makeInviteActionLink(PurpleAccount *account, bool join, const std::string &inviteLink);
 bool        parseInviteActionLink(const char *link, std::string &accountName, bool &join, std::string &inviteLink);
 
-// Whether the link invites to a group or channel: t.me/+..., t.me/joinchat/... or tg:join?invite=...,
-// not t.me/+<phone number>, which is a person's
-bool        isChatInviteLink(const std::string &link);
+// Whether the link is one of Telegram's, which TDLib knows the kind of: t.me/..., telegram.me/...,
+// tg:...; what kind, an invitation or another, only TDLib tells
+bool        isTelegramLink(const std::string &link);
 // The links in a text, as its entities mark them, in their order
 void        getFormattedTextLinks(const td::td_api::formattedText &text, std::vector<std::string> &links);
 
