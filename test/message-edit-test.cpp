@@ -401,7 +401,7 @@ TEST_F(MessageEditTest, CaptionEditedWhilePictureComes)
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " edited the message from " + messageTime(date) + ": " +
-        markEditVersion("new"),
+        markEditVersion("new", true),
         PURPLE_MESSAGE_SYSTEM, editDate
     ));
 
@@ -569,6 +569,25 @@ TEST_F(MessageEditTest, VersionsFromLog)
     getChangeColors(nullptr, removed, added);
     EXPECT_EQ(formatMessageVersions({sent, edited}, removed, added), getInfoTabText(window, 0));
     EXPECT_NE(std::string::npos, getInfoTabText(window, 0).find("<b>Edited</b>"));
+
+    // Edited again while the window is open, then clicked again: brought up with the new version too
+    setLogContent(
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(" + messageTime(date) +
+        ")</span> <b>Ann:</b></span> old<!--tdlib-message " + std::to_string(messageId) + "--><br>\n"
+        "<span style=\"font-size: smaller\">(" + messageTime(editDate) + ")</span><b> Ann edited the message "
+        "from <a href=\"" + link + "\">" + messageTime(date) + "</a>: <!--tdlib-edit-->new<!--/tdlib-edit--></b><br>\n"
+        "<span style=\"font-size: smaller\">(" + messageTime(editDate + 60) + ")</span><b> Ann edited the "
+        "message from <a href=\"" + link + "\">" + messageTime(date) + "</a>: <!--tdlib-edit-->newer<!--/tdlib-edit-->"
+        "</b><br>\n",
+        date - 100);
+    ASSERT_TRUE(client->showMessageVersions(ChatId::fromString(std::to_string(chatIds[0]).c_str()),
+                                            MessageId::fromString(std::to_string(messageId).c_str())));
+    EXPECT_EQ(window, findInfoWindow(key));
+    MessageVersion newer;
+    newer.when = editDate + 60;
+    newer.html = "newer";
+    newer.edit = true;
+    EXPECT_EQ(formatMessageVersions({sent, edited, newer}, removed, added), getInfoTabText(window, 0));
 
     closeInfoWindow(key);
     setLogContent("", 0);

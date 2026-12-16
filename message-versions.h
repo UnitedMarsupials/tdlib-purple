@@ -22,7 +22,8 @@ struct VersionPart {
     enum class Kind {
         None,        // nothing
         Message,     // the message itself, logged as sent, or again after an edit's notice
-        Edit,        // an edit's notice, giving the new version
+        Edit,        // an edit's notice, giving the new version; or the message, logged as edited already
+        CaptionEdit, // an edit's notice, giving the new caption, the pictures staying as they were
         EditFollows, // an edit's notice, the message following it, logged again as edited
     };
     Kind   kind  = Kind::None;
@@ -31,8 +32,8 @@ struct VersionPart {
 };
 using VersionFinder = std::function<VersionPart(const LoggedLine &line)>;
 
-// The versions, oldest first, of the lines; the pictures of others unreferenced. One that repeats
-// the version before it is left out.
+// The versions, oldest first, of the lines; the pictures of others unreferenced. A new caption goes
+// under the pictures of the version before it. One that repeats the version before it is left out.
 std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, const VersionFinder &find);
 
 // The versions as one page: each under its time, its changes from the one before marked, as an edit

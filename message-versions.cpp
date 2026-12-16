@@ -1,11 +1,34 @@
 #include "message-versions.h"
 #include "client-utils.h"
 #include "translate.h"
+#include <cstdlib>
 
 static void unreferenceImages(const std::vector<int> &imageIds)
 {
     for (int id: imageIds)
         purple_imgstore_unref_by_id(id);
+}
+
+// The pictures of a version, each on a line of its own, for a new caption to go under; those of the
+// image store referenced once more, for the new version to hold
+static std::string takePictures(const MessageVersion &version, std::vector<int> &imageIds)
+{
+    static const char IMG[]    = "<img";
+    static const char IMG_ID[] = "<img id=\"";
+    std::string pictures;
+    for (size_t start = 0; (start = version.html.find(IMG, start)) != std::string::npos; ) {
+        size_t end = version.html.find('>', start);
+        if (end == std::string::npos)
+            break;
+        pictures += version.html.substr(start, end + 1 - start) + "\n";
+        if (version.html.compare(start, sizeof(IMG_ID) - 1, IMG_ID) == 0) {
+            int id = atoi(version.html.c_str() + start + sizeof(IMG_ID) - 1);
+            purple_imgstore_ref_by_id(id);
+            imageIds.push_back(id);
+        }
+        start = end + 1;
+    }
+    return pictures;
 }
 
 std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, const VersionFinder &find)
@@ -28,7 +51,9 @@ std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, c
         version.html     = line.html.substr(part.start, (part.end == std::string::npos) ? std::string::npos
                                                                                         : part.end - part.start);
         version.imageIds = std::move(line.imageIds);
-        version.edit     = (part.kind == VersionPart::Kind::Edit) || editFollows || !versions.empty();
+        version.edit     = (part.kind != VersionPart::Kind::Message) || editFollows || !versions.empty();
+        if ((part.kind == VersionPart::Kind::CaptionEdit) && !versions.empty())
+            version.html = takePictures(versions.back(), version.imageIds) + version.html;
         editFollows      = false;
         // As a message logged again with only its reactions or buttons changed
         if (!versions.empty() && (versions.back().html == version.html)) {

@@ -181,6 +181,7 @@ struct TgMessageInfo {
     bool        redrawn = false; // shown again, as the tab is filled anew: not logged, nothing asked
     bool        logRedrawn = false; // shown so into a tab of a chat with no log yet: logged after all
     bool        picturesComing = false; // shown with stand-ins for pictures fetched: logged once they are
+    bool        edited = false; // edited already as it comes, as one fetched later: its earlier versions unseen
 
     // Who sent it, as a group chat names them: by idNNN, else by name, else "someone"
     const std::string &getGroupchatSender() const

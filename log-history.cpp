@@ -100,7 +100,7 @@ std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logS
         LoggedLine line;
         // At the line's end, past what is parsed by place below
         time_t sentAt = 0;
-        takeLogMarker(html, &line.messageId, &sentAt);
+        takeLogMarker(html, &line.messageId, &sentAt, &line.edited);
         timeStart += sizeof(TIME_START) - 1;
         bool timeOfDay;
         if (!parseLoggedTime(html.substr(timeStart, timeEnd - timeStart), day, line.when, timeOfDay)) {
@@ -130,7 +130,7 @@ std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logS
             }
         }
         unmarkLogOnly(html);
-        takeEditMarkers(html, &line.editStart, &line.editEnd);
+        takeEditMarkers(html, &line.edit);
         line.html = std::move(html);
         lines.push_back(std::move(line));
     }
@@ -166,7 +166,7 @@ static void loadLoggedImages(LoggedLine &line, const std::string &directory)
         g_free(path);
         line.html.replace(start, nameEnd + 1 - start, replacement);
         // What follows has moved
-        for (size_t *offset: {&line.editStart, &line.editEnd})
+        for (size_t *offset: {&line.edit.start, &line.edit.end})
             if ((*offset != std::string::npos) && (*offset > start))
                 *offset = *offset + replacement.size() - (nameEnd + 1 - start);
         start += replacement.size();

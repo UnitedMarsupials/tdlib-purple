@@ -244,13 +244,15 @@ TEST(MessageVersions, FromLog)
         "<span style=\"font-size: smaller\">(11:39:20)</span><b> Bob reacted to the message from <a href=\"" + link + "\">11:39:12</a></b><br>\n"
         "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(11:39:30)</span> <b>Bob:</b></span> Hi<!--tdlib-message 2097152--><br>\n"
         "<span style=\"font-size: smaller\">(11:40:00)</span><b> <!--tdlib-log-only-->Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: <!--tdlib-edit-->Hello, <b>all</b><!--/tdlib-edit--><!--/tdlib-log-only--></b><br>\n"
-        "<span style=\"font-size: smaller\">(11:41:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>:<!--tdlib-edit--><!--/tdlib-edit--></b><br>\n"
+        "<span style=\"font-size: smaller\">(11:41:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>:<!--tdlib-edit-follows--></b><br>\n"
         "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:41:00)</span> <b>Ann:</b></span> Hello, all\n"
-        "<img src='picture.jpg' alt='' /><!--tdlib-message 1048576--><br>\n";
+        "<img src='picture.jpg' alt='' /><!--tdlib-message 1048576 edited--><br>\n"
+        "<span style=\"font-size: smaller\">(11:42:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: <!--tdlib-edit caption-->Bye<!--/tdlib-edit--></b><br>\n"
+        "<span style=\"font-size: smaller\">(11:43:00)</span><b> Ann removed the caption of the message from <a href=\"" + link + "\">11:39:12</a><!--tdlib-edit caption--><!--/tdlib-edit--></b><br>\n";
     MessageId messageId = MessageId::fromString("1048576");
     std::vector<MessageVersion> versions = pickMessageVersions(parseLoggedLines(content, logStart),
         [messageId, &link](const LoggedLine &line) { return findMessageVersion(line, messageId, link); });
-    ASSERT_EQ(4u, versions.size());
+    ASSERT_EQ(6u, versions.size());
     EXPECT_EQ("Hi there", versions[0].html);
     EXPECT_FALSE(versions[0].edit);
     EXPECT_EQ(logStart + 39 * 60 + 12, versions[0].when);
@@ -261,6 +263,24 @@ TEST(MessageVersions, FromLog)
     EXPECT_EQ(logStart + 40 * 60, versions[2].when);
     EXPECT_EQ("Hello, all\n<img src='picture.jpg' alt='' />", versions[3].html);
     EXPECT_TRUE(versions[3].edit);
+    // A new caption, then none, under the picture
+    EXPECT_EQ("<img src='picture.jpg' alt='' />\nBye", versions[4].html);
+    EXPECT_TRUE(versions[4].edit);
+    EXPECT_EQ("<img src='picture.jpg' alt='' />\n", versions[5].html);
+    EXPECT_TRUE(versions[5].edit);
+}
+
+// A message logged as edited already, as when fetched after its edits: no version is the one sent
+TEST(MessageVersions, LoggedEdited)
+{
+    std::string content =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b></span> Hello<!--tdlib-message 1048576 edited--><br>\n";
+    MessageId messageId = MessageId::fromString("1048576");
+    std::vector<MessageVersion> versions = pickMessageVersions(parseLoggedLines(content, time(nullptr)),
+        [messageId](const LoggedLine &line) { return findMessageVersion(line, messageId, "tdlib-message://x"); });
+    ASSERT_EQ(1u, versions.size());
+    EXPECT_TRUE(versions[0].edit);
+    EXPECT_EQ(0u, formatMessageVersions(versions, "#r", "#a").find("<i>Earlier versions are not in the log.</i>"));
 }
 
 TEST(MessageVersions, Formatted)

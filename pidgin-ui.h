@@ -365,10 +365,11 @@ std::string   getInfoTabText(const InfoWindowRef &window, size_t tab);
 // Which of the tab's fillings it is at, counting each time it asks, or is left to ask again; what
 // comes for an earlier is too late
 unsigned      getInfoTabRequest(const InfoWindowRef &window, size_t tab);
+// The window open of the key, if any
+InfoWindowRef findInfoWindow(const std::string &key);
 // For tests, which have no GTK: windows kept unseen, their tabs read and chosen, and closed, as the
 // user would
 void          setInfoWindowsUnseen(bool unseen);
-InfoWindowRef findInfoWindow(const std::string &key);
 void          chooseInfoTab(const InfoWindowRef &window, size_t tab);
 std::string   getInfoTabTitle(const InfoWindowRef &window, size_t tab);
 void          closeInfoWindow(const std::string &key);

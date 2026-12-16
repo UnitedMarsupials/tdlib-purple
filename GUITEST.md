@@ -396,13 +396,16 @@ one of ours, then a picture without a caption; then a message in a private chat.
 
 ### M9. An edited message's versions
 
-Edit a message of ours twice, then edit a picture's caption of ours, or have the other account do
-so. Click "edited" after each.
+Edit a message of ours twice, then edit a picture's caption of ours and remove it, or have the
+other account do so. Click "edited" after each.
 
 * A window opens with the message's versions, oldest first: "Sent", then each "Edited", each with
-  its date and time, and the words added and removed marked as in the tab. The picture's message
-  shows the picture with its caption as sent, then each later caption.
-* Clicked again while open, the window is brought up, not opened twice.
+  its date and time, and the words added and removed marked as in the tab. The picture is shown
+  with each version of its caption, and alone once the caption is removed.
+
+Leave the window open, edit the message once more, and click "edited" again.
+
+* The same window comes up, with the new version too.
 
 ## History
 

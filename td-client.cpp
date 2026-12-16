@@ -3357,8 +3357,13 @@ bool PurpleTdClient::showMessageVersions(ChatId chatId, MessageId messageId)
     std::string title = formatMessage(_("Versions of the message from {}"), formatMessageTime(sent));
     // TRANSLATOR: The only tab of the window of an edited message's versions, which Pidgin does not show as a tab.
     std::vector<std::string> tabs{_("Versions")};
-    openInfoWindow(getVersionsWindowKey(purple_account_get_username(m_account), chatId, messageId), title, tabs,
-                   [html](const InfoWindowRef &window, size_t tab) { setInfoTabText(window, tab, html); });
+    std::string              key = getVersionsWindowKey(purple_account_get_username(m_account), chatId, messageId);
+    InfoWindowRef window = openInfoWindow(key, title, tabs, [html](const InfoWindowRef &window, size_t tab) {
+        setInfoTabText(window, tab, html);
+    });
+    // Open already, it is brought up, with any versions logged since
+    if (!window && (window = findInfoWindow(key)))
+        setInfoTabText(window, 0, html);
     // The window's text holds them by now
     for (const MessageVersion &version: versions)
         for (int id: version.imageIds)
