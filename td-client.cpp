@@ -3335,6 +3335,42 @@ void PurpleTdClient::refreshGroupInfoTab(const td::td_api::chat &chat)
         setInfoTabText(window, 0, makeGroupInfoText(chat));
 }
 
+static std::string getVersionsWindowKey(const std::string &accountName, ChatId chatId, MessageId messageId)
+{
+    return "versions/" + accountName + "/" + std::to_string(chatId.value()) + "/" +
+           std::to_string(messageId.value());
+}
+
+bool PurpleTdClient::showMessageVersions(ChatId chatId, MessageId messageId)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    PurpleConversation     *conv = chat ? findMessageConversation(m_data, *chat) : nullptr;
+    if (!conv || !canShowInfoWindows())
+        return false;
+    std::vector<MessageVersion> versions = getMessageVersions(m_data, chatId, messageId);
+    std::string removedColor, addedColor;
+    getChangeColors(conv, removedColor, addedColor);
+    std::string html = formatMessageVersions(versions, removedColor, addedColor);
+    const ShownMessage *shown = m_data.findShownMessage(chatId, messageId);
+    time_t              sent  = shown ? shown->timestamp : versions.empty() ? 0 : versions.front().when;
+    // TRANSLATOR: Title of the window of an edited message's versions. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
+    std::string title = formatMessage(_("Versions of the message from {}"), formatMessageTime(sent));
+    // TRANSLATOR: The only tab of the window of an edited message's versions, which Pidgin does not show as a tab.
+    std::vector<std::string> tabs{_("Versions")};
+    std::string              key = getVersionsWindowKey(purple_account_get_username(m_account), chatId, messageId);
+    InfoWindowRef window = openInfoWindow(key, title, tabs, [html](const InfoWindowRef &window, size_t tab) {
+        setInfoTabText(window, tab, html);
+    });
+    // Open already, it is brought up, with any versions logged since
+    if (!window && (window = findInfoWindow(key)))
+        setInfoTabText(window, 0, html);
+    // The window's text holds them by now
+    for (const MessageVersion &version: versions)
+        for (int id: version.imageIds)
+            purple_imgstore_unref_by_id(id);
+    return true;
+}
+
 bool PurpleTdClient::showChatInfo(ChatId chatId)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);

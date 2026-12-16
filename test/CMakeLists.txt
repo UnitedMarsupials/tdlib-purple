@@ -55,6 +55,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../member-mute.cpp
     ../invitee-chooser.cpp
     ../log-history.cpp
+    ../message-versions.cpp
     ../clipboard.cpp
     ../thumbnail.cpp
     ../rich-message.cpp

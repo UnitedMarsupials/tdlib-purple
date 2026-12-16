@@ -100,6 +100,7 @@ add_library(telegram-tdlib SHARED
     member-mute.cpp
     invitee-chooser.cpp
     log-history.cpp
+    message-versions.cpp
     clipboard.cpp
     thumbnail.cpp
     rich-message.cpp

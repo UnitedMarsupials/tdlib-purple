@@ -172,6 +172,7 @@ FRONT_END_FUNCTION(gtk_notebook_append_page);
 FRONT_END_FUNCTION(gtk_notebook_set_tab_label_text);
 FRONT_END_FUNCTION(gtk_notebook_page_num);
 FRONT_END_FUNCTION(gtk_notebook_get_n_pages);
+FRONT_END_FUNCTION(gtk_notebook_set_show_tabs);
 FRONT_END_FUNCTION(gtk_menu_reorder_child);
 FRONT_END_FUNCTION(pidgin_create_imhtml);
 FRONT_END_FUNCTION(gtk_imhtml_set_format_functions);
@@ -427,6 +428,19 @@ static std::string tintBackground(GtkIMHtml *imhtml, guint16 red, guint16 green,
     return color;
 }
 
+void getChangeColors(PurpleConversation *conv, std::string &removedColor, std::string &addedColor)
+{
+    GtkIMHtml *imhtml = getIMHtml(conv);
+    if (imhtml) {
+        removedColor = tintBackground(imhtml, 0xFFFF, 0, 0);
+        addedColor   = tintBackground(imhtml, 0, 0xC0C0, 0);
+    } else {
+        // As those on a white background
+        removedColor = "#ffaaaa";
+        addedColor   = "#aaffaa";
+    }
+}
+
 static std::string formatEditedText(GtkIMHtml *imhtml, const EditedText &edited)
 {
     if (!edited.marked)
@@ -503,7 +517,8 @@ static gboolean displayingMessage(PurpleAccount *account, const char *, char **m
     // For the log only, which has it by now; nothing is shown if that was all
     std::string html = *message;
     bool        logOnly = takeLogOnly(html);
-    if (takeLogMarker(html) || logOnly) {
+    bool        marked  = takeLogMarker(html);
+    if (takeEditMarkers(html) || marked || logOnly) {
         g_free(*message);
         *message = g_strdup(html.c_str());
     }
@@ -5086,6 +5101,9 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
         window->pages.push_back(page);
         window->texts.push_back(text);
     }
+    // One page needs no tab to choose it by
+    if ((tabs.size() == 1) && LOOK_UP(gtk_notebook_set_show_tabs))
+        p_gtk_notebook_set_show_tabs(reinterpret_cast<GtkNotebook *>(window->notebook), FALSE);
     p_gtk_container_add(reinterpret_cast<GtkContainer *>(window->window), window->notebook);
     p_g_signal_connect_data(window->window, "destroy", G_CALLBACK(infoWindowDestroyed), new std::string(key),
                             deleteInfoWindowKey, GConnectFlags(0));
@@ -5421,6 +5439,12 @@ void setChangesMarked(PurpleConversation *, MessageId, bool)
 
 void strikeOutMessage(PurpleConversation *, MessageId)
 {
+}
+
+void getChangeColors(PurpleConversation *, std::string &removedColor, std::string &addedColor)
+{
+    removedColor = "#ffaaaa";
+    addedColor   = "#aaffaa";
 }
 
 void removeMessage(PurpleConversation *, MessageId)

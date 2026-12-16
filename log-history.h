@@ -7,14 +7,25 @@
 #include <vector>
 
 // A line of a conversation's log, as Pidgin's HTML logger writes them
+// What an edit's notice in the log says of the message's new version: where in the notice it is,
+// if it gives it, and whether it is only the caption; or that the message follows, logged again
+struct EditMarking {
+    size_t start   = std::string::npos;
+    size_t end     = std::string::npos;
+    bool   caption = false;
+    bool   follows = false;
+};
+
 struct LoggedLine {
     time_t           when = 0;
     std::string      html;            // as logged, the time and sender included, the line break not
     bool             message = false; // someone's message, rather than a notice
     MessageId        messageId;       // which message it is, if the log says
+    bool             edited = false;  // a message logged as edited already, its earlier versions not logged
     size_t           bodyStart = 0;   // where the message's own text starts in html, past its header
     std::vector<int> imageIds;        // pictures of the image store it shows, to unreference once shown
     bool             closing = false; // the last of a log Pidgin has closed, as the account signed off
+    EditMarking      edit;            // an edit's notice, as the log marks it
 };
 
 // The lines of a log in Pidgin's HTML, its session begun at logStart: times of day go on from that

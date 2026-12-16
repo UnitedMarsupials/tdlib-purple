@@ -394,6 +394,19 @@ one of ours, then a picture without a caption; then a message in a private chat.
 * Edit the reply sent, changing one word: the "> name wrote:" lines over it, and their link, are
   left as they were, and only that word is marked as changed.
 
+### M9. An edited message's versions
+
+Edit a message of ours twice, then edit a picture's caption of ours and remove it, or have the
+other account do so. Click "edited" after each.
+
+* A window opens with the message's versions, oldest first: "Sent", then each "Edited", each with
+  its date and time, and the words added and removed marked as in the tab. The picture is shown
+  with each version of its caption, and alone once the caption is removed.
+
+Leave the window open, edit the message once more, and click "edited" again.
+
+* The same window comes up, with the new version too.
+
 ## History
 
 ### H1. Opening a chat
@@ -454,6 +467,12 @@ Send a message, delete it, then close the chat's tab and open it again, or quit 
 
 Since: ours were logged before Telegram gave them their lasting ids, so the log could not tell
 which they were, and they came back as if never deleted.
+
+Do the same with a picture with a caption, or a forwarded message.
+
+* It comes back whole, struck out: its header, picture and caption, not only its first line.
+
+Since: only the first line of a message logged on several lines came back, not known as deleted.
 
 ### H5. A tab short of the newest
 

@@ -2,6 +2,7 @@
 #define _CLIENT_UTILS_H
 
 #include "account-data.h"
+#include "log-history.h"
 #include <purple.h>
 #include <thread>
 
@@ -128,22 +129,39 @@ bool        jumpLinksEnabled();
 void        setJumpLinksEnabled(bool enabled);
 std::string linkToMessage(PurpleAccount *account, ChatId chatId, MessageId messageId,
                           const std::string &markup);
+// The address of the link to a message, as linkToMessage makes it
+std::string getJumpLinkAddress(PurpleAccount *account, ChatId chatId, MessageId messageId);
+// The markup as a link to the window of an edited message's versions; given back as it is where
+// links to messages cannot work
+std::string linkToMessageVersions(PurpleAccount *account, ChatId chatId, MessageId messageId,
+                                  const std::string &markup);
 // Put after a message's text, for the log to say which message it is: a comment, which Pidgin's
 // log viewer does not show, and which Pidgin's conversation window is not given; Finch shows no
 // markup. Not where it would go on to other clients, as from BitlBee; enabled when the plugin loads.
 bool        logMarkersEnabled();
 void        setLogMarkersEnabled(bool enabled);
-// With the time the message was sent at, where it is logged later than that
-std::string makeLogMarker(MessageId messageId, time_t sentAt = 0);
-// Takes the marker out of a message's markup, telling which message it is, if it has one, and when
-// it was sent, if it says (or 0)
-bool        takeLogMarker(std::string &html, MessageId *messageId = nullptr, time_t *sentAt = nullptr);
+// With the time the message was sent at, where it is logged later than that; and whether it had
+// been edited already, as one fetched after its edits, which then are not in the log
+std::string makeLogMarker(MessageId messageId, time_t sentAt = 0, bool edited = false);
+// Takes the marker out of a message's markup, telling which message it is, if it has one, when it
+// was sent, if it says (or 0), and whether it had been edited
+bool        takeLogMarker(std::string &html, MessageId *messageId = nullptr, time_t *sentAt = nullptr,
+                          bool *edited = nullptr);
 // Markup for the log only, which Pidgin's tab leaves out
 std::string makeLogOnly(const std::string &html);
 // Takes what is for the log only out of a message's markup; false if there was none
 bool        takeLogOnly(std::string &html);
 // Takes the markers of what is for the log only out, leaving what they enclose
 void        unmarkLogOnly(std::string &html);
+// Around the new version an edit's notice gives, for the log to say where it is: the message's text,
+// or its caption, its pictures staying as they were (empty if removed). Given back as it is where
+// log markers are not used.
+std::string markEditVersion(const std::string &html, bool caption = false);
+// Put in an edit's notice after which the message is logged again, as edited; empty where log
+// markers are not used
+std::string markEditFollows();
+// Takes those markers out, telling where what they enclosed is now; false if there were none
+bool        takeEditMarkers(std::string &html, EditMarking *marking = nullptr);
 // The new version of an edited message's text, its words compared with those of the previous one
 // (plain text), as wdiff does: removed words put back where they were, on the one background
 // color, and added ones on the other
@@ -155,6 +173,9 @@ std::string getHtmlWords(const std::string &html);
 // Whether the link is a jump to a message, and to which
 bool        parseJumpLink(const char *link, std::string &accountName, ChatId &chatId,
                           MessageId &messageId);
+// Whether the link is to the window of a message's versions, and of which
+bool        parseVersionsLink(const char *link, std::string &accountName, ChatId &chatId,
+                              MessageId &messageId);
 
 std::string getDownloadXferPeerName(ChatId chatId,
                                     const TgMessageInfo &message,

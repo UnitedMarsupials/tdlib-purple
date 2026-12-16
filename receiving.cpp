@@ -11,6 +11,7 @@
 #include "call.h"
 #include "pidgin-ui.h"
 #include "log-history.h"
+#include "message-versions.h"
 #include "member-mute.h"
 #include <algorithm>
 #include <cmath>
@@ -891,7 +892,7 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     // tab of Pidgin's may be filled from the log later
     std::string marked;
     if (text && loggedId.valid() && sent && logMarkersEnabled()) {
-        marked = text + makeLogMarker(loggedId);
+        marked = text + makeLogMarker(loggedId, 0, message.edited);
         text   = marked.c_str();
     }
 
@@ -1979,10 +1980,12 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
     } else if (fullMessage.captionOnly && fileInfo.caption.empty()) {
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-            notice = formatMessage(_("The caption of the message from {0} was removed"), sentAt);
+            notice = formatMessage(_("The caption of the message from {0} was removed"), sentAt) +
+                     markEditVersion("", true);
         else
             // TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-            notice = formatMessage(_("{0} removed the caption of the message from {1}"), {sender, sentAt});
+            notice = formatMessage(_("{0} removed the caption of the message from {1}"), {sender, sentAt}) +
+                     markEditVersion("", true);
     } else if (fullMessage.captionOnly || (content.get_id() == td::td_api::messageText::ID)) {
         const td::td_api::messageText *text = nullptr;
         if (content.get_id() == td::td_api::messageText::ID)
@@ -2006,19 +2009,21 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
         }
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and the message's new text.
-            notice = formatMessage(_("The message from {0} was edited: {1}"), {sentAt, newText});
+            notice = formatMessage(_("The message from {0} was edited: {1}"),
+                                   {sentAt, markEditVersion(newText, fullMessage.captionOnly)});
         else
             // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the message was sent at, as the conversation window shows it, and the message's new text.
-            notice = formatMessage(_("{0} edited the message from {1}: {2}"), {sender, sentAt, newText});
+            notice = formatMessage(_("{0} edited the message from {1}: {2}"),
+                                   {sender, sentAt, markEditVersion(newText, fullMessage.captionOnly)});
         if (fullMessage.replacing)
             notice = makeLogOnly(notice);
     } else {
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel, followed by the message as edited. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-            notice = formatMessage(_("The message from {0} was edited:"), sentAt);
+            notice = formatMessage(_("The message from {0} was edited:"), sentAt) + markEditFollows();
         else
             // TRANSLATOR: In-chat notification, followed by the message as edited. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-            notice = formatMessage(_("{0} edited the message from {1}:"), {sender, sentAt});
+            notice = formatMessage(_("{0} edited the message from {1}:"), {sender, sentAt}) + markEditFollows();
         complete = false;
     }
     showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
@@ -2424,14 +2429,17 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
     ButtonsLine   buttonsLine(account, chat, messageInfo.id, message.reply_markup_.get());
     // All its parts, notices included, are the message, and its menu goes before the first. An edit
     // goes over the earlier version, saying it was edited.
+    // The note links to the message's versions, as the log has them
     std::string editNote;
-    if (fullMessage.replacing && !fullMessage.refreshing)
+    if (fullMessage.replacing && !fullMessage.refreshing) {
+        const char *edited = fullMessage.formattingOnly ?
+                             // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
+                             _("formatting edited") :
+                             // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
+                             _("edited");
         editNote = formatMessage(" <font size=\"2\"><i>({})</i></font>",
-                                 std::string(fullMessage.formattingOnly ?
-                                             // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
-                                             _("formatting edited") :
-                                             // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
-                                             _("edited")));
+                                 linkToMessageVersions(account.purpleAccount, getId(chat), messageInfo.id, edited));
+    }
     MessageMarkScope markScope(messageInfo.id, fullMessage.replacing ? editNote.c_str() : nullptr, true,
                                message.content_->get_id() == td::td_api::messageText::ID);
     FileInfo fileInfo;
@@ -2856,6 +2864,7 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
                                                               variants);
     }
     messageInfo.timestamp        = message->date_;
+    messageInfo.edited           = (message->edit_date_ != 0);
     messageInfo.outgoing         = message->is_outgoing_;
     messageInfo.sentLocally      = (message->sending_state_ != nullptr);
     messageInfo.repliedMessageId = getReplyMessageId(*message);
@@ -4178,6 +4187,71 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
                 purple_imgstore_unref_by_id(id);
     }
     return lines;
+}
+
+// What of the logged line is a version of the message: the message itself, by its marker, as an
+// edit if logged as edited already; or the notice of an edit, by its link to the message, the new
+// version marked, or, as logged before it was, past the link: "…</a>: new version</b>", or
+// "…</a>:</b>" with the message logged again next
+VersionPart findMessageVersion(const LoggedLine &line, MessageId messageId, const std::string &linkAddress)
+{
+    VersionPart part;
+    if (line.message) {
+        if (line.messageId == messageId) {
+            part.kind  = line.edited ? VersionPart::Kind::Edit : VersionPart::Kind::Message;
+            part.start = line.bodyStart;
+        }
+        return part;
+    }
+    size_t linkAt = line.html.find("href=\"" + linkAddress + "\"");
+    if (linkAt == std::string::npos)
+        return part;
+    if (line.edit.follows) {
+        part.kind = VersionPart::Kind::EditFollows;
+        return part;
+    }
+    if (line.edit.start != std::string::npos) {
+        part.kind  = line.edit.caption ? VersionPart::Kind::CaptionEdit : VersionPart::Kind::Edit;
+        part.start = line.edit.start;
+        part.end   = line.edit.end;
+        return part;
+    }
+    static const char AFTER_LINK[]  = "</a>:";
+    static const char NOTICE_END[]  = "</b>";
+    size_t            after = line.html.find(AFTER_LINK, linkAt);
+    if (after == std::string::npos)
+        return part;
+    after += sizeof(AFTER_LINK) - 1;
+    size_t end = line.html.size();
+    if ((end >= after + sizeof(NOTICE_END) - 1) &&
+        (line.html.compare(end - (sizeof(NOTICE_END) - 1), std::string::npos, NOTICE_END) == 0))
+        end -= sizeof(NOTICE_END) - 1;
+    if (after == end)
+        part.kind = VersionPart::Kind::EditFollows;
+    else if (line.html[after] == ' ') {
+        part.kind  = VersionPart::Kind::Edit;
+        part.start = after + 1;
+        part.end   = end;
+    }
+    return part;
+}
+
+std::vector<MessageVersion> getMessageVersions(TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    const td::td_api::chat *chat = account.getChat(chatId);
+    PurpleConversation     *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+    if (!conv)
+        return {};
+    // From a little before it was sent, if known, as our own may be logged as sent; else all of the log
+    enum { BEFORE_SENT = 60 };
+    const ShownMessage *shown = account.findShownMessage(chatId, messageId);
+    time_t              since = (shown && (shown->timestamp > BEFORE_SENT)) ? shown->timestamp - BEFORE_SENT : 0;
+    std::string         link  = getJumpLinkAddress(account.purpleAccount, chatId, messageId);
+    return pickMessageVersions(readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
+                                               purple_conversation_get_name(conv), since),
+                               [messageId, &link](const LoggedLine &line) {
+                                   return findMessageVersion(line, messageId, link);
+                               });
 }
 
 static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::td_api::chat &chat,

@@ -47,28 +47,60 @@ static time_t nextDay(time_t when)
     return mktime(&date);
 }
 
+// Where the time of a logged line ends, if the line starts one
+static size_t findTimeEnd(const std::string &line)
+{
+    size_t timeStart = line.find(TIME_START);
+    // Past the sender's color, if any
+    if ((timeStart == std::string::npos) || (timeStart > 32))
+        return std::string::npos;
+    return line.find(TIME_END, timeStart);
+}
+
+// The document's own lines after those it logs, as Pidgin ends it
+static bool endsDocument(const std::string &line)
+{
+    return (line == "</p>") || (line == "</body>") || (line == "</html>");
+}
+
+// Each logged as it was written: a message of several lines, as one with a picture, goes on in lines
+// of its own, with no time, until the next that has one; the document's own lines are before them
+// and after them
+static std::vector<std::string> splitLoggedLines(const std::string &content)
+{
+    std::vector<std::string> logged;
+    bool                     inLine = false;
+    for (size_t start = 0, end; start < content.size(); start = end + 1) {
+        end = content.find('\n', start);
+        if (end == std::string::npos)
+            end = content.size();
+        std::string line = content.substr(start, end - start);
+        if (findTimeEnd(line) != std::string::npos) {
+            logged.push_back(std::move(line));
+            inLine = true;
+        } else if (inLine && !endsDocument(line))
+            logged.back() += '\n' + line;
+        else
+            inLine = false;
+    }
+    return logged;
+}
+
 std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logStart)
 {
     std::vector<LoggedLine> lines;
     time_t day    = logStart;
     time_t latest = logStart;
-    for (size_t start = 0, end; start < content.size(); start = end + 1) {
-        end = content.find('\n', start);
-        if (end == std::string::npos)
-            end = content.size();
-        std::string html = content.substr(start, end - start);
-        size_t      timeStart = html.find(TIME_START);
-        size_t      timeEnd   = (timeStart == std::string::npos) ? std::string::npos : html.find(TIME_END, timeStart);
-        // The document's own lines, around those it logs
-        if ((timeEnd == std::string::npos) || (timeStart > 32))
-            continue;
+    for (std::string &html: splitLoggedLines(content)) {
+        size_t timeEnd   = findTimeEnd(html);
+        size_t timeStart = html.find(TIME_START);
         if ((html.size() >= 4) && (html.compare(html.size() - 4, 4, "<br>") == 0))
             html.erase(html.size() - 4);
 
         LoggedLine line;
         // At the line's end, past what is parsed by place below
         time_t sentAt = 0;
-        takeLogMarker(html, &line.messageId, &sentAt);
+        takeLogMarker(html, &line.messageId, &sentAt, &line.edited);
         timeStart += sizeof(TIME_START) - 1;
         bool timeOfDay;
         if (!parseLoggedTime(html.substr(timeStart, timeEnd - timeStart), day, line.when, timeOfDay)) {
@@ -98,6 +130,7 @@ std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logS
             }
         }
         unmarkLogOnly(html);
+        takeEditMarkers(html, &line.edit);
         line.html = std::move(html);
         lines.push_back(std::move(line));
     }
@@ -132,6 +165,10 @@ static void loadLoggedImages(LoggedLine &line, const std::string &directory)
             replacement = "<img";
         g_free(path);
         line.html.replace(start, nameEnd + 1 - start, replacement);
+        // What follows has moved
+        for (size_t *offset: {&line.edit.start, &line.edit.end})
+            if ((*offset != std::string::npos) && (*offset > start))
+                *offset = *offset + replacement.size() - (nameEnd + 1 - start);
         start += replacement.size();
     }
 }

@@ -142,6 +142,9 @@ public:
     // What is known of the chat, and its messages of each kind, in a window of tabs, where there is
     // one, as in Pidgin; false where there is not
     bool showChatInfo(ChatId chatId);
+    // The message's versions, as its conversation's log has them, in a window, where there is one, as
+    // in Pidgin; false where there is not
+    bool showMessageVersions(ChatId chatId, MessageId messageId);
     // The user's profile photos, newest first, as Telegram keeps them; none if it would not tell, or
     // took too long
     void fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done);

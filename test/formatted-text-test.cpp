@@ -2,6 +2,7 @@
 #include "receiving.h"
 #include "client-utils.h"
 #include "log-history.h"
+#include "message-versions.h"
 
 // Telegram's formatting, as markup Pidgin draws
 TEST(FormattedText, Entities)
@@ -190,6 +191,120 @@ TEST(LoggedLines, SentLater)
     ASSERT_EQ(written, lines[1].when);
     ASSERT_EQ(std::string("Bye"), lines[1].html.substr(lines[1].bodyStart));
     ASSERT_EQ(logStart + 6 * 60, lines[2].when);
+}
+
+TEST(LoggedLines, SeveralLinesLong)
+{
+    // A message of several lines, its picture on the second and its marker at the end of the last;
+    // then the document's end, which is no part of it
+    struct tm start = {};
+    start.tm_year  = 2026 - 1900;
+    start.tm_mon   = 11;
+    start.tm_mday  = 16;
+    start.tm_hour  = 11;
+    start.tm_isdst = -1;
+    time_t      logStart = mktime(&start);
+    std::string content =
+        "<html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=UTF-8\"></head><body>\n"
+        "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(11:39:49)</span> <b>Me:</b></span> Forwarded:\n"
+        "<img src='picture.jpg' alt='' />\n"
+        "A caption<!--tdlib-message 36252418048--><br>\n"
+        "<span style=\"font-size: smaller\">(11:40:39)</span><b> The message was deleted</b><br>\n"
+        "</p>\n"
+        "</body>\n"
+        "</html>\n";
+    std::vector<LoggedLine> lines = parseLoggedLines(content, logStart);
+    ASSERT_EQ(2u, lines.size());
+
+    ASSERT_TRUE(lines[0].message);
+    ASSERT_EQ(36252418048, lines[0].messageId.value());
+    ASSERT_EQ(std::string("Forwarded:\n<img src='picture.jpg' alt='' />\nA caption"),
+              lines[0].html.substr(lines[0].bodyStart));
+    ASSERT_EQ(std::string("<span style=\"font-size: smaller\">(11:40:39)</span><b> The message was deleted</b>"),
+              lines[1].html);
+    ASSERT_TRUE(lines[1].closing);
+}
+
+// A message's versions in the log: as sent; edited, as logged before the new version was marked; a
+// reaction to it and another message, which are none; edited, marked; then edited past its text, the
+// message logged again after the notice
+TEST(MessageVersions, FromLog)
+{
+    struct tm start = {};
+    start.tm_year  = 2026 - 1900;
+    start.tm_mon   = 11;
+    start.tm_mday  = 16;
+    start.tm_hour  = 11;
+    start.tm_isdst = -1;
+    time_t      logStart = mktime(&start);
+    std::string link     = "tdlib-message://%2B1/5/1048576";
+    std::string content =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b></span> Hi there<!--tdlib-message 1048576--><br>\n"
+        "<span style=\"font-size: smaller\">(11:39:14)</span><b> <!--tdlib-log-only-->Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: Hello there<!--/tdlib-log-only--></b><br>\n"
+        "<span style=\"font-size: smaller\">(11:39:20)</span><b> Bob reacted to the message from <a href=\"" + link + "\">11:39:12</a></b><br>\n"
+        "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(11:39:30)</span> <b>Bob:</b></span> Hi<!--tdlib-message 2097152--><br>\n"
+        "<span style=\"font-size: smaller\">(11:40:00)</span><b> <!--tdlib-log-only-->Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: <!--tdlib-edit-->Hello, <b>all</b><!--/tdlib-edit--><!--/tdlib-log-only--></b><br>\n"
+        "<span style=\"font-size: smaller\">(11:41:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>:<!--tdlib-edit-follows--></b><br>\n"
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:41:00)</span> <b>Ann:</b></span> Hello, all\n"
+        "<img src='picture.jpg' alt='' /><!--tdlib-message 1048576 edited--><br>\n"
+        "<span style=\"font-size: smaller\">(11:42:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: <!--tdlib-edit caption-->Bye<!--/tdlib-edit--></b><br>\n"
+        "<span style=\"font-size: smaller\">(11:43:00)</span><b> Ann removed the caption of the message from <a href=\"" + link + "\">11:39:12</a><!--tdlib-edit caption--><!--/tdlib-edit--></b><br>\n";
+    MessageId messageId = MessageId::fromString("1048576");
+    std::vector<MessageVersion> versions = pickMessageVersions(parseLoggedLines(content, logStart),
+        [messageId, &link](const LoggedLine &line) { return findMessageVersion(line, messageId, link); });
+    ASSERT_EQ(6u, versions.size());
+    EXPECT_EQ("Hi there", versions[0].html);
+    EXPECT_FALSE(versions[0].edit);
+    EXPECT_EQ(logStart + 39 * 60 + 12, versions[0].when);
+    EXPECT_EQ("Hello there", versions[1].html);
+    EXPECT_TRUE(versions[1].edit);
+    EXPECT_EQ("Hello, <b>all</b>", versions[2].html);
+    EXPECT_TRUE(versions[2].edit);
+    EXPECT_EQ(logStart + 40 * 60, versions[2].when);
+    EXPECT_EQ("Hello, all\n<img src='picture.jpg' alt='' />", versions[3].html);
+    EXPECT_TRUE(versions[3].edit);
+    // A new caption, then none, under the picture
+    EXPECT_EQ("<img src='picture.jpg' alt='' />\nBye", versions[4].html);
+    EXPECT_TRUE(versions[4].edit);
+    EXPECT_EQ("<img src='picture.jpg' alt='' />\n", versions[5].html);
+    EXPECT_TRUE(versions[5].edit);
+}
+
+// A message logged as edited already, as when fetched after its edits: no version is the one sent
+TEST(MessageVersions, LoggedEdited)
+{
+    std::string content =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b></span> Hello<!--tdlib-message 1048576 edited--><br>\n";
+    MessageId messageId = MessageId::fromString("1048576");
+    std::vector<MessageVersion> versions = pickMessageVersions(parseLoggedLines(content, time(nullptr)),
+        [messageId](const LoggedLine &line) { return findMessageVersion(line, messageId, "tdlib-message://x"); });
+    ASSERT_EQ(1u, versions.size());
+    EXPECT_TRUE(versions[0].edit);
+    EXPECT_EQ(0u, formatMessageVersions(versions, "#r", "#a").find("<i>Earlier versions are not in the log.</i>"));
+}
+
+TEST(MessageVersions, Formatted)
+{
+    MessageVersion sent, edited;
+    sent.when   = 10001;
+    sent.html   = "Hi there";
+    edited.when = 10100;
+    edited.html = "Hello there";
+    edited.edit = true;
+    std::string marked = markChanges("Hi there", "Hello there", "#r", "#a");
+    auto timeOf = [](time_t when) {
+        struct tm local;
+        localtime_r(&when, &local);
+        return std::string(purple_date_format_long(&local));
+    };
+    EXPECT_EQ("<font size=\"2\">(" + timeOf(10001) + ")</font> <b>Sent</b><br>Hi there<br><br>"
+              "<font size=\"2\">(" + timeOf(10100) + ")</font> <b>Edited</b><br>" + marked + "<br><br>",
+              formatMessageVersions({sent, edited}, "#r", "#a"));
+
+    // The message as sent not logged: said so, before the edit, which is marked against nothing
+    EXPECT_EQ("<i>Earlier versions are not in the log.</i><br><br>"
+              "<font size=\"2\">(" + timeOf(10100) + ")</font> <b>Edited</b><br>Hello there<br><br>",
+              formatMessageVersions({edited}, "#r", "#a"));
 }
 
 TEST(LoggedLines, StillOpen)

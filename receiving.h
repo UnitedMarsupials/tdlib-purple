@@ -3,6 +3,7 @@
 
 #include "account-data.h"
 #include "log-history.h"
+#include "message-versions.h"
 #include <purple.h>
 #include <map>
 
@@ -113,6 +114,10 @@ time_t getLoggedLinesSince(const std::vector<td::td_api::object_ptr<td::td_api::
 std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
                                         const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
                                         bool stopsShort, bool keepDeleted, MessageId after, time_t afterDate);
+// What of a logged line is a version of the message, the link to it being as given
+VersionPart findMessageVersion(const LoggedLine &line, MessageId messageId, const std::string &linkAddress);
+// The message's versions, as its conversation's log has them, oldest first
+std::vector<MessageVersion> getMessageVersions(TdAccountData &account, ChatId chatId, MessageId messageId);
 // Logs those still awaiting their pictures as they were shown, as the account goes
 void logMessagesAwaitingPictures(TdAccountData &account);
 // The chat's conversation, if it is open; none is opened

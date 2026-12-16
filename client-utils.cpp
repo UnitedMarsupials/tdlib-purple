@@ -2115,6 +2115,23 @@ std::string linkToMessage(PurpleAccount *account, ChatId chatId, MessageId messa
     return "<a href=\"" + makeLink(JUMP_LINK_SCHEME, account, chatId, messageId) + "\">" + markup + "</a>";
 }
 
+static const char VERSIONS_PATH[] = "versions";
+
+std::string getJumpLinkAddress(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    return makeLink(JUMP_LINK_SCHEME, account, chatId, messageId);
+}
+
+// tdlib-message://<account>/<chat id>/<message id>/versions
+std::string linkToMessageVersions(PurpleAccount *account, ChatId chatId, MessageId messageId,
+                                  const std::string &markup)
+{
+    if (!g_jumpLinksEnabled || !chatId.valid() || !messageId.valid())
+        return markup;
+    return "<a href=\"" + makeLink(JUMP_LINK_SCHEME, account, chatId, messageId) + "/" + VERSIONS_PATH + "\">" +
+           markup + "</a>";
+}
+
 static const char LOG_MARKER_START[] = "<!--tdlib-message ";
 static const char LOG_MARKER_END[]   = "-->";
 
@@ -2130,15 +2147,19 @@ void setLogMarkersEnabled(bool enabled)
     g_logMarkersEnabled = enabled;
 }
 
-std::string makeLogMarker(MessageId messageId, time_t sentAt)
+static const char LOG_MARKER_EDITED[] = "edited";
+
+std::string makeLogMarker(MessageId messageId, time_t sentAt, bool edited)
 {
     std::string marker = LOG_MARKER_START + std::to_string(messageId.value());
     if (sentAt)
         marker += " " + std::to_string(sentAt);
+    if (edited)
+        marker += std::string(" ") + LOG_MARKER_EDITED;
     return marker + LOG_MARKER_END;
 }
 
-bool takeLogMarker(std::string &html, MessageId *messageId, time_t *sentAt)
+bool takeLogMarker(std::string &html, MessageId *messageId, time_t *sentAt, bool *edited)
 {
     size_t start = html.find(LOG_MARKER_START);
     size_t end   = (start == std::string::npos) ? std::string::npos : html.find(LOG_MARKER_END, start);
@@ -2151,6 +2172,10 @@ bool takeLogMarker(std::string &html, MessageId *messageId, time_t *sentAt)
         *messageId = MessageId::fromString(numbers.substr(0, space).c_str());
     if (sentAt)
         *sentAt = (space == std::string::npos) ? 0 : strtoll(numbers.c_str() + space + 1, nullptr, 10);
+    if (edited) {
+        size_t last = numbers.rfind(' ');
+        *edited = (last != std::string::npos) && (numbers.compare(last + 1, std::string::npos, LOG_MARKER_EDITED) == 0);
+    }
     html.erase(start, end + sizeof(LOG_MARKER_END) - 1 - start);
     return true;
 }
@@ -2171,6 +2196,52 @@ bool takeLogOnly(std::string &html)
         html.erase(start, (end == std::string::npos) ? std::string::npos : end + sizeof(LOG_ONLY_END) - 1 - start);
     }
     return taken;
+}
+
+static const char EDIT_START[]         = "<!--tdlib-edit-->";
+static const char EDIT_CAPTION_START[] = "<!--tdlib-edit caption-->";
+static const char EDIT_END[]           = "<!--/tdlib-edit-->";
+static const char EDIT_FOLLOWS[]       = "<!--tdlib-edit-follows-->";
+
+std::string markEditVersion(const std::string &html, bool caption)
+{
+    if (!g_logMarkersEnabled)
+        return html;
+    return (caption ? EDIT_CAPTION_START : EDIT_START) + html + EDIT_END;
+}
+
+std::string markEditFollows()
+{
+    return g_logMarkersEnabled ? EDIT_FOLLOWS : "";
+}
+
+bool takeEditMarkers(std::string &html, EditMarking *marking)
+{
+    size_t follows = html.find(EDIT_FOLLOWS);
+    if (follows != std::string::npos) {
+        html.erase(follows, sizeof(EDIT_FOLLOWS) - 1);
+        if (marking)
+            marking->follows = true;
+        return true;
+    }
+    bool        caption = false;
+    size_t      from    = html.find(EDIT_START);
+    if (from == std::string::npos) {
+        from    = html.find(EDIT_CAPTION_START);
+        caption = (from != std::string::npos);
+    }
+    size_t      to      = (from == std::string::npos) ? std::string::npos : html.find(EDIT_END, from);
+    if (to == std::string::npos)
+        return false;
+    size_t startLength = caption ? sizeof(EDIT_CAPTION_START) - 1 : sizeof(EDIT_START) - 1;
+    html.erase(to, sizeof(EDIT_END) - 1);
+    html.erase(from, startLength);
+    if (marking) {
+        marking->start   = from;
+        marking->end     = to - startLength;
+        marking->caption = caption;
+    }
+    return true;
 }
 
 void unmarkLogOnly(std::string &html)
@@ -2319,6 +2390,12 @@ bool parseJumpLink(const char *link, std::string &accountName, ChatId &chatId, M
 {
     std::string variant;
     return parseLink(JUMP_LINK_SCHEME, link, accountName, chatId, messageId, variant) && variant.empty();
+}
+
+bool parseVersionsLink(const char *link, std::string &accountName, ChatId &chatId, MessageId &messageId)
+{
+    std::string variant;
+    return parseLink(JUMP_LINK_SCHEME, link, accountName, chatId, messageId, variant) && (variant == VERSIONS_PATH);
 }
 
 std::string getDownloadXferPeerName(ChatId chatId,
