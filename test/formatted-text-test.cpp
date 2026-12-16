@@ -192,6 +192,38 @@ TEST(LoggedLines, SentLater)
     ASSERT_EQ(logStart + 6 * 60, lines[2].when);
 }
 
+TEST(LoggedLines, SeveralLinesLong)
+{
+    // A message of several lines, its picture on the second and its marker at the end of the last;
+    // then the document's end, which is no part of it
+    struct tm start = {};
+    start.tm_year  = 2026 - 1900;
+    start.tm_mon   = 11;
+    start.tm_mday  = 16;
+    start.tm_hour  = 11;
+    start.tm_isdst = -1;
+    time_t      logStart = mktime(&start);
+    std::string content =
+        "<html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=UTF-8\"></head><body>\n"
+        "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(11:39:49)</span> <b>Me:</b></span> Forwarded:\n"
+        "<img src='picture.jpg' alt='' />\n"
+        "A caption<!--tdlib-message 36252418048--><br>\n"
+        "<span style=\"font-size: smaller\">(11:40:39)</span><b> The message was deleted</b><br>\n"
+        "</p>\n"
+        "</body>\n"
+        "</html>\n";
+    std::vector<LoggedLine> lines = parseLoggedLines(content, logStart);
+    ASSERT_EQ(2u, lines.size());
+
+    ASSERT_TRUE(lines[0].message);
+    ASSERT_EQ(36252418048, lines[0].messageId.value());
+    ASSERT_EQ(std::string("Forwarded:\n<img src='picture.jpg' alt='' />\nA caption"),
+              lines[0].html.substr(lines[0].bodyStart));
+    ASSERT_EQ(std::string("<span style=\"font-size: smaller\">(11:40:39)</span><b> The message was deleted</b>"),
+              lines[1].html);
+    ASSERT_TRUE(lines[1].closing);
+}
+
 TEST(LoggedLines, StillOpen)
 {
     // A log still written to, which Pidgin has not ended

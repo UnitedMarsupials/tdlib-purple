@@ -455,6 +455,12 @@ Send a message, delete it, then close the chat's tab and open it again, or quit 
 Since: ours were logged before Telegram gave them their lasting ids, so the log could not tell
 which they were, and they came back as if never deleted.
 
+Do the same with a picture with a caption, or a forwarded message.
+
+* It comes back whole, struck out: its header, picture and caption, not only its first line.
+
+Since: only the first line of a message logged on several lines came back, not known as deleted.
+
 ### H5. A tab short of the newest
 
 Open a chat, a channel best, with more than 200 messages unread and at least
