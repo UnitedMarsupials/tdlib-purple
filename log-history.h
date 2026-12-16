@@ -15,6 +15,10 @@ struct LoggedLine {
     size_t           bodyStart = 0;   // where the message's own text starts in html, past its header
     std::vector<int> imageIds;        // pictures of the image store it shows, to unreference once shown
     bool             closing = false; // the last of a log Pidgin has closed, as the account signed off
+    // An edit's notice: where in html the new version it gives is, if the log marks it (empty where
+    // the message follows, logged again as edited)
+    size_t           editStart = std::string::npos;
+    size_t           editEnd   = std::string::npos;
 };
 
 // The lines of a log in Pidgin's HTML, its session begun at logStart: times of day go on from that

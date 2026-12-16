@@ -182,6 +182,9 @@ void setChangesMarked(PurpleConversation *conv, MessageId messageId, bool marked
 
 // Strikes out a deleted message's text, where the tab shows it
 void strikeOutMessage(PurpleConversation *conv, MessageId messageId);
+// The background colors a change of an edited message is marked with in the conversation's tab:
+// of words removed, and of those added
+void getChangeColors(PurpleConversation *conv, std::string &removedColor, std::string &addedColor);
 // Takes a deleted message out of the tab, its header and reactions with it
 void removeMessage(PurpleConversation *conv, MessageId messageId);
 

@@ -130,6 +130,7 @@ std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logS
             }
         }
         unmarkLogOnly(html);
+        takeEditMarkers(html, &line.editStart, &line.editEnd);
         line.html = std::move(html);
         lines.push_back(std::move(line));
     }
@@ -164,6 +165,10 @@ static void loadLoggedImages(LoggedLine &line, const std::string &directory)
             replacement = "<img";
         g_free(path);
         line.html.replace(start, nameEnd + 1 - start, replacement);
+        // What follows has moved
+        for (size_t *offset: {&line.editStart, &line.editEnd})
+            if ((*offset != std::string::npos) && (*offset > start))
+                *offset = *offset + replacement.size() - (nameEnd + 1 - start);
         start += replacement.size();
     }
 }

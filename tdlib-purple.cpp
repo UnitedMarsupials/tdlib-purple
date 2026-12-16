@@ -1417,6 +1417,14 @@ static gboolean jumpLinkClicked(PidginIMHtml *imhtml, PidginIMHtmlLink *link)
     std::string accountName;
     ChatId      chatId;
     MessageId   messageId;
+    // The note after an edited message, linking to its versions
+    if (url && parseVersionsLink(url, accountName, chatId, messageId)) {
+        PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
+        if (!client || !client->showMessageVersions(chatId, messageId))
+            purple_debug_misc(config::pluginId, "No versions shown of message %" G_GINT64_FORMAT "\n",
+                              messageId.value());
+        return TRUE;
+    }
     if (!url || !parseJumpLink(url, accountName, chatId, messageId)) {
         purple_debug_warning(config::pluginId, "Not a link to a message: %s\n", url ? url : "");
         return TRUE;

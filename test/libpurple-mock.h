@@ -75,6 +75,9 @@ std::vector<std::string> takeLoggedMessages();
 void setLoggingPreferred(bool logging);
 // What purple_log_get_total_size() says of any conversation: 0 for one never logged
 void setLogTotalSize(int size);
+// The content of the one log purple_log_get_logs() gives of any conversation, begun at logStart;
+// none if empty, as by default
+void setLogContent(const std::string &content, time_t logStart);
 // Whether the account's presence is idle, as libpurple tells; not by default
 void setPresenceIdle(bool idle);
 

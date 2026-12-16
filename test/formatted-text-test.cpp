@@ -2,6 +2,7 @@
 #include "receiving.h"
 #include "client-utils.h"
 #include "log-history.h"
+#include "message-versions.h"
 
 // Telegram's formatting, as markup Pidgin draws
 TEST(FormattedText, Entities)
@@ -222,6 +223,68 @@ TEST(LoggedLines, SeveralLinesLong)
     ASSERT_EQ(std::string("<span style=\"font-size: smaller\">(11:40:39)</span><b> The message was deleted</b>"),
               lines[1].html);
     ASSERT_TRUE(lines[1].closing);
+}
+
+// A message's versions in the log: as sent; edited, as logged before the new version was marked; a
+// reaction to it and another message, which are none; edited, marked; then edited past its text, the
+// message logged again after the notice
+TEST(MessageVersions, FromLog)
+{
+    struct tm start = {};
+    start.tm_year  = 2026 - 1900;
+    start.tm_mon   = 11;
+    start.tm_mday  = 16;
+    start.tm_hour  = 11;
+    start.tm_isdst = -1;
+    time_t      logStart = mktime(&start);
+    std::string link     = "tdlib-message://%2B1/5/1048576";
+    std::string content =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b></span> Hi there<!--tdlib-message 1048576--><br>\n"
+        "<span style=\"font-size: smaller\">(11:39:14)</span><b> <!--tdlib-log-only-->Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: Hello there<!--/tdlib-log-only--></b><br>\n"
+        "<span style=\"font-size: smaller\">(11:39:20)</span><b> Bob reacted to the message from <a href=\"" + link + "\">11:39:12</a></b><br>\n"
+        "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(11:39:30)</span> <b>Bob:</b></span> Hi<!--tdlib-message 2097152--><br>\n"
+        "<span style=\"font-size: smaller\">(11:40:00)</span><b> <!--tdlib-log-only-->Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: <!--tdlib-edit-->Hello, <b>all</b><!--/tdlib-edit--><!--/tdlib-log-only--></b><br>\n"
+        "<span style=\"font-size: smaller\">(11:41:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>:<!--tdlib-edit--><!--/tdlib-edit--></b><br>\n"
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:41:00)</span> <b>Ann:</b></span> Hello, all\n"
+        "<img src='picture.jpg' alt='' /><!--tdlib-message 1048576--><br>\n";
+    MessageId messageId = MessageId::fromString("1048576");
+    std::vector<MessageVersion> versions = pickMessageVersions(parseLoggedLines(content, logStart),
+        [messageId, &link](const LoggedLine &line) { return findMessageVersion(line, messageId, link); });
+    ASSERT_EQ(4u, versions.size());
+    EXPECT_EQ("Hi there", versions[0].html);
+    EXPECT_FALSE(versions[0].edit);
+    EXPECT_EQ(logStart + 39 * 60 + 12, versions[0].when);
+    EXPECT_EQ("Hello there", versions[1].html);
+    EXPECT_TRUE(versions[1].edit);
+    EXPECT_EQ("Hello, <b>all</b>", versions[2].html);
+    EXPECT_TRUE(versions[2].edit);
+    EXPECT_EQ(logStart + 40 * 60, versions[2].when);
+    EXPECT_EQ("Hello, all\n<img src='picture.jpg' alt='' />", versions[3].html);
+    EXPECT_TRUE(versions[3].edit);
+}
+
+TEST(MessageVersions, Formatted)
+{
+    MessageVersion sent, edited;
+    sent.when   = 10001;
+    sent.html   = "Hi there";
+    edited.when = 10100;
+    edited.html = "Hello there";
+    edited.edit = true;
+    std::string marked = markChanges("Hi there", "Hello there", "#r", "#a");
+    auto timeOf = [](time_t when) {
+        struct tm local;
+        localtime_r(&when, &local);
+        return std::string(purple_date_format_long(&local));
+    };
+    EXPECT_EQ("<font size=\"2\">(" + timeOf(10001) + ")</font> <b>Sent</b><br>Hi there<br><br>"
+              "<font size=\"2\">(" + timeOf(10100) + ")</font> <b>Edited</b><br>" + marked + "<br><br>",
+              formatMessageVersions({sent, edited}, "#r", "#a"));
+
+    // The message as sent not logged: said so, before the edit, which is marked against nothing
+    EXPECT_EQ("<i>Earlier versions are not in the log.</i><br><br>"
+              "<font size=\"2\">(" + timeOf(10100) + ")</font> <b>Edited</b><br>Hello there<br><br>",
+              formatMessageVersions({edited}, "#r", "#a"));
 }
 
 TEST(LoggedLines, StillOpen)

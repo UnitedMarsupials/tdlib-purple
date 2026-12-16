@@ -3,6 +3,8 @@
 #include "libpurple-mock.h"
 #include "client-utils.h"
 #include "td-client.h"
+#include "pidgin-ui.h"
+#include "message-versions.h"
 #include <fmt/format.h>
 #include <ctime>
 
@@ -398,7 +400,8 @@ TEST_F(MessageEditTest, CaptionEditedWhilePictureComes)
     tgl.reply(std::move(edited));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
-        userFirstNames[0] + " " + userLastNames[0] + " edited the message from " + messageTime(date) + ": new",
+        userFirstNames[0] + " " + userLastNames[0] + " edited the message from " + messageTime(date) + ": " +
+        markEditVersion("new"),
         PURPLE_MESSAGE_SYSTEM, editDate
     ));
 
@@ -522,5 +525,53 @@ TEST_F(MessageEditTest, NoticesLinkToMessage)
         messageTime(date) + "</a> has been deleted",
         PURPLE_MESSAGE_SYSTEM, 0
     ));
+    setJumpLinksEnabled(false);
+}
+
+// The window of a message's versions, as clicking "edited" after it in Pidgin's tab opens it: from
+// the log, the message as sent, then the edit, its change marked
+TEST_F(MessageEditTest, VersionsFromLog)
+{
+    setJumpLinksEnabled(true);
+    setInfoWindowsUnseen(true);
+    loginWithOneContact();
+    receiveText("old");
+    if (!canShowInfoWindows()) {
+        setInfoWindowsUnseen(false);
+        setJumpLinksEnabled(false);
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    }
+    std::string link = "tdlib-message://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                       std::to_string(messageId);
+    setLogContent(
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(" + messageTime(date) +
+        ")</span> <b>Ann:</b></span> old<!--tdlib-message " + std::to_string(messageId) + "--><br>\n"
+        "<span style=\"font-size: smaller\">(" + messageTime(editDate) + ")</span><b> <!--tdlib-log-only-->"
+        "Ann edited the message from <a href=\"" + link + "\">" + messageTime(date) + "</a>: "
+        "<!--tdlib-edit-->new<!--/tdlib-edit--><!--/tdlib-log-only--></b><br>\n",
+        date - 100);
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(purple_account_get_username(account));
+    ASSERT_NE(nullptr, client);
+    ASSERT_TRUE(client->showMessageVersions(ChatId::fromString(std::to_string(chatIds[0]).c_str()),
+                                            MessageId::fromString(std::to_string(messageId).c_str())));
+    std::string   key    = "versions/+" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                           std::to_string(messageId);
+    InfoWindowRef window = findInfoWindow(key);
+    ASSERT_NE(nullptr, window);
+    MessageVersion sent, edited;
+    sent.when   = date;
+    sent.html   = "old";
+    edited.when = editDate;
+    edited.html = "new";
+    edited.edit = true;
+    std::string removed, added;
+    getChangeColors(nullptr, removed, added);
+    EXPECT_EQ(formatMessageVersions({sent, edited}, removed, added), getInfoTabText(window, 0));
+    EXPECT_NE(std::string::npos, getInfoTabText(window, 0).find("<b>Edited</b>"));
+
+    closeInfoWindow(key);
+    setLogContent("", 0);
+    setInfoWindowsUnseen(false);
     setJumpLinksEnabled(false);
 }

@@ -2115,6 +2115,23 @@ std::string linkToMessage(PurpleAccount *account, ChatId chatId, MessageId messa
     return "<a href=\"" + makeLink(JUMP_LINK_SCHEME, account, chatId, messageId) + "\">" + markup + "</a>";
 }
 
+static const char VERSIONS_PATH[] = "versions";
+
+std::string getJumpLinkAddress(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    return makeLink(JUMP_LINK_SCHEME, account, chatId, messageId);
+}
+
+// tdlib-message://<account>/<chat id>/<message id>/versions
+std::string linkToMessageVersions(PurpleAccount *account, ChatId chatId, MessageId messageId,
+                                  const std::string &markup)
+{
+    if (!g_jumpLinksEnabled || !chatId.valid() || !messageId.valid())
+        return markup;
+    return "<a href=\"" + makeLink(JUMP_LINK_SCHEME, account, chatId, messageId) + "/" + VERSIONS_PATH + "\">" +
+           markup + "</a>";
+}
+
 static const char LOG_MARKER_START[] = "<!--tdlib-message ";
 static const char LOG_MARKER_END[]   = "-->";
 
@@ -2171,6 +2188,31 @@ bool takeLogOnly(std::string &html)
         html.erase(start, (end == std::string::npos) ? std::string::npos : end + sizeof(LOG_ONLY_END) - 1 - start);
     }
     return taken;
+}
+
+static const char EDIT_START[] = "<!--tdlib-edit-->";
+static const char EDIT_END[]   = "<!--/tdlib-edit-->";
+
+std::string markEditVersion(const std::string &html)
+{
+    if (!g_logMarkersEnabled)
+        return html;
+    return EDIT_START + html + EDIT_END;
+}
+
+bool takeEditMarkers(std::string &html, size_t *start, size_t *end)
+{
+    size_t from = html.find(EDIT_START);
+    size_t to   = (from == std::string::npos) ? std::string::npos : html.find(EDIT_END, from);
+    if (to == std::string::npos)
+        return false;
+    html.erase(to, sizeof(EDIT_END) - 1);
+    html.erase(from, sizeof(EDIT_START) - 1);
+    if (start)
+        *start = from;
+    if (end)
+        *end = to - (sizeof(EDIT_START) - 1);
+    return true;
 }
 
 void unmarkLogOnly(std::string &html)
@@ -2319,6 +2361,12 @@ bool parseJumpLink(const char *link, std::string &accountName, ChatId &chatId, M
 {
     std::string variant;
     return parseLink(JUMP_LINK_SCHEME, link, accountName, chatId, messageId, variant) && variant.empty();
+}
+
+bool parseVersionsLink(const char *link, std::string &accountName, ChatId &chatId, MessageId &messageId)
+{
+    std::string variant;
+    return parseLink(JUMP_LINK_SCHEME, link, accountName, chatId, messageId, variant) && (variant == VERSIONS_PATH);
 }
 
 std::string getDownloadXferPeerName(ChatId chatId,

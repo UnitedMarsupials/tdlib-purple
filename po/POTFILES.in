@@ -14,6 +14,7 @@ identifiers.cpp
 invitee-chooser.cpp
 media-variants.cpp
 member-mute.cpp
+message-versions.cpp
 pidgin-member-menu.cpp
 pidgin-tray.cpp
 pidgin-ui.cpp

@@ -804,6 +804,8 @@ void purple_conversation_set_title(PurpleConversation *conv, const char *title)
 static std::vector<std::string> g_loggedMessages;
 static bool                     g_loggingPreferred = true;
 static int                      g_logTotalSize     = 1;
+static std::string               g_logContent;
+static time_t                    g_logStart         = 0;
 
 void purple_conversation_write(PurpleConversation *conv, const char *who,
 		const char *message, PurpleMessageFlags flags,
@@ -1024,6 +1026,7 @@ extern "C++" void clearConversationData()
     g_loggedMessages.clear();
     g_loggingPreferred = true;
     g_logTotalSize     = 1;
+    g_logContent.clear();
 }
 
 extern "C++" void setLoggingPreferred(bool logging)
@@ -2049,10 +2052,27 @@ PurpleBuddyList *purple_get_blist(void)
     return nullptr;
 }
 
-// No logs, as the tests' conversations are never filled from them, there being no Pidgin
-GList *purple_log_get_logs(PurpleLogType, const char *, PurpleAccount *)
+// One HTML log of whatever conversation, if a test gives it; none otherwise, as the tests'
+// conversations are not filled from logs, there being no Pidgin
+extern "C++" void setLogContent(const std::string &content, time_t logStart)
 {
-    return nullptr;
+    g_logContent = content;
+    g_logStart   = logStart;
+}
+
+static PurpleLogLogger g_htmlLogger = [] {
+    PurpleLogLogger logger = {};
+    logger.id = const_cast<char *>("html");
+    return logger;
+}();
+
+GList *purple_log_get_logs(PurpleLogType type, const char *name, PurpleAccount *account)
+{
+    if (g_logContent.empty())
+        return nullptr;
+    PurpleLog *log = purple_log_new(type, name, account, nullptr, g_logStart, nullptr);
+    log->logger = &g_htmlLogger;
+    return g_list_append(nullptr, log);
 }
 
 // Logged already, unless a test says not
@@ -2074,9 +2094,11 @@ char *purple_log_get_log_dir(PurpleLogType type, const char *name, PurpleAccount
                             nullptr);
 }
 
-char *purple_log_read(PurpleLog *, PurpleLogReadFlags *)
+char *purple_log_read(PurpleLog *, PurpleLogReadFlags *flags)
 {
-    return g_strdup("");
+    if (flags)
+        *flags = PurpleLogReadFlags(0);
+    return g_strdup(g_logContent.c_str());
 }
 
 PurpleLog *purple_log_new(PurpleLogType type, const char *name, PurpleAccount *account,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- **In Pidgin, "edited" after an edited message opens a window of all its versions: the message as sent, with its pictures, then each edit, with its date and time and the words added and removed marked.** Telegram keeps only a message's latest version, and libpurple knows nothing of edits; Pidgin's log has every version the plugin received, which the window is made of, and the log now marks where in an edit's notice the new version is. Edits made while Pidgin was not running were never received, and where the message as sent is not in the log, the window says so.
+
 ### Fixes
 
 - **A message of several lines, such as one with a picture or a forwarded one, comes back whole when a tab is filled from the log, deleted ones struck out with their pictures.** Pidgin logs such a message on several lines, only the first of them with its time, and the plugin's marker saying which message it is on the last; the lines after the first were taken for the document's own and dropped, so only the first line came back, not known as any message.

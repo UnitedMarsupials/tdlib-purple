@@ -394,6 +394,16 @@ one of ours, then a picture without a caption; then a message in a private chat.
 * Edit the reply sent, changing one word: the "> name wrote:" lines over it, and their link, are
   left as they were, and only that word is marked as changed.
 
+### M9. An edited message's versions
+
+Edit a message of ours twice, then edit a picture's caption of ours, or have the other account do
+so. Click "edited" after each.
+
+* A window opens with the message's versions, oldest first: "Sent", then each "Edited", each with
+  its date and time, and the words added and removed marked as in the tab. The picture's message
+  shows the picture with its caption as sent, then each later caption.
+* Clicked again while open, the window is brought up, not opened twice.
+
 ## History
 
 ### H1. Opening a chat
