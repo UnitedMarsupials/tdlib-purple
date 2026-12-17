@@ -187,6 +187,8 @@ void strikeOutMessage(PurpleConversation *conv, MessageId messageId);
 void getChangeColors(PurpleConversation *conv, std::string &removedColor, std::string &addedColor);
 // Takes a deleted message out of the tab, its header and reactions with it
 void removeMessage(PurpleConversation *conv, MessageId messageId);
+// The message's text, all of its parts, gives way to the markup, its header and reactions staying
+void blankMessage(PurpleConversation *conv, MessageId messageId, const char *html);
 
 // Where the message is in the conversation's tab, if it is there
 MessageMarks findMessageMarks(PurpleConversation *conv, MessageId messageId);

@@ -2515,6 +2515,20 @@ void strikeOutMessage(PurpleConversation *conv, MessageId messageId)
     p_gtk_text_buffer_apply_tag_by_name(buffer, "STRIKE", &body, &end);
 }
 
+void blankMessage(PurpleConversation *conv, MessageId messageId, const char *html)
+{
+    GtkIMHtml     *imhtml = getIMHtml(conv);
+    GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
+    GtkTextIter    body, end;
+    if (!buffer || !getBody(buffer, messageId, body, end))
+        return;
+    p_gtk_imhtml_delete(imhtml, &body, &end);
+    // Its earlier versions are gone with it
+    p_g_object_set_data_full(reinterpret_cast<GObject *>(buffer), getEditedTextKey(messageId).c_str(), nullptr,
+                             nullptr);
+    insertAtMark(imhtml, getMessageMark(buffer, messageId, MarkKind::End), html);
+}
+
 void removeMessage(PurpleConversation *conv, MessageId messageId)
 {
     GtkIMHtml     *imhtml = getIMHtml(conv);
@@ -5451,6 +5465,10 @@ void getChangeColors(PurpleConversation *, std::string &removedColor, std::strin
 }
 
 void removeMessage(PurpleConversation *, MessageId)
+{
+}
+
+void blankMessage(PurpleConversation *, MessageId, const char *)
 {
 }
 

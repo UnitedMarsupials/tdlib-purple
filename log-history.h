@@ -40,4 +40,14 @@ std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversati
 // Whether the conversation has been logged at all
 bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *name);
 
+// Overwrites a message with blanks in a log's text, as written: its own text, and the new versions
+// its edits' notices give, all but the markers, which are comments, and the line breaks, so that
+// nothing moves. The names of the pictures it showed are added. False if it was not there.
+bool blankLoggedMessage(std::string &content, MessageId messageId, const std::string &linkAddress,
+                        std::vector<std::string> &pictures);
+// ...in the conversation's HTML logs begun since then, and the one before, in place; its pictures
+// deleted, unless another of its logs shows them. How many logs were changed.
+unsigned wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
+                           MessageId messageId, const std::string &linkAddress);
+
 #endif
