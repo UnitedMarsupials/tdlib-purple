@@ -3179,8 +3179,7 @@ void PurpleTdClient::askDeleteMessage(ChatId chatId, MessageId messageId, bool f
                                                                              wipe));
     purple_request_fields_add_group(fields, group);
     // TRANSLATOR: Message deletion dialog, title
-    const char *title = _("Delete message");
-    purple_request_fields(nullptr, title,
+    purple_request_fields(nullptr, _("Delete message"),
                           // TRANSLATOR: Message deletion dialog, primary content
                           forAll ? _("Delete the message for everyone in the chat?") :
                                    // TRANSLATOR: Message deletion dialog, primary content
@@ -3193,7 +3192,7 @@ void PurpleTdClient::askDeleteMessage(ChatId chatId, MessageId messageId, bool f
                           _("_Cancel"), G_CALLBACK(+cancelled),
                           m_data.purpleAccount, nullptr, nullptr, request);
     // As it was asked before there was a check box: a stray Enter deletes nothing
-    defaultToCancel(title);
+    defaultToCancel();
 }
 
 void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forAll, WipeChoice wipe)

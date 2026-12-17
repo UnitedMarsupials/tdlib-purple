@@ -272,7 +272,6 @@ FRONT_END_FUNCTION(gtk_text_view_get_visible_rect);
 FRONT_END_FUNCTION(gtk_window_is_active);
 FRONT_END_FUNCTION(gtk_window_list_toplevels);
 FRONT_END_FUNCTION(gtk_window_get_role);
-FRONT_END_FUNCTION(gtk_window_get_title);
 FRONT_END_FUNCTION(gtk_dialog_get_action_area);
 FRONT_END_FUNCTION(gtk_container_get_children);
 FRONT_END_FUNCTION(gtk_widget_grab_default);
@@ -2535,22 +2534,21 @@ void blankMessage(PurpleConversation *conv, MessageId messageId, const char *htm
     insertAtMark(imhtml, getMessageMark(buffer, messageId, MarkKind::End), html);
 }
 
-void defaultToCancel(const char *title)
+void defaultToCancel()
 {
     if (!g_pidginUi || (!p_gtk_widget_grab_default &&
                         !(LOOK_UP(gtk_window_list_toplevels) && LOOK_UP(gtk_window_get_role) &&
-                          LOOK_UP(gtk_window_get_title) && LOOK_UP(gtk_dialog_get_action_area) &&
-                          LOOK_UP(gtk_container_get_children) && LOOK_UP(gtk_widget_grab_default))))
+                          LOOK_UP(gtk_dialog_get_action_area) && LOOK_UP(gtk_container_get_children) &&
+                          LOOK_UP(gtk_widget_grab_default) && LOOK_UP(gtk_widget_grab_focus))))
         return;
     // Pidgin's, by its role, which adds Cancel first, then OK, which it makes the default; the
-    // newest such of the title, last in the list
+    // newest such, last in the list. Not by the title: on Windows they are all titled "Pidgin".
     GList     *windows = p_gtk_window_list_toplevels();
     GtkWidget *dialog  = nullptr;
     for (GList *item = windows; item; item = item->next) {
         GtkWindow  *window = static_cast<GtkWindow *>(item->data);
         const char *role   = p_gtk_window_get_role(window);
-        const char *shown  = p_gtk_window_get_title(window);
-        if (role && !strcmp(role, "multifield") && shown && !strcmp(shown, title))
+        if (role && !strcmp(role, "multifield"))
             dialog = reinterpret_cast<GtkWidget *>(window);
     }
     g_list_free(windows);
@@ -5508,7 +5506,7 @@ void blankMessage(PurpleConversation *, MessageId, const char *)
 {
 }
 
-void defaultToCancel(const char *)
+void defaultToCancel()
 {
 }
 
