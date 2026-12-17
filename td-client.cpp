@@ -3153,36 +3153,50 @@ void PurpleTdClient::forwardElsewhere(ChatId chatId, MessageId messageId, const 
         });
 }
 
+static const char WIPE_FIELD[] = "wipe";
+
 void PurpleTdClient::askDeleteMessage(ChatId chatId, MessageId messageId, bool forAll)
 {
     auto *request = new MessageRequest{purple_account_get_username(m_data.purpleAccount), chatId, messageId, forAll};
-    auto  confirmed = [](void *data, int) {
+    auto  confirmed = [](void *data, PurpleRequestFields *fields) {
         std::unique_ptr<MessageRequest> request(static_cast<MessageRequest *>(data));
         PurpleTdClient *client = findConnected(request->accountName.c_str());
         if (client)
-            client->deleteMessage(request->chatId, request->messageId, request->flag);
+            client->deleteMessage(request->chatId, request->messageId, request->flag,
+                                  purple_request_fields_get_bool(fields, WIPE_FIELD) ? WipeChoice::Wipe
+                                                                                     : WipeChoice::Keep);
     };
-    auto cancelled = [](void *data, int) { delete static_cast<MessageRequest *>(data); };
+    auto cancelled = [](void *data, PurpleRequestFields *) { delete static_cast<MessageRequest *>(data); };
+    // Ticked as the chat's setting has it, for whoever sent the message
+    const td::td_api::chat *chat  = m_data.getChat(chatId);
+    const ShownMessage     *shown = m_data.findShownMessage(chatId, messageId);
+    bool wipe = wipesDeletedMessages(m_data.purpleAccount, chat ? findChatBlistNode(m_data, *chat) : nullptr,
+                                     shown && shown->outgoing);
+    PurpleRequestFields     *fields = purple_request_fields_new();
+    PurpleRequestFieldGroup *group  = purple_request_field_group_new(nullptr);
+    // TRANSLATOR: Message deletion dialog, check box: the message's text is overwritten with blanks in Pidgin's log too, once deleted.
+    purple_request_field_group_add_field(group, purple_request_field_bool_new(WIPE_FIELD, _("Wipe it from the log too"),
+                                                                             wipe));
+    purple_request_fields_add_group(fields, group);
     // TRANSLATOR: Message deletion dialog, title
-    purple_request_action(nullptr, _("Delete message"),
+    const char *title = _("Delete message");
+    purple_request_fields(nullptr, title,
                           // TRANSLATOR: Message deletion dialog, primary content
                           forAll ? _("Delete the message for everyone in the chat?") :
                                    // TRANSLATOR: Message deletion dialog, primary content
                                    _("Delete the message for yourself only?"),
                           // TRANSLATOR: Message deletion dialog, secondary content
-                          _("This cannot be undone."),
-                          1, // default: cancel
-                          m_data.purpleAccount,
-                          nullptr, // buddy
-                          nullptr, // conversation
-                          request, 2,
+                          _("This cannot be undone."), fields,
                           // TRANSLATOR: Message deletion dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-                          _("_Delete"), PURPLE_CALLBACK(+confirmed),
+                          _("_Delete"), G_CALLBACK(+confirmed),
                           // TRANSLATOR: Message deletion dialog, alternative is "_Delete". The underscore marks accelerator keys, they must be different!
-                          _("_Cancel"), PURPLE_CALLBACK(+cancelled));
+                          _("_Cancel"), G_CALLBACK(+cancelled),
+                          m_data.purpleAccount, nullptr, nullptr, request);
+    // As it was asked before there was a check box: a stray Enter deletes nothing
+    defaultToCancel(title);
 }
 
-void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forAll)
+void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forAll, WipeChoice wipe)
 {
     purple_debug_misc(config::pluginId, "Deleting message %" G_GINT64_FORMAT " for %s\n", messageId.value(),
                       forAll ? "everyone" : "self");
@@ -3192,8 +3206,10 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
     request->revoke_ = forAll;
     // The deletion comes back as an update, as from any other client, but its notice names us
     ShownMessage *shownMessage = m_data.findShownMessage(chatId, messageId);
-    if (shownMessage)
+    if (shownMessage) {
         shownMessage->deletedHere = true;
+        shownMessage->wipe        = wipe;
+    }
     m_transceiver.sendQuery(std::move(request), [this, chatId, messageId](uint64_t, TdObjectPtr object) {
         if (!object || (object->get_id() != td::td_api::ok::ID)) {
             // Not deleted after all: if it is later, it is not by us

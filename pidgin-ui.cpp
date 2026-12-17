@@ -270,6 +270,12 @@ FRONT_END_FUNCTION(pidgin_conv_window_switch_gtkconv);
 FRONT_END_FUNCTION(gdk_window_get_state);
 FRONT_END_FUNCTION(gtk_text_view_get_visible_rect);
 FRONT_END_FUNCTION(gtk_window_is_active);
+FRONT_END_FUNCTION(gtk_window_list_toplevels);
+FRONT_END_FUNCTION(gtk_window_get_role);
+FRONT_END_FUNCTION(gtk_window_get_title);
+FRONT_END_FUNCTION(gtk_dialog_get_action_area);
+FRONT_END_FUNCTION(gtk_container_get_children);
+FRONT_END_FUNCTION(gtk_widget_grab_default);
 
 static bool g_pidginUi = false;
 
@@ -2527,6 +2533,36 @@ void blankMessage(PurpleConversation *conv, MessageId messageId, const char *htm
     p_g_object_set_data_full(reinterpret_cast<GObject *>(buffer), getEditedTextKey(messageId).c_str(), nullptr,
                              nullptr);
     insertAtMark(imhtml, getMessageMark(buffer, messageId, MarkKind::End), html);
+}
+
+void defaultToCancel(const char *title)
+{
+    if (!g_pidginUi || (!p_gtk_widget_grab_default &&
+                        !(LOOK_UP(gtk_window_list_toplevels) && LOOK_UP(gtk_window_get_role) &&
+                          LOOK_UP(gtk_window_get_title) && LOOK_UP(gtk_dialog_get_action_area) &&
+                          LOOK_UP(gtk_container_get_children) && LOOK_UP(gtk_widget_grab_default))))
+        return;
+    // Pidgin's, by its role, which adds Cancel first, then OK, which it makes the default; the
+    // newest such of the title, last in the list
+    GList     *windows = p_gtk_window_list_toplevels();
+    GtkWidget *dialog  = nullptr;
+    for (GList *item = windows; item; item = item->next) {
+        GtkWindow  *window = static_cast<GtkWindow *>(item->data);
+        const char *role   = p_gtk_window_get_role(window);
+        const char *shown  = p_gtk_window_get_title(window);
+        if (role && !strcmp(role, "multifield") && shown && !strcmp(shown, title))
+            dialog = reinterpret_cast<GtkWidget *>(window);
+    }
+    g_list_free(windows);
+    GList *buttons = dialog ? p_gtk_container_get_children(
+                                  reinterpret_cast<GtkContainer *>(p_gtk_dialog_get_action_area(reinterpret_cast<GtkDialog *>(dialog))))
+                            : nullptr;
+    if (buttons) {
+        GtkWidget *cancel = static_cast<GtkWidget *>(buttons->data);
+        p_gtk_widget_grab_default(cancel);
+        p_gtk_widget_grab_focus(cancel);
+    }
+    g_list_free(buttons);
 }
 
 void removeMessage(PurpleConversation *conv, MessageId messageId)
@@ -5469,6 +5505,10 @@ void removeMessage(PurpleConversation *, MessageId)
 }
 
 void blankMessage(PurpleConversation *, MessageId, const char *)
+{
+}
+
+void defaultToCancel(const char *)
 {
 }
 

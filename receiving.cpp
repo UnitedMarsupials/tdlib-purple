@@ -3947,6 +3947,7 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             continue;
         DeletedMessage message{messageId, shownMessage->timestamp, shownMessage->sender, shownMessage->outgoing,
                                shownMessage->deletedHere, shownMessage->edited};
+        WipeChoice     wipe = shownMessage->wipe;
         account.removeShownMessage(chatId, messageId);
 
         PendingEdit edit;
@@ -3959,8 +3960,10 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         if ((!pendingMessage || pendingMessage->editedMessageTime) && chat) {
             PurpleConversation *conv = findMessageConversation(account, *chat);
             PurpleBlistNode    *node = findChatBlistNode(account, *chat);
-            message.wiped = wipesDeletedMessages(account.purpleAccount, node, message.outgoing) &&
-                            wipeLoggedMessage(account, *chat, messageId, message.timestamp);
+            // As chosen in the dialog deleting it from here, or else as set
+            bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessages(account.purpleAccount, node, message.outgoing)
+                                                        : (wipe == WipeChoice::Wipe);
+            message.wiped = wiping && wipeLoggedMessage(account, *chat, messageId, message.timestamp);
             if (!keepsDeletedMessages(account.purpleAccount, node))
                 removeMessage(conv, messageId);
             else if (message.wiped)
