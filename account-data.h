@@ -309,7 +309,7 @@ struct IncomingMessage {
     bool     captionOnly       = false;
     // Written over its earlier version, where Pidgin's tab still shows it
     bool     replacing         = false;
-    // ...not as edited, but as shown again with a picture come late
+    // ...not as newly edited, but as shown again with a picture come late
     bool     refreshing        = false;
     // Its words the same, only their formatting changed
     bool     formattingOnly    = false;
