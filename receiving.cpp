@@ -2429,9 +2429,10 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
     ButtonsLine   buttonsLine(account, chat, messageInfo.id, message.reply_markup_.get());
     // All its parts, notices included, are the message, and its menu goes before the first. An edit
     // goes over the earlier version, saying it was edited.
-    // The note links to the message's versions, as the log has them
+    // The note links to the message's versions, as the log has them. A message shown again with a
+    // picture come late keeps it, if edited: its edit may have been what asked for the picture.
     std::string editNote;
-    if (fullMessage.replacing && !fullMessage.refreshing) {
+    if (fullMessage.replacing && (!fullMessage.refreshing || messageInfo.edited)) {
         const char *edited = fullMessage.formattingOnly ?
                              // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
                              _("formatting edited") :
@@ -3159,7 +3160,7 @@ static void queueMessage(TdAccountData &account, const td::td_api::chat &chat,
                          IncomingMessage &&fullMessage, PendingMessageQueue::MessageAction action);
 
 // A message shown already without a picture of its own come since, written again over itself where
-// Pidgin's tab shows it, not logged again, not said to be edited
+// Pidgin's tab shows it, not logged again, said to be edited only if it was
 static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId linkedId)
 {
     // Sent since its picture was asked for, as one's own may be: shown by its new id now

@@ -50,6 +50,8 @@ std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, c
         version.when     = line.when;
         version.html     = line.html.substr(part.start, (part.end == std::string::npos) ? std::string::npos
                                                                                         : part.end - part.start);
+        // As a picture goes on a line of its own after the sender's name, which the window has not
+        version.html.erase(0, version.html.find_first_not_of('\n'));
         version.imageIds = std::move(line.imageIds);
         version.edit     = (part.kind != VersionPart::Kind::Message) || editFollows || !versions.empty();
         if ((part.kind == VersionPart::Kind::CaptionEdit) && !versions.empty())
