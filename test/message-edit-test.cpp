@@ -8,6 +8,9 @@
 #include <fmt/format.h>
 #include <ctime>
 
+// After the notice of an edited message's deletion, where links to messages are off
+static const std::string EDITED_NOTE = " <font size=\"2\"><i>(edited)</i></font>";
+
 class MessageEditTest: public CommTest {
 protected:
     const int64_t messageId = 1;
@@ -161,7 +164,7 @@ TEST_F(MessageEditTest, OwnEditedDeletedFromHere)
     tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              selfFirstName + " " + selfLastName + " deleted their message sent at " +
-                                             messageTime(date),
+                                             messageTime(date) + EDITED_NOTE,
                                              PURPLE_MESSAGE_SYSTEM, 0));
 }
 
@@ -175,7 +178,7 @@ TEST_F(MessageEditTest, DeletedWhileFetchingEdit)
     tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at " + messageTime(date) +
-                                             " has been deleted",
+                                             " has been deleted" + EDITED_NOTE,
                                              PURPLE_MESSAGE_SYSTEM, 0));
 
     // The edit of a message reported deleted is no news
@@ -351,7 +354,7 @@ TEST_F(MessageEditTest, DeletedWhileEditDownloads)
     tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at " + messageTime(date) +
-                                             " has been deleted",
+                                             " has been deleted" + EDITED_NOTE,
                                              PURPLE_MESSAGE_SYSTEM, 0));
 
     // ...and not shown again once the picture is here, TDLib having it no more
@@ -522,7 +525,8 @@ TEST_F(MessageEditTest, NoticesLinkToMessage)
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at <a href=\"" + link + "\">" +
-        messageTime(date) + "</a> has been deleted",
+        messageTime(date) + "</a> has been deleted <font size=\"2\"><i>(<a href=\"" + link +
+        "/versions\">edited</a>)</i></font>",
         PURPLE_MESSAGE_SYSTEM, 0
     ));
     setJumpLinksEnabled(false);

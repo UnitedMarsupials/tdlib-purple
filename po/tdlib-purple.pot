@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
-"POT-Creation-Date: 2026-12-16 13:22-0500\n"
+"POT-Creation-Date: 2026-12-16 22:22-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -284,9 +284,19 @@ msgstr ""
 msgid "The message is not sent: {0} is gone from {1}."
 msgstr ""
 
+#. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
+#: ../client-utils.cpp:2139
+msgid "formatting edited"
+msgstr ""
+
+#. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
+#: ../client-utils.cpp:2141
+msgid "edited"
+msgstr ""
+
 #. TRANSLATOR: In-chat error message, argument will be text.
 #. TRANSLATOR: In-chat error message, argument will be a user-sent message
-#: ../client-utils.cpp:2425 ../td-client.cpp:4530
+#: ../client-utils.cpp:2436 ../td-client.cpp:4530
 #, c++-format
 msgid "Failed to send message: {}"
 msgstr ""
@@ -535,28 +545,28 @@ msgid "Sounds as on the phone"
 msgstr ""
 
 #. TRANSLATOR: Bar over the input field, after "Reply" in a message's menu. Arguments are the message's sender, or "yourself", and the start of its text. Please preserve the HTML.
-#: ../pidgin-ui.cpp:2414
+#: ../pidgin-ui.cpp:2417
 #, c++-format
 msgid "Replying to <b>{0}</b>: {1}"
 msgstr ""
 
 #. TRANSLATOR: Tooltip of the button that takes away the bar over the input field saying which message the next one replies to.
-#: ../pidgin-ui.cpp:2426
+#: ../pidgin-ui.cpp:2429
 msgid "Don't reply"
 msgstr ""
 
 #. TRANSLATOR: Disabled item of a menu that has nothing in it.
-#: ../pidgin-ui.cpp:2713
+#: ../pidgin-ui.cpp:2716
 msgid "No actions available"
 msgstr ""
 
 #. TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation.
-#: ../pidgin-ui.cpp:3037
+#: ../pidgin-ui.cpp:3040
 msgid "Pause animation"
 msgstr ""
 
 #. TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation, once it is paused.
-#: ../pidgin-ui.cpp:3039
+#: ../pidgin-ui.cpp:3042
 msgid "Play animation"
 msgstr ""
 
@@ -620,7 +630,7 @@ msgstr ""
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
 #. The picture, linked to; or where the sender links it to, if it cannot be
 #: ../receiving.cpp:228 ../receiving.cpp:1067 ../receiving.cpp:1863
-#: ../receiving.cpp:2995 ../rich-message.cpp:264 ../rich-message.cpp:426
+#: ../receiving.cpp:2992 ../rich-message.cpp:264 ../rich-message.cpp:426
 msgid "photo"
 msgstr ""
 
@@ -657,7 +667,7 @@ msgstr ""
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
 #. will not be needed - inline download only
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
-#: ../receiving.cpp:263 ../receiving.cpp:1927 ../receiving.cpp:3036
+#: ../receiving.cpp:263 ../receiving.cpp:1927 ../receiving.cpp:3033
 msgid "sticker"
 msgstr ""
 
@@ -963,154 +973,144 @@ msgstr ""
 msgid "{} pinned a message"
 msgstr ""
 
-#. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
-#: ../receiving.cpp:2437
-msgid "formatting edited"
-msgstr ""
-
-#. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
-#: ../receiving.cpp:2439
-msgid "edited"
-msgstr ""
-
 #. TRANSLATOR: In-chat warning message
-#: ../receiving.cpp:2450
+#: ../receiving.cpp:2447
 #, c++-format
 msgid "Received secret file {}, displaying anyway"
 msgstr ""
 
 #. TRANSLATOR: In-chat warning message
-#: ../receiving.cpp:2457
+#: ../receiving.cpp:2454
 #, c++-format
 msgid "Ignoring secret file ({})"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update, arguments are chat names.
-#: ../receiving.cpp:2498
+#: ../receiving.cpp:2495
 #, c++-format
 msgid "{0} changed group name to {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Argument is a username.
-#: ../receiving.cpp:2507
+#: ../receiving.cpp:2504
 #, c++-format
 msgid "{} joined Telegram"
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are a reaction (an emoji, mostly) and the beginning of the message's text. Use the quotation marks of your language.
-#: ../receiving.cpp:3472
+#: ../receiving.cpp:3469
 #, c++-format
 msgid "reacted with {0} to message „{1}“."
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are a reaction (an emoji, mostly), what the message is ("photo", "sticker" and the like), and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3475
+#: ../receiving.cpp:3472
 #, c++-format
 msgid "reacted with {0} to {1} from {2}."
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Argument is the beginning of the message's text. Use the quotation marks of your language.
-#: ../receiving.cpp:3479
+#: ../receiving.cpp:3476
 #, c++-format
 msgid "removed their reaction to message „{0}“."
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are what the message is ("photo", "sticker" and the like), and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3482
+#: ../receiving.cpp:3479
 #, c++-format
 msgid "removed their reaction to {0} from {1}."
 msgstr ""
 
 #. TRANSLATOR: In-chat reaction, in place of one that is a picture of its own rather than an emoji, where it cannot be shown, as in "reacted with [custom emoji] to message ...".
-#: ../receiving.cpp:3548
+#: ../receiving.cpp:3545
 msgid "[custom emoji]"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3822
+#: ../receiving.cpp:3823
 #, c++-format
 msgid "{0} deleted their message sent at {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are the username of who deleted the message, that of who sent it, and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3826
+#: ../receiving.cpp:3827
 #, c++-format
 msgid "{0} deleted the message {1} sent at {2}"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3831
+#: ../receiving.cpp:3832
 #, c++-format
 msgid "{0} deleted the message sent at {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3835
+#: ../receiving.cpp:3836
 #, c++-format
 msgid "The message {0} sent at {1} has been deleted"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3839
+#: ../receiving.cpp:3840
 #, c++-format
 msgid "Message from {} has been deleted"
 msgstr ""
 
-#: ../receiving.cpp:4012
+#: ../receiving.cpp:4016
 #, c++-format
 msgid "Failed to fetch earlier messages: {}"
 msgstr ""
 
 #. TRANSLATOR: At the end or the top of a conversation window while it is being filled, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:4401 ../receiving.cpp:4660
+#: ../receiving.cpp:4421 ../receiving.cpp:4680
 #, c++-format
 msgid "Showing {} messages"
 msgstr ""
 
 #. TRANSLATOR: At the top of a conversation window while earlier messages are fetched, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:4415
+#: ../receiving.cpp:4435
 #, c++-format
 msgid "Fetching earlier messages from Telegram: {}"
 msgstr ""
 
 #. TRANSLATOR: At the end of a conversation window while it is being filled, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:4417
+#: ../receiving.cpp:4437
 #, c++-format
 msgid "Fetching messages from Telegram: {}"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, title, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../receiving.cpp:4447 ../td-client.cpp:5608 ../tdlib-purple.cpp:1877
+#: ../receiving.cpp:4467 ../td-client.cpp:5608 ../tdlib-purple.cpp:1877
 msgid "Cannot follow the link"
 msgstr ""
 
-#: ../receiving.cpp:4451
+#: ../receiving.cpp:4471
 msgid "The message is further back than the conversation holds"
 msgstr ""
 
 #. TRANSLATOR: Information dialog, secondary content.
-#: ../receiving.cpp:4453
+#: ../receiving.cpp:4473
 msgid "It shows the latest messages instead, from the first unread one."
 msgstr ""
 
 #. Where it is looked for: at the top, going back from there
 #. TRANSLATOR: At the top of a conversation window while earlier messages are fetched, followed by a turning character.
-#: ../receiving.cpp:4492
+#: ../receiving.cpp:4512
 msgid "Fetching earlier messages from Telegram"
 msgstr ""
 
 #. TRANSLATOR: At the end of a conversation window while it is being filled, followed by a turning character.
-#: ../receiving.cpp:4494
+#: ../receiving.cpp:4514
 msgid "Fetching messages from Telegram"
 msgstr ""
 
 #. TRANSLATOR: At the end of a conversation window while later messages are fetched, followed by a turning character.
-#: ../receiving.cpp:4682
+#: ../receiving.cpp:4702
 msgid "Fetching later messages from Telegram"
 msgstr ""
 
 #. TRANSLATOR: Under the names of those who gave a reaction, in its tooltip, when not all are known. Argument is a number.
-#: ../receiving.cpp:4817
+#: ../receiving.cpp:4837
 #, c++-format
 msgid "and {} more"
 msgstr ""

@@ -407,6 +407,19 @@ Leave the window open, edit the message once more, and click "edited" again.
 
 * The same window comes up, with the new version too.
 
+Close the chat's tab and open it again, or quit Pidgin and start it.
+
+* The edited messages have their "edited" again, each opening the same window as before.
+
+Have the other account delete a message of theirs it edited, with the chat set to keep deleted
+messages, then another with it set not to.
+
+* The first is struck out, its "edited" still opening its versions; the second is taken out, and
+  the notice of its deletion ends with "edited", which opens them.
+
+Since: a message shown edited already, as a tab is filled anew, had no "edited", and one deleted
+from the tab left nothing to open its versions from.
+
 ## History
 
 ### H1. Opening a chat

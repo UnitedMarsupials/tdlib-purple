@@ -64,7 +64,7 @@ bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::str
 class MessageMarkScope {
 public:
     explicit MessageMarkScope(MessageId messageId, const char *editNote = nullptr, bool anew = false,
-                              bool markChanges = false);
+                              bool markChanges = false, bool replacing = true);
     ~MessageMarkScope();
     MessageMarkScope(const MessageMarkScope &) = delete;
     MessageMarkScope &operator=(const MessageMarkScope &) = delete;
