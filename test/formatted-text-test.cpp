@@ -283,6 +283,22 @@ TEST(MessageVersions, LoggedEdited)
     EXPECT_EQ(0u, formatMessageVersions(versions, "#r", "#a").find("<i>Earlier versions are not in the log.</i>"));
 }
 
+TEST(MessageVersions, PictureFirst)
+{
+    std::string link    = "tdlib-message://%2B1/5/1048576";
+    std::string content =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b></span> <!--tdlib-log-only-->\n"
+        "<img src='picture.jpg' alt='' />\n"
+        "Caption<!--tdlib-message 1048576 1797475735--><!--/tdlib-log-only--><br>\n";
+    MessageId messageId = MessageId::fromString("1048576");
+    std::vector<MessageVersion> versions = pickMessageVersions(parseLoggedLines(content, 1797400000),
+        [messageId, &link](const LoggedLine &line) { return findMessageVersion(line, messageId, link); });
+    ASSERT_EQ(1u, versions.size());
+    // Not on a line of its own, under the version's header, as it is under the sender's name
+    EXPECT_EQ("<img src='picture.jpg' alt='' />\nCaption", versions[0].html);
+    EXPECT_EQ(1797475735, versions[0].when);
+}
+
 TEST(MessageVersions, Formatted)
 {
     MessageVersion sent, edited;

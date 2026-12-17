@@ -928,7 +928,9 @@ TEST(MarkChanges, Words)
               changes("Tom & Spike", "<b>Tom</b> &amp; <i>Jerry</i>"));
     // Removed at either end, and all of it
     ASSERT_EQ(std::string("<font back=\"red\">Well,</font> yes <font back=\"red\">&lt;indeed&gt;</font>"), changes("Well, yes <indeed>", "yes"));
-    ASSERT_EQ(std::string("<font back=\"red\">gone</font> "), changes("gone", ""));
+    ASSERT_EQ(std::string("<font back=\"red\">gone</font>"), changes("gone", ""));
+    // ...but for a picture, as of a caption removed: after it
+    ASSERT_EQ(std::string("<img id=\"3\">\n<font back=\"red\">gone</font>"), changes("gone", "<img id=\"3\">\n"));
     // Only spacing or formatting changed
     ASSERT_EQ(std::string("a<br><b>b</b>"), changes("a b", "a<br><b>b</b>"));
     // Against the earlier version's HTML, a link compares by its text alone

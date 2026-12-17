@@ -3156,7 +3156,7 @@ static void queueMessage(TdAccountData &account, const td::td_api::chat &chat,
                          IncomingMessage &&fullMessage, PendingMessageQueue::MessageAction action);
 
 // A message shown already without a picture of its own come since, written again over itself where
-// Pidgin's tab shows it, not logged again, not said to be edited
+// Pidgin's tab shows it, not logged again, said to be edited only if it was
 static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId linkedId)
 {
     // Sent since its picture was asked for, as one's own may be: shown by its new id now
