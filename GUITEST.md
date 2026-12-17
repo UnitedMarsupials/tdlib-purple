@@ -401,11 +401,15 @@ other account do so. Click "edited" after each.
 
 * A window opens with the message's versions, oldest first: "Sent", then each "Edited", each with
   its date and time, and the words added and removed marked as in the tab. The picture is shown
-  with each version of its caption, and alone once the caption is removed.
+  with each version of its caption, right under the version's header, and once the caption is
+  removed, with the caption after it, marked as removed.
 
 Leave the window open, edit the message once more, and click "edited" again.
 
 * The same window comes up, with the new version too.
+
+Since: a picture fetched again after its caption was edited was shown over the message without its
+"edited", so there was nothing to click; a removed caption was put before the picture.
 
 Close the chat's tab and open it again, or quit Pidgin and start it.
 

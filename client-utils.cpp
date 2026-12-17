@@ -2418,8 +2418,6 @@ std::string markChanges(const std::string &previous, const std::string &html,
         return result;
     };
     std::string result;
-    if (newCount == 0)
-        result = putBack(removed[0]) + ' ';
     // Removed words go outside the formatting of the words around them: before the tags opening the
     // next word, after those closing the previous one
     size_t outside = 0;
@@ -2438,6 +2436,9 @@ std::string markChanges(const std::string &previous, const std::string &html,
     }
     if ((newCount > 0) && !removed[newCount].empty())
         result.insert(outside, (isSpace(result[outside - 1]) ? "" : " ") + putBack(removed[newCount]));
+    // No words left, as of a caption removed: they go after what is, its pictures, as it did
+    else if ((newCount == 0) && !removed[0].empty())
+        result += ((result.empty() || isSpace(result.back())) ? "" : " ") + putBack(removed[0]);
     return result;
 }
 
