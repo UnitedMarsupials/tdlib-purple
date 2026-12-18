@@ -2350,8 +2350,29 @@ void updatePoll(TdAccountData &account, const td::td_api::poll &poll)
             showPoll(conv, message.messageId, makeShownPoll(poll, message.outgoing, message.canAddOption, account));
     }
 }
+
+// Votes, closing and answers added come as the message's new content, not as updatePoll
+static void updatePollMessage(TdAccountData &account, ChatId chatId, MessageId messageId,
+                              const td::td_api::messagePoll &content)
+{
+    if (!content.poll_)
+        return;
+    auto range = account.shownPolls.equal_range(content.poll_->id_);
+    for (auto it = range.first; it != range.second; ++it)
+        if ((it->second.chatId == chatId) && (it->second.messageId == messageId)) {
+            it->second.canAddOption = content.can_add_option_;
+            PurpleConversation *conv = pidginUiFound() ? findMessageConversation(account, chatId) : nullptr;
+            if (conv)
+                showPoll(conv, messageId, makeShownPoll(*content.poll_, it->second.outgoing,
+                                                        content.can_add_option_, account));
+        }
+}
 #else
 void updatePoll(TdAccountData &, const td::td_api::poll &)
+{
+}
+
+static void updatePollMessage(TdAccountData &, ChatId, MessageId, const td::td_api::messagePoll &)
 {
 }
 #endif
@@ -3896,6 +3917,11 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
     if (!shownMessage || !content)
         return;
+    // A poll's question and answers cannot be edited: what changes is its votes
+    if (content->get_id() == td::td_api::messagePoll::ID) {
+        updatePollMessage(account, chatId, messageId, static_cast<const td::td_api::messagePoll &>(*content));
+        return;
+    }
 
     ShownMessage editedMessage;
     getShownContent(*content, editedMessage);
