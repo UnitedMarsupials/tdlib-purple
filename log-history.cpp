@@ -234,19 +234,23 @@ bool blankLoggedMessage(std::string &content, MessageId messageId, const std::st
         if ((link >= lineEnd) || (timeEnd >= lineEnd) ||
             (content.compare(timeEnd + sizeof(TIME_END) - 1, 4, "<b> ") != 0))
             continue;
-        // A notice of it: an edit's, the new version it gives
+        // A notice of it: an edit's, the new version it gives, after a colon, which goes too, not
+        // to be left introducing nothing
+        static const char COLON[] = "</a>: ";
+        size_t colon = content.find(COLON, link);
         size_t start, end;
         if (findEditVersion(content, link, lineEnd, start, end)) {
             blankRange(content, start, end, pictures);
+            if (colon < start)
+                content[colon + sizeof(COLON) - 3] = ' ';
             blanked = true;
             continue;
         }
-        // ...as logged before that was marked: what follows the link to the message, after a colon
-        static const char COLON[] = "</a>: ";
-        size_t colon = content.find(COLON, link);
+        // ...as logged before that was marked: what follows the link to the message
         size_t close = content.rfind("</b>", lineEnd);
         if ((colon < lineEnd) && (close != std::string::npos) && (close > colon)) {
             blankRange(content, colon + sizeof(COLON) - 1, close, pictures);
+            content[colon + sizeof(COLON) - 3] = ' ';
             blanked = true;
         }
     }

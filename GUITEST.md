@@ -446,7 +446,8 @@ Send another, and delete it with "Wipe it from the log too" unticked.
 
 Close the tab and open it again.
 
-* The wiped messages say "(deleted)", with no "edited" after them; the other is struck out.
+* The wiped messages say "(deleted)", with no "edited" after them; the other is struck out. The
+  notice of the wiped message's edit ends at the link to it, with no colon introducing nothing.
 
 ## History
 

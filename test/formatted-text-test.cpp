@@ -312,6 +312,9 @@ TEST(LoggedLines, Wiped)
     // A blank for each byte, of the four letters' eight
     EXPECT_NE(std::string::npos, rest.find("<!--tdlib-edit caption-->" + std::string(8, ' ') + "<!--/tdlib-edit-->"));
     EXPECT_EQ(std::string::npos, rest.find(": Ні</b>"));
+    // ...and the colons that brought them in
+    EXPECT_NE(std::string::npos, rest.find("11:39:12</a>  <!--tdlib-edit caption-->"));
+    EXPECT_NE(std::string::npos, rest.find("11:39:12</a>" + std::string(6, ' ') + "</b>"));
     // Others' messages quoting it, and the notices of it with nothing of its text, are left
     EXPECT_NE(std::string::npos, rest.find(reply));
     EXPECT_NE(std::string::npos, rest.find(deleted));
