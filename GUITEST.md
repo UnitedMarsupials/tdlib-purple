@@ -954,6 +954,7 @@ answers with "Voters may add answers", and a quiz; and post a poll of your own.
 * Your own poll, sent from "New poll…", can be voted in at once, with no line of your name alone
   under it, and after Pidgin is restarted, too. It has "Stop poll", after which it says "Closed",
   and nothing can be chosen; it is not said to be edited.
-* Votes from the phone change the counts in place, nothing written again in the tab.
+* Votes from the phone change the counts in place, nothing written again in the tab, and a tab at
+  its end stays there as a poll is drawn again.
 * The log viewer has each poll as text: the question, its answers as they stood, ● before the one
   chosen.
