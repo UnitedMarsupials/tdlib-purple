@@ -24,6 +24,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     clipboard-test.cpp
     thumbnail-test.cpp
     formatted-text-test.cpp
+    poll-test.cpp
     test-transceiver.cpp
     libpurple-mock.cpp
     printout.cpp
@@ -52,6 +53,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../pidgin-ui.cpp
     ../pidgin-tray.cpp
     ../pidgin-member-menu.cpp
+    ../pidgin-poll.cpp
     ../member-mute.cpp
     ../invitee-chooser.cpp
     ../log-history.cpp

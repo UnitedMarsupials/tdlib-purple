@@ -594,6 +594,15 @@ public:
     void                       removeActiveCall();
 
     PendingMessageQueue        pendingMessages;
+    // The polls shown, by their ids, as their votes are told of by: which message each is, and
+    // what of it the update leaves out
+    struct ShownPollMessage {
+        ChatId    chatId;
+        MessageId messageId;
+        bool      outgoing;
+        bool      canAddOption;
+    };
+    std::multimap<int64_t, ShownPollMessage> shownPolls;
     // Reactions to our messages not seen yet, by chat
     std::map<ChatId, int32_t>  unreadReactionCounts;
     // What /paste and pasting in Pidgin gave placeholders for, kept as long as the account is

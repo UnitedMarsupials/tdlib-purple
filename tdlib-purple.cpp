@@ -1646,6 +1646,15 @@ static void reactionClicked(PurpleConversation *conv, MessageId messageId, const
         tdClient->reactionClicked(conv, messageId, key);
 }
 
+// Something done with a poll in a tab
+static void pollActionDone(PurpleConversation *conv, MessageId messageId, PollAction action,
+                           const std::vector<int> &indices, const std::string &text)
+{
+    PurpleTdClient *tdClient = getTdClient(conv);
+    if (tdClient)
+        tdClient->pollAction(conv, messageId, action, indices, text);
+}
+
 // The menu of a tab's text, opened on a message
 static bool messagePopupOpened(PurpleConversation *conv, MessageId messageId, const OpenMenuRef &menu)
 {
@@ -1701,6 +1710,7 @@ static void registerMessageLinks()
     setTabMenuHandler(tabMenuAsked);
     setReactionTipHandler(reactionTipAsked);
     setReactionClickHandler(reactionClicked);
+    setPollActionHandler(pollActionDone);
     setShownHandler(conversationShown);
     setViewedHandler(messagesViewed);
 }
@@ -1916,6 +1926,7 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     pidginUiLoad(plugin);
     pidginTrayLoad(plugin, tgprpl_chat_muted);
     pidginMemberMenuLoad(plugin);
+    pidginPollLoad();
     registerMessageLinks();
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);

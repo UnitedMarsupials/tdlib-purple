@@ -165,6 +165,11 @@ void showMessageReactions(PurpleConversation *conv, MessageId messageId, const s
 // Likewise the lines of the message's buttons, between it and its reactions. Their keys go to the
 // same handlers.
 void showMessageButtons(PurpleConversation *conv, MessageId messageId, const std::vector<ShownReaction> &buttons);
+// Likewise GTK widgets, as a poll's, each on a line of its own, between the message and its buttons,
+// in place of those shown before; the tab's, they go with it, and are not logged. False, and the
+// widgets let go of, if the message is not in the tab, or there is no GTK to show them with.
+bool canShowMessageWidgets();
+bool showMessageWidgets(PurpleConversation *conv, MessageId messageId, const std::vector<void *> &widgets);
 // Asked for the tooltip of a message's reaction under the pointer, plain text; false if none
 using ReactionTipHandler = bool (*)(PurpleConversation *conv, MessageId messageId, const std::string &key,
                                     std::string &tip);

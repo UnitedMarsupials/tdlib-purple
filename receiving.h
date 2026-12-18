@@ -191,6 +191,8 @@ void updateUnreadReactions(TdAccountData &account, td::td_api::updateMessageUnre
 // button's, and where it is among the message's
 bool isButtonKey(const std::string &key);
 bool parseButtonKey(const std::string &key, size_t &row, size_t &column, std::string &url);
+// A poll's votes, or its closing, shown in its messages' tabs
+void updatePoll(TdAccountData &account, const td::td_api::poll &poll);
 void updateMessageButtons(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::ReplyMarkup> markup);
 

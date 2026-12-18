@@ -16,6 +16,7 @@ media-variants.cpp
 member-mute.cpp
 message-versions.cpp
 pidgin-member-menu.cpp
+pidgin-poll.cpp
 pidgin-tray.cpp
 pidgin-ui.cpp
 purple-info.cpp

@@ -972,6 +972,15 @@ static void compareRequests(const Function &actual, const Function &expected,
             compare(static_cast<const editMessageText &>(actual), static_cast<const editMessageText &>(expected),
                     m_inputPhotoPaths);
             break;
+#if TDLIB_API_POLL_MEDIA
+        // Nothing in them made up on the way: all of each
+        case setPollAnswer::ID:
+        case stopPoll::ID:
+        case addPollOption::ID:
+        case deletePollOption::ID:
+            ASSERT_EQ(to_string(expected), to_string(actual));
+            break;
+#endif
         default: ASSERT_TRUE(false) << "Unsupported request " << requestToString(actual);
     }
 }

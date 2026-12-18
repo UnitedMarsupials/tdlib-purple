@@ -934,3 +934,24 @@ front.
   spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
   nobody is muted. The commands' answers are grey, with no time before them (not one of 1969 or
   1970).
+
+## Polls
+
+### P2. Voting in a poll
+
+Have the other account post, in the test group, a regular poll of one answer, one of several
+answers with "Voters may add answers", and a quiz; and post a poll of your own.
+
+* Each shows its question in bold and its description, then a line per answer with a radio button
+  (one answer) or a check box (several), greyed out where it cannot be voted in, and under them
+  how many voted, and "anonymous" where it is.
+* A radio button clicked votes: the counts appear as bars, "N · P%", the answer stays chosen, and
+  "Retract vote" takes the vote back. The phone shows the same.
+* The poll of several answers is voted by ticking two, then "Vote". An answer typed in its field
+  and "Add an answer" appears in it, with a ✕ that removes it again.
+* The quiz, answered, marks its correct answer with ✓, and shows the explanation under it.
+* Your own poll has "Stop poll", after which it says "Closed", and nothing can be chosen; it is not
+  said to be edited.
+* Votes from the phone change the counts in place, nothing written again in the tab.
+* The log viewer has each poll as text: the question, its answers as they stood, ● before the one
+  chosen.
