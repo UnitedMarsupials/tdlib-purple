@@ -1013,10 +1013,13 @@ bool canShowMessageWidgets()
     return g_pidginUi && g_createWidgetAnchor;
 }
 
+static bool isAtBottom(GtkIMHtml *imhtml);
+
 bool showMessageWidgets(PurpleConversation *conv, MessageId messageId, const std::vector<void *> &widgets)
 {
     GtkIMHtml     *imhtml = canShowMessageWidgets() ? getIMHtml(conv) : nullptr;
     GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
+    bool           atEnd  = imhtml && isAtBottom(imhtml);
     GtkTextIter    end;
     if (!buffer || !clearMessageArea(imhtml, messageId, MarkKind::Widgets, end)) {
         // Nowhere to go: let go of them
@@ -1039,6 +1042,13 @@ bool showMessageWidgets(PurpleConversation *conv, MessageId messageId, const std
     }
     p_gtk_text_buffer_create_mark(buffer, getMarkName(messageId, MarkKind::Widgets).c_str(), &end, TRUE);
     p_gtk_text_buffer_delete_mark(buffer, after);
+    // Taken out and put back, they left the tab short of its end, where it was
+    if (atEnd) {
+        p_gtk_text_buffer_get_end_iter(buffer, &end);
+        GtkTextMark *last = p_gtk_text_buffer_create_mark(buffer, nullptr, &end, FALSE);
+        p_gtk_text_view_scroll_to_mark(reinterpret_cast<GtkTextView *>(imhtml), last, 0.0, FALSE, 0.0, 0.0);
+        p_gtk_text_buffer_delete_mark(buffer, last);
+    }
     return true;
 }
 
@@ -1137,8 +1147,6 @@ void appendTabLine(PurpleConversation *conv, const std::string &html, MessageId 
         setMark(buffer, getLoggedMarkName(messageId, MarkKind::End), where);
     }
 }
-
-static bool isAtBottom(GtkIMHtml *imhtml);
 
 void startProgress(PurpleConversation *conv, const std::string &html, bool atTop)
 {
