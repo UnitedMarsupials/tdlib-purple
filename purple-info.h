@@ -49,6 +49,10 @@ namespace AccountOptions {
     constexpr gboolean    DownloadMediaDefault       = TRUE;
     constexpr const char *StrikeOutDeleted           = "strike-out-deleted";
     constexpr gboolean    StrikeOutDeletedDefault    = FALSE;
+    constexpr const char *WipeOwnDeleted             = "wipe-own-deleted";
+    constexpr gboolean    WipeOwnDeletedDefault      = TRUE;
+    constexpr const char *WipeOthersDeleted          = "wipe-others-deleted";
+    constexpr gboolean    WipeOthersDeletedDefault   = FALSE;
     constexpr const char *ShowUnjoinedChats          = "show-unjoined-chats";
     constexpr gboolean    ShowUnjoinedChatsDefault   = FALSE;
     constexpr const char *FoldCustomEmoji            = "fold-custom-emoji";

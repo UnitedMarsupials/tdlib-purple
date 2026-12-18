@@ -277,6 +277,24 @@ void setKeepsDeletedMessages(PurpleBlistNode *node, bool keep)
     purple_blist_node_set_string(node, DELETED_MESSAGES_SETTING, keep ? "keep" : "remove");
 }
 
+static const char WIPE_OWN_SETTING[]    = "tdlib-wipe-own-deleted";
+static const char WIPE_OTHERS_SETTING[] = "tdlib-wipe-others-deleted";
+
+bool wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own)
+{
+    bool wipe;
+    if (getNodeChoice(node, own ? WIPE_OWN_SETTING : WIPE_OTHERS_SETTING, "wipe", wipe))
+        return wipe;
+    return own ? purple_account_get_bool(account, AccountOptions::WipeOwnDeleted, AccountOptions::WipeOwnDeletedDefault)
+               : purple_account_get_bool(account, AccountOptions::WipeOthersDeleted,
+                                         AccountOptions::WipeOthersDeletedDefault);
+}
+
+void setWipesDeletedMessages(PurpleBlistNode *node, bool own, bool wipe)
+{
+    purple_blist_node_set_string(node, own ? WIPE_OWN_SETTING : WIPE_OTHERS_SETTING, wipe ? "wipe" : "keep");
+}
+
 static const char DOWNLOAD_MEDIA_SETTING[] = "tdlib-download-media";
 
 bool downloadsMedia(PurpleAccount *account, PurpleBlistNode *node)
@@ -2253,6 +2271,32 @@ bool takeEditMarkers(std::string &html, EditMarking *marking)
         marking->caption = caption;
     }
     return true;
+}
+
+size_t findLogMarker(const std::string &html, MessageId messageId, size_t from, size_t to)
+{
+    std::string marker = LOG_MARKER_START + std::to_string(messageId.value());
+    for (size_t at = from; (at = html.find(marker, at)) != std::string::npos; at += marker.size()) {
+        size_t after = at + marker.size();
+        if (after >= to)
+            break;
+        if ((html[after] == ' ') || (html.compare(after, sizeof(LOG_MARKER_END) - 1, LOG_MARKER_END) == 0))
+            return at;
+    }
+    return std::string::npos;
+}
+
+bool findEditVersion(const std::string &html, size_t from, size_t to, size_t &start, size_t &end)
+{
+    for (const char *marker: {EDIT_START, EDIT_CAPTION_START}) {
+        size_t at = html.find(marker, from);
+        if ((at == std::string::npos) || (at >= to))
+            continue;
+        start = at + strlen(marker);
+        end   = html.find(EDIT_END, start);
+        return (end != std::string::npos) && (end <= to);
+    }
+    return false;
 }
 
 void unmarkLogOnly(std::string &html)

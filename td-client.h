@@ -172,7 +172,7 @@ public:
     // What the dialogs of a message's menu do, once answered
     void editMessage(ChatId chatId, MessageId messageId, td::td_api::object_ptr<td::td_api::formattedText> formatted,
                      bool isCaption);
-    void deleteMessage(ChatId chatId, MessageId messageId, bool forAll);
+    void deleteMessage(ChatId chatId, MessageId messageId, bool forAll, WipeChoice wipe = WipeChoice::AsSet);
     void cancelEntryEdit(ChatId chatId);
     void startReply(ChatId chatId, MessageId messageId, const std::string &sender, const std::string &text);
     void showEditCancelled(ChatId chatId);

@@ -43,6 +43,10 @@ PurpleBlistNode    *findChatBlistNode(const TdAccountData &account, const td::td
 // entry in the contact list, if it has one and that was chosen, otherwise as the account has it
 bool                keepsDeletedMessages(PurpleAccount *account, PurpleBlistNode *node);
 void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
+// Whether our own, or others', messages are wiped from Pidgin's log once deleted: as chosen for the
+// chat's entry in the contact list, if it was, otherwise as the account has it
+bool                wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own);
+void                setWipesDeletedMessages(PurpleBlistNode *node, bool own, bool wipe);
 // Whether the pictures of the contact's or chat's messages are fetched unasked: as chosen for it,
 // or else as for the account, but for a stranger or a chat not joined, whose aren't
 bool                downloadsMedia(PurpleAccount *account, PurpleBlistNode *node);
@@ -155,6 +159,10 @@ std::string makeLogOnly(const std::string &html);
 bool        takeLogOnly(std::string &html);
 // Takes the markers of what is for the log only out, leaving what they enclose
 void        unmarkLogOnly(std::string &html);
+// In a log as written, between from and to: where the message's marker is, or npos
+size_t      findLogMarker(const std::string &html, MessageId messageId, size_t from, size_t to);
+// ...and where the new version an edit's notice gives is, between its markers
+bool        findEditVersion(const std::string &html, size_t from, size_t to, size_t &start, size_t &end);
 // Around the new version an edit's notice gives, for the log to say where it is: the message's text,
 // or its caption, its pictures staying as they were (empty if removed). Given back as it is where
 // log markers are not used.

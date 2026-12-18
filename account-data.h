@@ -371,6 +371,9 @@ struct ReadReceipt {
 
 // What the conversation shows of a message received in this session, so that an edit or a
 // deletion of it can be reported later
+// Whether a message deleted is wiped from the log: as chosen as it was deleted, or as the settings say
+enum class WipeChoice { AsSet, Wipe, Keep };
+
 struct ShownMessage {
     std::string file;      // the file the message carries, if any
     std::string content;   // what is shown of it besides: its text, caption or description
@@ -381,6 +384,7 @@ struct ShownMessage {
     bool        outgoing    = false;
     bool        deletedHere = false; // asked to be, from this client: by us, then
     bool        edited      = false; // its versions, if logged, shown from its note
+    WipeChoice  wipe        = WipeChoice::AsSet;
     time_t      timestamp = 0;
     // Who gave which reaction, as far as anyone has been named, and whether it was us
     std::map<std::string, bool> reactions;

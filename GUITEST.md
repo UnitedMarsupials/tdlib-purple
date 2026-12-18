@@ -424,6 +424,31 @@ messages, then another with it set not to.
 Since: a message shown edited already, as a tab is filled anew, had no "edited", and one deleted
 from the tab left nothing to open its versions from.
 
+### M10. Deleted messages wiped from the log
+
+With "Wipe my deleted messages from the log" on, as it is unless changed, send a message, edit it,
+and delete it from its menu.
+
+* The dialog asking to delete it has "Wipe it from the log too" ticked, and Cancel is its default:
+  Enter deletes nothing.
+
+Delete it. Then have the other account delete one of its own, with "Wipe others' deleted
+messages from the log" on for the chat, from its menu, and another with it off.
+
+* Ours, and the other account's first, say "(deleted)" in place of their text, where deleted
+  messages are kept; the log has blanks where their text and their edits' new versions were, the
+  header and the time still there, and the pictures they had are gone from the log's folder.
+* The other account's second is struck out as before, and still in the log.
+
+Send another, and delete it with "Wipe it from the log too" unticked.
+
+* It is struck out, and still in the log.
+
+Close the tab and open it again.
+
+* The wiped messages say "(deleted)", with no "edited" after them; the other is struck out. The
+  notice of the wiped message's edit ends at the link to it, with no colon introducing nothing.
+
 ## History
 
 ### H1. Opening a chat

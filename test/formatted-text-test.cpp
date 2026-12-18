@@ -283,6 +283,57 @@ TEST(MessageVersions, LoggedEdited)
     EXPECT_EQ(0u, formatMessageVersions(versions, "#r", "#a").find("<i>Earlier versions are not in the log.</i>"));
 }
 
+TEST(LoggedLines, Wiped)
+{
+    std::string link    = "tdlib-message://%2B1/5/1048576";
+    std::string header  = "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b></span> ";
+    std::string logged = "<!--tdlib-log-only-->\n<img src='picture.jpg' alt='' />\nСлово &amp; діло<!--tdlib-message 1048576--><!--/tdlib-log-only--><br>\n";
+    std::string edit    = "<span style=\"font-size: smaller\">(11:40:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: <!--tdlib-edit caption-->Діло<!--/tdlib-edit--></b><br>\n";
+    std::string older   = "<span style=\"font-size: smaller\">(11:41:00)</span><b> Ann edited the message from <a href=\"" + link + "\">11:39:12</a>: Ні</b><br>\n";
+    std::string reply   = "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(11:42:00)</span> <b>Me:</b></span> <b>&gt; Ann wrote:</b>\n&gt; <a href=\"" + link + "\">Ні</a>: так<!--tdlib-message 2097152--><br>\n";
+    std::string deleted = "<span style=\"font-size: smaller\">(11:43:00)</span><b> Ann deleted their message sent at <a href=\"" + link + "\">11:39:12</a></b><br>\n";
+    std::string content = header + logged + edit + older + reply + deleted;
+    std::string wiped   = content;
+    std::vector<std::string> pictures;
+    ASSERT_TRUE(blankLoggedMessage(wiped, MessageId::fromString("1048576"), link, pictures));
+    // Nothing moved
+    ASSERT_EQ(content.size(), wiped.size());
+    ASSERT_EQ(std::vector<std::string>{"picture.jpg"}, pictures);
+    std::string blank = logged;
+    size_t      start = strlen("<!--tdlib-log-only-->");
+    size_t      end   = logged.find("<!--tdlib-message");
+    for (size_t i = start; i < end; i++)
+        if (blank[i] != '\n')
+            blank[i] = ' ';
+    // The text gone, the header, the markers and the line breaks kept
+    EXPECT_EQ(header + blank, wiped.substr(0, header.size() + logged.size()));
+    std::string rest = wiped.substr(header.size() + logged.size());
+    EXPECT_EQ(std::string::npos, rest.find("Діло"));
+    // A blank for each byte, of the four letters' eight
+    EXPECT_NE(std::string::npos, rest.find("<!--tdlib-edit caption-->" + std::string(8, ' ') + "<!--/tdlib-edit-->"));
+    EXPECT_EQ(std::string::npos, rest.find(": Ні</b>"));
+    // ...and the colons that brought them in
+    EXPECT_NE(std::string::npos, rest.find("11:39:12</a>  <!--tdlib-edit caption-->"));
+    EXPECT_NE(std::string::npos, rest.find("11:39:12</a>" + std::string(6, ' ') + "</b>"));
+    // Others' messages quoting it, and the notices of it with nothing of its text, are left
+    EXPECT_NE(std::string::npos, rest.find(reply));
+    EXPECT_NE(std::string::npos, rest.find(deleted));
+
+    // Shown from the log, a wiped message is said to be deleted, its versions gone
+    std::vector<object_ptr<message>> none;
+    std::vector<LoggedLine> lines = pickLoggedLines(parseLoggedLines(wiped, 1797400000), none, false, true,
+                                                    MessageId(), 0);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ("<font size=\"2\"><i>(deleted)</i></font>", lines[0].html.substr(lines[0].bodyStart));
+    EXPECT_FALSE(lines[0].edited);
+
+    // Nothing of another
+    std::string other = content;
+    ASSERT_FALSE(blankLoggedMessage(other, MessageId::fromString("3145728"), "tdlib-message://%2B1/5/3145728",
+                                    pictures));
+    ASSERT_EQ(content, other);
+}
+
 TEST(MessageVersions, PictureFirst)
 {
     std::string link    = "tdlib-message://%2B1/5/1048576";
