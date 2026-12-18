@@ -97,6 +97,8 @@ add_library(telegram-tdlib SHARED
     pidgin-ui.cpp
     pidgin-tray.cpp
     pidgin-member-menu.cpp
+    pidgin-poll-window.cpp
+    poll-draft.cpp
     member-mute.cpp
     invitee-chooser.cpp
     log-history.cpp

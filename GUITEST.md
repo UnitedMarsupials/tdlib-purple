@@ -934,3 +934,29 @@ front.
   spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
   nobody is muted. The commands' answers are grey, with no time before them (not one of 1969 or
   1970).
+
+## Polls
+
+### P1. Making a poll
+
+Open the test group's tab menu (right button on its title), or its buddy list entry's.
+
+* It has "New poll…", which opens a window titled "New poll in Перевірка зв'язку", the question
+  field focused, two empty answers under it. A contact's menu has no such item; a bot's and Saved
+  Messages' do.
+* Enter in the question goes to the first answer, Enter in an answer to the next, and in the last
+  adds another. "Remove" takes its answer away, but not the last one left; "Add an answer" is
+  greyed out at Telegram's limit.
+* "Quiz" shows a check box before each answer and the explanation field; "Poll" hides them.
+  "Voters may add answers" is greyed out, and unticked, while voting is anonymous or it is a quiz.
+  "After" and "At" make their fields usable, "When stopped" neither.
+* "Send" with the question empty, a single answer, the same answer twice, a quiz with no correct
+  answer, or "At" a time past or not as 2026-12-31 18:00 keeps the window open, the reason under
+  it in red.
+
+Send a regular poll, then a quiz with an explanation and "After" 1 hour.
+
+* The window closes, and each poll is in the group, on the phone as made: anonymous or not, its
+  answers, several choosable or not, the quiz's correct answer and explanation, and its closing
+  time.
+* Refused by Telegram, "Failed to send message: ..." is said in the tab.
