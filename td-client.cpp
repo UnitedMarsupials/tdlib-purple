@@ -237,6 +237,7 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
             m_data.renameShownMessage(getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                                       getId(*sendSucceeded.message_));
             renameMessageMarks(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
+            pollSent(m_data, getOldMessageId(sendSucceeded), *sendSucceeded.message_);
             logSentMessage(m_data, getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                            getId(*sendSucceeded.message_));
         }

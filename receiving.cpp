@@ -2367,8 +2367,29 @@ static void updatePollMessage(TdAccountData &account, ChatId chatId, MessageId m
                                                         content.can_add_option_, account));
         }
 }
+
+void pollSent(TdAccountData &account, MessageId oldId, const td::td_api::message &message)
+{
+    if (!message.content_ || (message.content_->get_id() != td::td_api::messagePoll::ID))
+        return;
+    const auto &content = static_cast<const td::td_api::messagePoll &>(*message.content_);
+    ChatId      chatId  = getChatId(message);
+    // Kept under the poll's id from the server now, and shown again, as it can be voted in only now
+    for (auto it = account.shownPolls.begin(); it != account.shownPolls.end(); ++it)
+        if ((it->second.chatId == chatId) && (it->second.messageId == oldId)) {
+            account.shownPolls.erase(it);
+            if (content.poll_)
+                rememberPoll(account, chatId, getId(message), content.poll_->id_, true, content.can_add_option_);
+            updatePollMessage(account, chatId, getId(message), content);
+            break;
+        }
+}
 #else
 void updatePoll(TdAccountData &, const td::td_api::poll &)
+{
+}
+
+void pollSent(TdAccountData &, MessageId, const td::td_api::message &)
 {
 }
 
