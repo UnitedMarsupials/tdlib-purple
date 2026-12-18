@@ -42,6 +42,14 @@ PurpleBlistNode    *findChatBlistNode(const TdAccountData &account, const td::td
 // Whether deleted messages stay in the chat's tab, struck out, rather than go: as chosen for its
 // entry in the contact list, if it has one and that was chosen, otherwise as the account has it
 bool                keepsDeletedMessages(PurpleAccount *account, PurpleBlistNode *node);
+// Whether pictures shown in the conversation are kept in Pidgin's log too, copied beside it, or left
+// to TDLib's cache: as the conversation's entry says, or else as the account does
+bool                logsMedia(PurpleAccount *account, PurpleBlistNode *node);
+void                setLogsMedia(PurpleBlistNode *node, bool keep);
+// A message's pictures as comments that name them, which Pidgin's log saves no files for, and back,
+// for the tab, which it is written into after it is logged
+std::string         hideImagesFromLog(const std::string &html);
+bool                showHiddenImages(std::string &html);
 void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
 // Whether the pictures of the contact's or chat's messages are fetched unasked: as chosen for it,
 // or else as for the account, but for a stranger or a chat not joined, whose aren't

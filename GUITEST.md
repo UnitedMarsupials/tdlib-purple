@@ -934,3 +934,16 @@ front.
   spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
   nobody is muted. The commands' answers are grey, with no time before them (not one of 1969 or
   1970).
+
+## The log
+
+### L1. Pictures left out of the log
+
+With "Keep pictures in the log" off in the account's settings, as it is unless changed, receive a
+photo in the test group; then pick "Keep pictures in the log" in the group's menu, and receive
+another.
+
+* Both show in the tab as ever.
+* The log's folder has no picture file of the first, and the log has `<!--tdlib-img N-->` where it
+  was; the second has its file beside the log, as before.
+* The group's menu now says "Leave pictures out of the log".
