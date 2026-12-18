@@ -694,6 +694,10 @@ Receive a video with a cover, and one without.
 
 * The cover, where there is one, is shown rather than the first frame; the links list the
   video's other sizes, the original marked.
+* A video sent to an open tab shows its cover blurred, then sharp in its place, once: not a
+  second copy of the message with the sharp cover below the blurred one.
+
+Since: the video, its cover come late, was shown again below itself, the first copy left blurred.
 
 ### F7. Rich messages
 

@@ -56,15 +56,15 @@ bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::str
 
 // Each message shown is bracketed in its tab by two marks, found again by its id; those of a
 // message shown again are moved. While an object of this class lives, what is written into a
-// conversation belongs to the given message. With an edit note, the message is written over its
-// earlier version, where that is shown, its header kept, and the note after its text; elsewhere it
-// is written anew. A message written anew, all of it, takes its marks from an earlier showing;
+// conversation belongs to the given message. Replacing, the message is written over its earlier
+// version, where that is shown, its header kept; elsewhere it is written anew. An edit note, if any,
+// goes after its text. A message written anew, all of it, takes its marks from an earlier showing;
 // otherwise what is written extends what was, if any.
 // Marking changes, the first part of an edited message shows how its text differs from before.
 class MessageMarkScope {
 public:
     explicit MessageMarkScope(MessageId messageId, const char *editNote = nullptr, bool anew = false,
-                              bool markChanges = false, bool replacing = true);
+                              bool markChanges = false, bool replacing = false);
     ~MessageMarkScope();
     MessageMarkScope(const MessageMarkScope &) = delete;
     MessageMarkScope &operator=(const MessageMarkScope &) = delete;
