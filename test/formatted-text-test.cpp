@@ -354,7 +354,7 @@ TEST(LoggedLines, PastTabEnd)
         "<span style=\"font-size: smaller\">(21:53:17)</span><b> Me reacts</b><br>\n"
         "<span style=\"font-size: smaller\">(21:55:41)</span><b> Me deletes</b><br>\n"
         "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(22:00:00)</span> <b>Ann:</b></span> Next<!--tdlib-message 3145728--><br>\n"
-        "<span style=\"font-size: smaller\">(22:05:00)</span><b> Ann edits</b><br>\n";
+        "<span style=\"font-size: smaller\">(22:05:00)</span><b> Ann edits <a href=\"tdlib-message://%2B1/5/3145728\">22:00:00</a>: <!--tdlib-edit-->Next!<!--/tdlib-edit--></b><br>\n";
 
     // Nothing later fetched, the only later message deleted: all past the tab's end, from the log
     std::vector<object_ptr<message>> none;
@@ -368,6 +368,9 @@ TEST(LoggedLines, PastTabEnd)
     ASSERT_NE(std::string::npos, lines[2].html.find("Me deletes"));
     ASSERT_EQ(std::string("<s>Next</s>"), lines[3].html.substr(lines[3].bodyStart));
     ASSERT_NE(std::string::npos, lines[4].html.find("Ann edits"));
+    // Edited, as the notice of its edit says, to link to its versions
+    ASSERT_FALSE(lines[0].edited);
+    ASSERT_TRUE(lines[3].edited);
 
     // Ann's next message fetched, the tab to stop short at it: what came between it and the tab's
     // end too, not what follows it

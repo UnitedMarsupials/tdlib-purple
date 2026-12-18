@@ -2383,6 +2383,9 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
     if (!fullMessage.message) return;
     td::td_api::message &message = *fullMessage.message;
     if (!fullMessage.loggedHtml.empty()) {
+        // An edited one links to its versions, as when it was shown first
+        if (fullMessage.loggedEdited)
+            fullMessage.loggedHtml += makeEditNote(account.purpleAccount, getId(chat), fullMessage.loggedId);
         appendTabLine(findMessageConversation(account, chat), fullMessage.loggedHtml, fullMessage.loggedId);
         for (int id: fullMessage.loggedImageIds)
             purple_imgstore_unref_by_id(id);
@@ -2428,21 +2431,14 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
     ReactionsLine reactionsLine(account, chat, messageInfo.id, message.interaction_info_.get());
     ButtonsLine   buttonsLine(account, chat, messageInfo.id, message.reply_markup_.get());
     // All its parts, notices included, are the message, and its menu goes before the first. An edit
-    // goes over the earlier version, saying it was edited.
-    // The note links to the message's versions, as the log has them. A message shown again with a
-    // picture come late keeps it, if edited: its edit may have been what asked for the picture.
+    // goes over the earlier version, saying it was edited; so does a message shown as edited
+    // already, as from history, a picture come late among them.
     std::string editNote;
-    if (fullMessage.replacing && (!fullMessage.refreshing || messageInfo.edited)) {
-        const char *edited = fullMessage.formattingOnly ?
-                             // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
-                             _("formatting edited") :
-                             // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
-                             _("edited");
-        editNote = formatMessage(" <font size=\"2\"><i>({})</i></font>",
-                                 linkToMessageVersions(account.purpleAccount, getId(chat), messageInfo.id, edited));
-    }
-    MessageMarkScope markScope(messageInfo.id, fullMessage.replacing ? editNote.c_str() : nullptr, true,
-                               message.content_->get_id() == td::td_api::messageText::ID);
+    if ((fullMessage.replacing && !fullMessage.refreshing) || messageInfo.edited)
+        editNote = makeEditNote(account.purpleAccount, getId(chat), messageInfo.id,
+                                fullMessage.replacing && fullMessage.formattingOnly);
+    MessageMarkScope markScope(messageInfo.id, !editNote.empty() ? editNote.c_str() : nullptr, true,
+                               message.content_->get_id() == td::td_api::messageText::ID, fullMessage.replacing);
     FileInfo fileInfo;
     getFileFromMessage(fullMessage, fileInfo);
     if (fileInfo.secret) {
@@ -3635,6 +3631,7 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         getShownContent(*message->content_, shownMessage);
         shownMessage.timestamp = message->date_;
         shownMessage.outgoing  = message->is_outgoing_;
+        shownMessage.edited    = (message->edit_date_ != 0);
         // Reactions it came with are no news
         std::vector<GivenReaction> reactions;
         getGivenReactions(message->interaction_info_.get(), reactions, nullptr);
@@ -3755,7 +3752,8 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     {
         purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " changed out of sight\n",
                           messageId.value());
-        shownMessage->file = editedMessage.file;
+        shownMessage->file   = editedMessage.file;
+        shownMessage->edited = true;
         return;
     }
 
@@ -3774,6 +3772,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
     editedMessage.deletedHere = shownMessage->deletedHere;
+    editedMessage.edited      = true;
     // Edits leave reactions be
     editedMessage.reactions = shownMessage->reactions;
     editedMessage.givers    = shownMessage->givers;
@@ -3804,6 +3803,7 @@ struct DeletedMessage {
     std::string sender; // as the conversation names them, if known
     bool        outgoing    = false;
     bool        deletedHere = false;
+    bool        edited      = false;
 };
 }
 
@@ -3838,6 +3838,9 @@ static void showDeletionNotice(TdAccountData &account, ChatId chatId, const Dele
         notice = formatMessage(
             // TRANSLATOR: In-chat notification. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
             _("Message from {} has been deleted"), when);
+    // Its versions stay in the log, though the message itself may be gone from the tab
+    if (deleted.edited)
+        notice += makeEditNote(account.purpleAccount, chatId, deleted.messageId);
     showChatNotification(account, *chat, notice.c_str());
 }
 
@@ -3913,7 +3916,7 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         if (!shownMessage)
             continue;
         DeletedMessage message{messageId, shownMessage->timestamp, shownMessage->sender, shownMessage->outgoing,
-                               shownMessage->deletedHere};
+                               shownMessage->deletedHere, shownMessage->edited};
         account.removeShownMessage(chatId, messageId);
 
         PendingEdit edit;
@@ -4159,6 +4162,19 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
             ids.insert(message->id_);
             dates.emplace(message->date_, isShownAsNotice(*message));
         }
+    // Those an edit's notice is of, which the log marks, linking to the message
+    std::set<int64_t> edited;
+    for (const LoggedLine &line: logged) {
+        size_t link = (!line.message && ((line.edit.start != std::string::npos) || line.edit.follows))
+                      ? line.html.find(JUMP_LINK_SCHEME) : std::string::npos;
+        size_t end  = (link != std::string::npos) ? line.html.find('"', link) : std::string::npos;
+        std::string accountName;
+        ChatId      chatId;
+        MessageId   messageId;
+        if ((end != std::string::npos) &&
+            parseJumpLink(line.html.substr(link, end - link).c_str(), accountName, chatId, messageId))
+            edited.insert(messageId.value());
+    }
     auto hasNear = [&dates](time_t when, bool notice) {
         for (auto it = dates.lower_bound(when - SAME_TIME); (it != dates.end()) && (it->first <= when + SAME_TIME); ++it)
             if (it->second == notice)
@@ -4178,6 +4194,8 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
             keep = !ids.count(line.messageId.value()) && keepDeleted;
             if (keep)
                 line.html = line.html.substr(0, line.bodyStart) + "<s>" + line.html.substr(line.bodyStart) + "</s>";
+            if (edited.count(line.messageId.value()))
+                line.edited = true;
         } else
             keep = !hasNear(line.when, !line.message) &&
                    (line.message || !line.closing || (line.html.find(JUMP_LINK_SCHEME) != std::string::npos));
@@ -4279,6 +4297,7 @@ static void queueLoggedLine(TdAccountData &account, ChatId chatId, LoggedLine &l
     item.loggedHtml        = std::move(line.html);
     item.loggedImageIds    = std::move(line.imageIds);
     item.loggedId          = line.messageId;
+    item.loggedEdited      = line.edited;
     IncomingMessage left = account.pendingMessages.addReadyMessage(std::move(item), PendingMessageQueue::Prepend);
     for (int id: left.loggedImageIds)
         purple_imgstore_unref_by_id(id);
@@ -4864,6 +4883,7 @@ static void unreadReactionsMessageResponse(TdAccountData &account, ChatId chatId
         getShownContent(*message.content_, shownMessage);
         shownMessage.timestamp = message.date_;
         shownMessage.outgoing  = message.is_outgoing_;
+        shownMessage.edited    = (message.edit_date_ != 0);
 
         // Reactions other than the unread ones are no news
         std::set<std::string> unreadKeys;

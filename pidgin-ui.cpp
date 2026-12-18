@@ -274,7 +274,7 @@ FRONT_END_FUNCTION(gtk_window_is_active);
 static bool g_pidginUi = false;
 
 // The message being written, and the first conversation it goes to. Written in place of its
-// earlier version, if replacing, with the note after its first part.
+// earlier version, if replacing; the note, if edited, after its first part.
 struct MessageBeingWritten {
     MessageId           messageId;
     PurpleConversation *conv = nullptr;
@@ -598,8 +598,10 @@ static gboolean displayingMessage(PurpleAccount *account, const char *, char **m
                      last ? GtkIMHtmlOptions(0) : GTK_IMHTML_NO_SCROLL);
         return TRUE;
     }
+    // An edited message shown as it is now has the note after its first part, as one written over
+    // its earlier version has
     if (!g_messageBeingWritten->bodyMarked) {
-        gchar *marked = g_strconcat(BODY_MARKER, *message, nullptr);
+        gchar *marked = g_strconcat(BODY_MARKER, *message, g_messageBeingWritten->editNote.c_str(), nullptr);
         g_free(*message);
         *message = marked;
     }
@@ -884,17 +886,17 @@ bool pidginUiFound()
     return g_pidginUi;
 }
 
-MessageMarkScope::MessageMarkScope(MessageId messageId, const char *editNote, bool anew, bool markChanges)
+MessageMarkScope::MessageMarkScope(MessageId messageId, const char *editNote, bool anew, bool markChanges,
+                                   bool replacing)
 {
     if (g_pidginUi && messageId.valid() && !g_messageBeingWritten) {
         g_messageBeingWritten = new MessageBeingWritten;
         g_messageBeingWritten->messageId = messageId;
-        g_messageBeingWritten->anew      = anew && !editNote;
-        if (editNote) {
-            g_messageBeingWritten->replacing = true;
-            g_messageBeingWritten->editNote  = editNote;
-            g_messageBeingWritten->markChanges = markChanges;
-        }
+        g_messageBeingWritten->anew        = anew && !replacing;
+        g_messageBeingWritten->replacing   = replacing;
+        g_messageBeingWritten->markChanges = markChanges && replacing;
+        if (editNote)
+            g_messageBeingWritten->editNote = editNote;
         m_active = true;
     }
 }
@@ -5313,7 +5315,7 @@ bool makeJpegThumbnail(const std::string &, unsigned, const std::string &, int &
     return false;
 }
 
-MessageMarkScope::MessageMarkScope(MessageId, const char *, bool, bool)
+MessageMarkScope::MessageMarkScope(MessageId, const char *, bool, bool, bool)
 {
 }
 

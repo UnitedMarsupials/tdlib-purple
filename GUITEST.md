@@ -411,6 +411,19 @@ Leave the window open, edit the message once more, and click "edited" again.
 Since: a picture fetched again after its caption was edited was shown over the message without its
 "edited", so there was nothing to click; a removed caption was put before the picture.
 
+Close the chat's tab and open it again, or quit Pidgin and start it.
+
+* The edited messages have their "edited" again, each opening the same window as before.
+
+Have the other account delete a message of theirs it edited, with the chat set to keep deleted
+messages, then another with it set not to.
+
+* The first is struck out, its "edited" still opening its versions; the second is taken out, and
+  the notice of its deletion ends with "edited", which opens them.
+
+Since: a message shown edited already, as a tab is filled anew, had no "edited", and one deleted
+from the tab left nothing to open its versions from.
+
 ## History
 
 ### H1. Opening a chat
@@ -657,6 +670,10 @@ Receive a video with a cover, and one without.
 
 * The cover, where there is one, is shown rather than the first frame; the links list the
   video's other sizes, the original marked.
+* A video sent to an open tab shows its cover blurred, then sharp in its place, once: not a
+  second copy of the message with the sharp cover below the blurred one.
+
+Since: the video, its cover come late, was shown again below itself, the first copy left blurred.
 
 ### F7. Rich messages
 
