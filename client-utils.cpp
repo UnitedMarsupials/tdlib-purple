@@ -277,6 +277,54 @@ void setKeepsDeletedMessages(PurpleBlistNode *node, bool keep)
     purple_blist_node_set_string(node, DELETED_MESSAGES_SETTING, keep ? "keep" : "remove");
 }
 
+static const char LOG_MEDIA_SETTING[] = "tdlib-log-media";
+
+bool logsMedia(PurpleAccount *account, PurpleBlistNode *node)
+{
+    bool keep;
+    if (getNodeChoice(node, LOG_MEDIA_SETTING, "keep", keep))
+        return keep;
+    return purple_account_get_bool(account, AccountOptions::LogMedia, AccountOptions::LogMediaDefault);
+}
+
+void setLogsMedia(PurpleBlistNode *node, bool keep)
+{
+    purple_blist_node_set_string(node, LOG_MEDIA_SETTING, keep ? "keep" : "leave");
+}
+
+static const char IMG_ID[]          = "<img id=\"";
+static const char HIDDEN_IMG[]      = "<!--tdlib-img ";
+static const char HIDDEN_IMG_END[]  = "-->";
+
+std::string hideImagesFromLog(const std::string &html)
+{
+    std::string result;
+    size_t      from = 0;
+    for (size_t img; (img = html.find(IMG_ID, from)) != std::string::npos; ) {
+        size_t end = html.find('>', img);
+        if (end == std::string::npos)
+            break;
+        int id = atoi(html.c_str() + img + sizeof(IMG_ID) - 1);
+        result.append(html, from, img - from);
+        result += HIDDEN_IMG + std::to_string(id) + HIDDEN_IMG_END;
+        from = end + 1;
+    }
+    return result.append(html, from, std::string::npos);
+}
+
+bool showHiddenImages(std::string &html)
+{
+    bool shown = false;
+    for (size_t at; (at = html.find(HIDDEN_IMG)) != std::string::npos; shown = true) {
+        size_t end = html.find(HIDDEN_IMG_END, at);
+        if (end == std::string::npos)
+            break;
+        int id = atoi(html.c_str() + at + sizeof(HIDDEN_IMG) - 1);
+        html.replace(at, end + sizeof(HIDDEN_IMG_END) - 1 - at, IMG_ID + std::to_string(id) + "\">");
+    }
+    return shown;
+}
+
 static const char DOWNLOAD_MEDIA_SETTING[] = "tdlib-download-media";
 
 bool downloadsMedia(PurpleAccount *account, PurpleBlistNode *node)

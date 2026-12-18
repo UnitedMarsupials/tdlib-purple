@@ -1026,11 +1026,13 @@ TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
     tgl.verifyRequest(
         viewMessages(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true)
     );
+    // Left to TDLib's cache, as is the default: named only, for Pidgin's log to save no copy of it,
+    // and shown in Pidgin's tab, which it is written into after that
     prpl.verifyEvents(
         ServGotImEvent(
             connection,
             purpleUserName(0),
-            "\n<img id=\"" + std::to_string(getLastImgstoreId()) + "\">\n"
+            "\n<!--tdlib-img " + std::to_string(getLastImgstoreId()) + "-->\n"
             "photo",
             (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
             date
@@ -1042,6 +1044,8 @@ TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
 
 TEST_F(PrivateChatTest, ForwardedPhoto)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
     loginWithOneContact();
@@ -2642,6 +2646,8 @@ TEST_F(PrivateChatTest, RichMessage)
 // A rich message's pictures are shown in it where they are, those still to come fetched
 TEST_F(PrivateChatTest, RichMessagePictures)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const int32_t date = 10001;
     purple_account_set_string(account, "media-size-threshold", "0");
     loginWithOneContact();
@@ -2682,6 +2688,8 @@ TEST_F(PrivateChatTest, RichMessagePictures)
 // until it is logged, here as the account goes
 TEST_F(PrivateChatTest, RichMessagePicturesHeldForLog)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const int32_t date = 10001;
     purple_account_set_string(account, "media-size-threshold", "0");
     setLogMarkersEnabled(true);

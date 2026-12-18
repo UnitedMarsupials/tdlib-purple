@@ -885,6 +885,12 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     }
     if (!newText.empty())
         text = newText.c_str();
+    // Its pictures left to TDLib's cache: in the tab, but not copied beside the log
+    std::string withoutImages;
+    if (text && !logsMedia(account.purpleAccount, findChatBlistNode(account, chat))) {
+        withoutImages = hideImagesFromLog(text);
+        text          = withoutImages.c_str();
+    }
 
     std::string forLog = text ? text : "";
 

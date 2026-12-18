@@ -518,7 +518,9 @@ static gboolean displayingMessage(PurpleAccount *account, const char *, char **m
     std::string html = *message;
     bool        logOnly = takeLogOnly(html);
     bool        marked  = takeLogMarker(html);
-    if (takeEditMarkers(html) || marked || logOnly) {
+    // Its pictures, logged without them, shown
+    bool        images  = showHiddenImages(html);
+    if (takeEditMarkers(html) || marked || logOnly || images) {
         g_free(*message);
         *message = g_strdup(html.c_str());
     }

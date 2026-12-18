@@ -6,6 +6,8 @@
 
 - **In Pidgin, "edited" after an edited message opens a window of all its versions: the message as sent, then each edit, with its date and time, the words added and removed marked, and its pictures, under each version of a caption.** Telegram keeps only a message's latest version, and libpurple knows nothing of edits; Pidgin's log has every version the plugin received, which the window is made of, and the log now marks where in an edit's notice the new version is. Edits made while Pidgin was not running were never received, and where the message as sent is not in the log, as with one first seen already edited, the window says so.
 
+- **Pictures shown in a conversation are no longer copied beside Pidgin's log, unless the account, or the conversation, is set to keep them there ("Keep pictures in the log").** TDLib's cache has them already, and the conversation shows them from there; the log names each instead, as a comment. Kept, they stay should Telegram's cache let go of them, or the message be deleted, and an edited message's versions show its pictures; left out, those show its text only. Files and videos were never copied: they open from TDLib's cache.
+
 ### Fixes
 
 - **A message of several lines, such as one with a picture or a forwarded one, comes back whole when a tab is filled from the log, deleted ones struck out with their pictures.** Pidgin logs such a message on several lines, only the first of them with its time, and the plugin's marker saying which message it is on the last; the lines after the first were taken for the document's own and dropped, so only the first line came back, not known as any message.

@@ -380,3 +380,15 @@ TEST(LoggedLines, PastTabEnd)
     ASSERT_NE(std::string::npos, lines[1].html.find("Me reacts"));
     ASSERT_NE(std::string::npos, lines[2].html.find("Me deletes"));
 }
+
+TEST(LoggedImages, Hidden)
+{
+    std::string html   = "\n<img id=\"12\">\nCaption <a href=\"x\"><img id=\"3\" alt=\"\"></a>";
+    std::string hidden = hideImagesFromLog(html);
+    // Named, but no picture for Pidgin's log to save beside it
+    EXPECT_EQ("\n<!--tdlib-img 12-->\nCaption <a href=\"x\"><!--tdlib-img 3--></a>", hidden);
+    ASSERT_TRUE(showHiddenImages(hidden));
+    EXPECT_EQ("\n<img id=\"12\">\nCaption <a href=\"x\"><img id=\"3\"></a>", hidden);
+    std::string plain = "No pictures";
+    EXPECT_FALSE(showHiddenImages(plain));
+}

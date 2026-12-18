@@ -631,6 +631,8 @@ TEST_F(FileTransferTest, SendFile_UnknownUser)
 
 TEST_F(FileTransferTest, WebpSticker)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const int32_t date      = 10001;
     const int32_t fileId    = 1234;
     loginWithOneContact();
