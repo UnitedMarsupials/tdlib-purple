@@ -2626,7 +2626,8 @@ void renameMessageMarks(PurpleAccount *account, MessageId oldId, MessageId newId
         GtkTextBuffer      *buffer = (purple_conversation_get_account(conv) == account) ? getTextBuffer(conv) : nullptr;
         if (!buffer)
             continue;
-        for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End}) {
+        for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End, MarkKind::Widgets, MarkKind::Buttons,
+                             MarkKind::Reactions}) {
             GtkTextMark *mark = getMessageMark(buffer, oldId, kind);
             if (mark) {
                 GtkTextIter where;
