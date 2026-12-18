@@ -373,7 +373,7 @@ bool openPollWindow(const std::string &title, const PollLimits &limits,
     window->dialog = p_gtk_dialog_new_with_buttons(title.c_str(), nullptr, GtkDialogFlags(0), GTK_STOCK_CANCEL,
                                                    GTK_RESPONSE_CANCEL, _("_Send"), GTK_RESPONSE_OK, nullptr);
     p_gtk_dialog_set_default_response(reinterpret_cast<GtkDialog *>(window->dialog), GTK_RESPONSE_OK);
-    p_gtk_window_set_default_size(reinterpret_cast<GtkWindow *>(window->dialog), 450, 650);
+    p_gtk_window_set_default_size(reinterpret_cast<GtkWindow *>(window->dialog), 450, 900);
     // Let go with the window
     p_g_object_set_data_full(reinterpret_cast<GObject *>(window->dialog), "tdlib-purple-poll", window,
                              deletePollWindow);
