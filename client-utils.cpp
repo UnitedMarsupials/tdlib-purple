@@ -2185,7 +2185,12 @@ static const char LOG_ONLY_END[]   = "<!--/tdlib-log-only-->";
 
 std::string makeLogOnly(const std::string &html)
 {
-    return LOG_ONLY_START + html + LOG_ONLY_END;
+    // Not nested: what is log-only within it, as a poll's answers, would end it early
+    std::string inner = html;
+    for (const char *marker: {LOG_ONLY_START, LOG_ONLY_END})
+        for (size_t pos; (pos = inner.find(marker)) != std::string::npos;)
+            inner.erase(pos, strlen(marker));
+    return LOG_ONLY_START + inner + LOG_ONLY_END;
 }
 
 bool takeLogOnly(std::string &html)
