@@ -948,10 +948,12 @@ answers with "Voters may add answers", and a quiz; and post a poll of your own.
 * A radio button clicked votes: the counts appear as bars, "N · P%", the answer stays chosen, and
   "Retract vote" takes the vote back. The phone shows the same.
 * The poll of several answers is voted by ticking two, then "Vote". An answer typed in its field
-  and "Add an answer" appears in it, with a ✕ that removes it again.
+  and "Add an answer" appears in it, with a ✕ that removes it again; a line says who added the
+  answer, and one who removed it, each with the poll's time as a link to it.
 * The quiz, answered, marks its correct answer with ✓, and shows the explanation under it.
-* Your own poll has "Stop poll", after which it says "Closed", and nothing can be chosen; it is not
-  said to be edited.
+* Your own poll, sent from "New poll…", can be voted in at once, with no line of your name alone
+  under it, and after Pidgin is restarted, too. It has "Stop poll", after which it says "Closed",
+  and nothing can be chosen; it is not said to be edited.
 * Votes from the phone change the counts in place, nothing written again in the tab.
 * The log viewer has each poll as text: the question, its answers as they stood, ● before the one
   chosen.

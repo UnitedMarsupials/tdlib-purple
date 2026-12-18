@@ -38,6 +38,13 @@ static object_ptr<poll> makePoll(bool chosen, bool closed)
     return result;
 }
 
+static std::string messageTime(time_t timestamp)
+{
+    char buf[80];
+    strftime(buf, sizeof(buf), "%x %X", localtime(&timestamp));
+    return buf;
+}
+
 static object_ptr<MessageContent> makePollContent(bool chosen, bool closed)
 {
     auto content          = make_object<messagePoll>();
@@ -75,6 +82,24 @@ TEST_F(PollTest, Receive)
     tgl.update(make_object<updatePoll>(makePoll(true, false)));
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+
+    // An answer added to it, and one removed from a poll not shown
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        messageId + 2, userIds[0], chatIds[0], false, date + 2,
+        make_object<messagePollOptionAdded>(messageId, "2", make_object<formattedText>("Какао", std::vector<object_ptr<textEntity>>())))));
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId + 2}, nullptr, true));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0),
+        userFirstNames[0] + " " + userLastNames[0] + " added the answer \"Какао\" to the poll from " + messageTime(date),
+        PURPLE_MESSAGE_SYSTEM, date + 2));
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        messageId + 3, userIds[0], chatIds[0], false, date + 3,
+        make_object<messagePollOptionDeleted>(messageId + 100, "2", make_object<formattedText>("Какао", std::vector<object_ptr<textEntity>>())))));
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId + 3}, nullptr, true));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0),
+        userFirstNames[0] + " " + userLastNames[0] + " removed the answer \"Какао\" from a poll",
+        PURPLE_MESSAGE_SYSTEM, date + 3));
 }
 
 TEST_F(PollTest, Actions)

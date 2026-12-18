@@ -2494,6 +2494,32 @@ static std::string makeGroupEventNotice(const td::td_api::chat &chat, const TgMe
         // TRANSLATOR: In-chat status update. Arguments are user names.
         return formatMessage(_("{0} removed {1}"), {sender, getMemberName(account, userId)});
     }
+#if TDLIB_API_POLL_MEDIA
+    case td::td_api::messagePollOptionAdded::ID:
+    case td::td_api::messagePollOptionDeleted::ID: {
+        bool                     added = (content.get_id() == td::td_api::messagePollOptionAdded::ID);
+        const td::td_api::formattedText *text =
+            added ? static_cast<const td::td_api::messagePollOptionAdded &>(content).text_.get()
+                  : static_cast<const td::td_api::messagePollOptionDeleted &>(content).text_.get();
+        std::string   answer = escapeForDisplay(text ? text->text_ : std::string());
+        MessageId     pollId = getPollMessageId(message);
+        ShownMessage *poll   = account.findShownMessage(getId(chat), pollId);
+        if (!poll) {
+            if (added)
+                // TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
+                return formatMessage(_("{0} added the answer \"{1}\" to a poll"), {sender, answer});
+            // TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
+            return formatMessage(_("{0} removed the answer \"{1}\" from a poll"), {sender, answer});
+        }
+        std::string sentAt = linkToMessage(account.purpleAccount, getId(chat), pollId,
+                                           formatMessageTime(poll->timestamp));
+        if (added)
+            // TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+            return formatMessage(_("{0} added the answer \"{1}\" to the poll from {2}"), {sender, answer, sentAt});
+        // TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+        return formatMessage(_("{0} removed the answer \"{1}\" from the poll from {2}"), {sender, answer, sentAt});
+    }
+#endif
     case td::td_api::messagePinMessage::ID:
         if (sender.empty())
             // TRANSLATOR: In-chat status update.
@@ -2706,6 +2732,10 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageChatJoinByLink::ID:
         case td::td_api::messageChatJoinByRequest::ID:
         case td::td_api::messageChatDeleteMember::ID:
+#if TDLIB_API_POLL_MEDIA
+        case td::td_api::messagePollOptionAdded::ID:
+        case td::td_api::messagePollOptionDeleted::ID:
+#endif
         case td::td_api::messagePinMessage::ID: {
             std::string notice = makeGroupEventNotice(chat, messageInfo, message, account);
             showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
