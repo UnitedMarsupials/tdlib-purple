@@ -49,7 +49,8 @@ void pidginPollLoad()
 {
     if (!pidginUiFound() || g_found)
         return;
-    g_found = canShowMessageWidgets() && LOOK_UP(gtk_vbox_new) && LOOK_UP(gtk_hbox_new) &&
+    // Whether the tab takes widgets is known only once Pidgin's part is hooked up, later
+    g_found = LOOK_UP(gtk_vbox_new) && LOOK_UP(gtk_hbox_new) &&
               LOOK_UP(gtk_box_pack_start) && LOOK_UP(gtk_radio_button_new_with_label) &&
               LOOK_UP(gtk_radio_button_new_with_label_from_widget) && LOOK_UP(gtk_check_button_new_with_label) &&
               LOOK_UP(gtk_toggle_button_get_active) && LOOK_UP(gtk_toggle_button_set_active) &&
@@ -62,6 +63,11 @@ void pidginPollLoad()
               LOOK_UP(g_object_set_data_full);
     if (!g_found)
         purple_debug_warning(config::pluginId, "Cannot show polls' answers: some of GTK is not found\n");
+}
+
+bool canShowPolls()
+{
+    return g_found && canShowMessageWidgets();
 }
 
 namespace {
@@ -222,7 +228,7 @@ static GtkWidget *makeOptionRow(const ShownPollOption &option, const ShownPoll &
 
 bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &shown)
 {
-    if (!g_found)
+    if (!canShowPolls())
         return false;
     // All in one box, at one place in the tab, which keeps what the poll's widgets share
     GtkWidget   *box  = p_gtk_vbox_new(FALSE, 2);
@@ -264,6 +270,11 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
 
 void pidginPollLoad()
 {
+}
+
+bool canShowPolls()
+{
+    return false;
 }
 
 bool showPoll(PurpleConversation *, MessageId, const ShownPoll &)

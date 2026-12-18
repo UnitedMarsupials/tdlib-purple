@@ -2308,7 +2308,7 @@ static std::string makePollText(const td::td_api::messagePoll &content, const Sh
             answers += " \xe2\x9c\x93";
     }
     answers += "\n" + escapeForDisplay(shown.status);
-    return text + (canShowMessageWidgets() ? makeLogOnly(answers) : answers);
+    return text + (canShowPolls() ? makeLogOnly(answers) : answers);
 }
 
 static void rememberPoll(TdAccountData &account, ChatId chatId, MessageId messageId, int64_t pollId, bool outgoing,

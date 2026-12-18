@@ -47,6 +47,8 @@ using PollActionHandler = void (*)(PurpleConversation *conv, MessageId messageId
 
 void pidginPollLoad();
 void setPollActionHandler(PollActionHandler handler);
+// Whether polls' answers can be shown as widgets in Pidgin's tabs
+bool canShowPolls();
 // False if it cannot be shown: no GTK, or the message not in the tab
 bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &shown);
 
