@@ -892,12 +892,11 @@ MessageMarkScope::MessageMarkScope(MessageId messageId, const char *editNote, bo
     if (g_pidginUi && messageId.valid() && !g_messageBeingWritten) {
         g_messageBeingWritten = new MessageBeingWritten;
         g_messageBeingWritten->messageId = messageId;
-        g_messageBeingWritten->anew      = anew && !(editNote && replacing);
-        if (editNote) {
-            g_messageBeingWritten->replacing   = replacing;
-            g_messageBeingWritten->editNote    = editNote;
-            g_messageBeingWritten->markChanges = markChanges && replacing;
-        }
+        g_messageBeingWritten->anew        = anew && !replacing;
+        g_messageBeingWritten->replacing   = replacing;
+        g_messageBeingWritten->markChanges = markChanges && replacing;
+        if (editNote)
+            g_messageBeingWritten->editNote = editNote;
         m_active = true;
     }
 }
