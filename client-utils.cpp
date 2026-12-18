@@ -2441,6 +2441,12 @@ void updateOption(const td::td_api::updateOption &option, TdAccountData &account
         account.options.maxCaptionLength = std::max<int64_t>(integer->value_, 0);
     else if ((option.name_ == "message_text_length_max") && integer)
         account.options.maxMessageLength = std::max<int64_t>(integer->value_, 0);
+    else if ((option.name_ == "poll_answer_count_max") && integer)
+        account.options.maxPollOptions = std::max<int64_t>(integer->value_, 0);
+    else if ((option.name_ == "poll_open_period_max") && integer)
+        account.options.maxPollPeriod = std::max<int64_t>(integer->value_, 0);
+    else if ((option.name_ == "poll_country_count_max") && integer)
+        account.options.maxPollCountries = std::max<int64_t>(integer->value_, 0);
     else if ((option.name_ == "my_id") && integer)
         account.options.myUserId = integer->value_;
     else

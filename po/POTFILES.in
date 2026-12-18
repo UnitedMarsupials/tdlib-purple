@@ -16,8 +16,10 @@ media-variants.cpp
 member-mute.cpp
 message-versions.cpp
 pidgin-member-menu.cpp
+pidgin-poll-window.cpp
 pidgin-tray.cpp
 pidgin-ui.cpp
+poll-draft.cpp
 purple-info.cpp
 receiving.cpp
 rich-message.cpp

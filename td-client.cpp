@@ -12,6 +12,7 @@
 #include "sticker.h"
 #include "media-variants.h"
 #include "pidgin-ui.h"
+#include "pidgin-poll-window.h"
 #include "thumbnail.h"
 #include "file-opener.h"
 #include "clipboard.h"
@@ -6596,6 +6597,102 @@ std::string PurpleTdClient::getChatTitle(ChatId chatId)
     // A person by their name, as their tab and buddy have it: TDLib may give their chat no title
     std::string name = isPrivateChat(*chat) ? m_data.getDisplayName(getUserIdByPrivateChat(*chat)) : std::string();
     return name.empty() ? chat->title_ : name;
+}
+
+bool PurpleTdClient::canSendPoll(ChatId chatId) const
+{
+#if TDLIB_API_POLL_MEDIA
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (!chat || getSecretChatId(*chat).valid() || !canPostTo(m_data, *chat))
+        return false;
+    if (isPrivateChat(*chat)) {
+        UserId                  userId = getUserIdByPrivateChat(*chat);
+        const td::td_api::user *user   = m_data.getUser(userId);
+        return (userId.value() == m_data.options.myUserId) ||
+               (user && user->type_ && (user->type_->get_id() == td::td_api::userTypeBot::ID));
+    }
+    // A member, not an administrator, as the group lets members, or this one
+    bool                                isChannel = false;
+    const td::td_api::ChatMemberStatus *status = getOwnStatus(m_data, *chat, isChannel);
+    if (status && (status->get_id() == td::td_api::chatMemberStatusRestricted::ID)) {
+        const auto &restricted = static_cast<const td::td_api::chatMemberStatusRestricted &>(*status);
+        return restricted.permissions_ && restricted.permissions_->can_send_polls_;
+    }
+    if (status && (status->get_id() == td::td_api::chatMemberStatusMember::ID))
+        return !chat->permissions_ || chat->permissions_->can_send_polls_;
+    return true;
+#else
+    return false;
+#endif
+}
+
+void PurpleTdClient::createPoll(ChatId chatId)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (!chat)
+        return;
+    PollLimits limits;
+    limits.descriptionLength = m_data.options.maxCaptionLength;
+    limits.maxOptions        = m_data.options.maxPollOptions;
+    limits.maxOpenPeriod     = m_data.options.maxPollPeriod;
+    limits.maxCountries      = m_data.options.maxPollCountries;
+    getOwnStatus(m_data, *chat, limits.channel);
+    std::string accountName = purple_account_get_username(m_data.purpleAccount);
+    // TRANSLATOR: Title of the window to make a poll in. The argument is the chat's name.
+    openPollWindow(formatMessage(_("New poll in {}"), getChatTitle(chatId)), limits,
+                   [accountName, chatId](const PollDraft &draft) {
+                       // Gone offline, or away, while it was being made
+                       PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
+                       if (client)
+                           client->sendPoll(chatId, draft);
+                   });
+}
+
+#if TDLIB_API_POLL_MEDIA
+static td::td_api::object_ptr<td::td_api::formattedText> makePlainText(const std::string &text)
+{
+    auto result   = td::td_api::make_object<td::td_api::formattedText>();
+    result->text_ = text;
+    return result;
+}
+#endif
+
+void PurpleTdClient::sendPoll([[maybe_unused]] ChatId chatId, [[maybe_unused]] const PollDraft &draft)
+{
+#if TDLIB_API_POLL_MEDIA
+    auto poll = td::td_api::make_object<td::td_api::inputMessagePoll>();
+    poll->question_ = makePlainText(draft.question);
+    for (const std::string &text: draft.options) {
+        auto option   = td::td_api::make_object<td::td_api::inputPollOption>();
+        option->text_ = makePlainText(text);
+        poll->options_.push_back(std::move(option));
+    }
+    if (!draft.description.empty())
+        poll->description_ = makePlainText(draft.description);
+    poll->is_anonymous_              = draft.anonymous;
+    poll->allows_multiple_answers_   = draft.multipleAnswers;
+    poll->allows_revoting_           = draft.revoting;
+    poll->members_only_              = draft.membersOnly;
+    poll->country_codes_             = draft.countries;
+    poll->shuffle_options_           = draft.shuffle;
+    poll->hide_results_until_closes_ = draft.hideResults;
+    if (draft.quiz) {
+        auto quiz = td::td_api::make_object<td::td_api::inputPollTypeQuiz>();
+        quiz->correct_option_ids_.assign(draft.correct.begin(), draft.correct.end());
+        if (!draft.explanation.empty())
+            quiz->explanation_ = makePlainText(draft.explanation);
+        poll->type_ = std::move(quiz);
+    } else
+        poll->type_ = td::td_api::make_object<td::td_api::inputPollTypeRegular>(draft.addingOptions);
+    poll->open_period_ = draft.openPeriod;
+    poll->close_date_  = draft.closeDate;
+
+    auto request                    = td::td_api::make_object<td::td_api::sendMessage>();
+    request->chat_id_               = chatId.value();
+    request->input_message_content_ = std::move(poll);
+    uint64_t requestId = m_transceiver.sendQuery(std::move(request), &PurpleTdClient::sendMessageResponse);
+    m_data.addPendingRequest<SendMessageRequest>(requestId, chatId, nullptr);
+#endif
 }
 
 bool PurpleTdClient::canReportChat(ChatId chatId)
