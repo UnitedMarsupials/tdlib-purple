@@ -78,7 +78,10 @@ struct PollWidgets {
     MessageId                messageId;
     std::vector<GtkWidget *> checks;  // a check box's for each answer, for a vote for several
     std::vector<int>         indices; // of their answers
-    GtkWidget               *entry = nullptr;
+    std::vector<bool>        chosen;  // whether each is in the vote given
+    GtkWidget               *vote    = nullptr;
+    GtkWidget               *retract = nullptr;
+    GtkWidget               *entry   = nullptr;
 };
 
 // Which answer a widget is for
@@ -113,6 +116,28 @@ static void voteClicked(GtkWidget *, gpointer data)
             indices.push_back(poll->indices[i]);
     if (!indices.empty())
         act(poll, PollAction::Vote, indices);
+}
+
+// Voting is for some answers ticked, other than those voted for already; taking the vote back,
+// for none ticked
+static void updateVoteButtons(PollWidgets *poll)
+{
+    bool anyTicked = false;
+    bool changed   = false;
+    for (size_t i = 0; i < poll->checks.size(); i++) {
+        bool ticked = p_gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]));
+        anyTicked   = anyTicked || ticked;
+        changed     = changed || (ticked != poll->chosen[i]);
+    }
+    if (poll->vote)
+        p_gtk_widget_set_sensitive(poll->vote, anyTicked && changed);
+    if (poll->retract && !poll->checks.empty())
+        p_gtk_widget_set_sensitive(poll->retract, !anyTicked);
+}
+
+static void checkToggled(GtkToggleButton *, gpointer data)
+{
+    updateVoteButtons(static_cast<PollWidgets *>(data));
 }
 
 static void retractClicked(GtkWidget *, gpointer data)
@@ -181,6 +206,8 @@ static GtkWidget *makeOptionRow(const ShownPollOption &option, const ShownPoll &
         if (shown.canVote) {
             poll->checks.push_back(choice);
             poll->indices.push_back(option.index);
+            poll->chosen.push_back(option.chosen);
+            connect(choice, "toggled", G_CALLBACK(checkToggled), poll);
         }
     } else {
         // The first of the group, hidden, holds the choice while none is made
@@ -232,19 +259,24 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
         return false;
     // All in one box, at one place in the tab, which keeps what the poll's widgets share
     GtkWidget   *box  = p_gtk_vbox_new(FALSE, 2);
-    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, nullptr};
+    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, nullptr, nullptr, nullptr};
     p_g_object_set_data_full(reinterpret_cast<GObject *>(box), "tdlib-purple-poll", poll, deletePollWidgets);
     GtkWidget *group = nullptr;
     for (const ShownPollOption &option: shown.options)
         pack(box, makeOptionRow(option, shown, poll, group));
 
     GtkWidget *row = p_gtk_hbox_new(FALSE, 6);
-    if (shown.canVote && shown.multipleAnswers)
+    if (shown.canVote && shown.multipleAnswers) {
         // TRANSLATOR: Poll in a conversation, button voting for the answers ticked
-        pack(row, makeButton(_("Vote"), G_CALLBACK(voteClicked), poll));
-    if (shown.canRetract)
+        poll->vote = makeButton(_("Vote"), G_CALLBACK(voteClicked), poll);
+        pack(row, poll->vote);
+    }
+    if (shown.canRetract) {
         // TRANSLATOR: Poll in a conversation, button taking one's vote back
-        pack(row, makeButton(_("Retract vote"), G_CALLBACK(retractClicked), poll));
+        poll->retract = makeButton(_("Retract vote"), G_CALLBACK(retractClicked), poll);
+        pack(row, poll->retract);
+    }
+    updateVoteButtons(poll);
     if (shown.canStop)
         // TRANSLATOR: Poll in a conversation, button closing the poll, for its author
         pack(row, makeButton(_("Stop poll"), G_CALLBACK(stopClicked), poll));

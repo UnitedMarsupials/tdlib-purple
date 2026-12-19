@@ -947,9 +947,11 @@ answers with "Voters may add answers", and a quiz; and post a poll of your own.
   how many voted, and "anonymous" where it is.
 * A radio button clicked votes: the counts appear as bars, "N · P%", the answer stays chosen, and
   "Retract vote" takes the vote back. The phone shows the same.
-* The poll of several answers is voted by ticking two, then "Vote". An answer typed in its field
-  and "Add an answer" appears in it, with a ✕ that removes it again; a line says who added the
-  answer, and one who removed it, each with the poll's time as a link to it.
+* The poll of several answers is voted by ticking two, then "Vote", greyed out while nothing is
+  ticked, or only what was voted for already; "Retract vote" is greyed out until both are unticked.
+  An answer typed in its field and "Add an answer" appears in it, with a ✕ that removes it again;
+  a line says who added the answer, and one who removed it, each with the poll's time as a link
+  to it.
 * The quiz, answered, marks its correct answer with ✓, and shows the explanation under it.
 * Your own poll, sent from "New poll…", can be voted in at once, with no line of your name alone
   under it, and after Pidgin is restarted, too. It has "Stop poll", after which it says "Closed",
