@@ -107,32 +107,39 @@ static void radioToggled(GtkToggleButton *button, gpointer data)
         act(option->poll, PollAction::Vote, {option->index});
 }
 
+static bool isTicked(PollWidgets *poll, size_t i)
+{
+    return p_gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]));
+}
+
 static void voteClicked(GtkWidget *, gpointer data)
 {
     PollWidgets     *poll = static_cast<PollWidgets *>(data);
     std::vector<int> indices;
     for (size_t i = 0; i < poll->checks.size(); i++)
-        if (p_gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i])))
+        if (isTicked(poll, i))
             indices.push_back(poll->indices[i]);
     if (!indices.empty())
         act(poll, PollAction::Vote, indices);
 }
 
 // Voting is for some answers ticked, other than those voted for already; taking the vote back,
-// for none ticked
+// for some of those unticked
 static void updateVoteButtons(PollWidgets *poll)
 {
     bool anyTicked = false;
     bool changed   = false;
+    bool unticked  = false;
     for (size_t i = 0; i < poll->checks.size(); i++) {
-        bool ticked = p_gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]));
+        bool ticked = isTicked(poll, i);
         anyTicked   = anyTicked || ticked;
         changed     = changed || (ticked != poll->chosen[i]);
+        unticked    = unticked || (poll->chosen[i] && !ticked);
     }
     if (poll->vote)
         p_gtk_widget_set_sensitive(poll->vote, anyTicked && changed);
     if (poll->retract && !poll->checks.empty())
-        p_gtk_widget_set_sensitive(poll->retract, !anyTicked);
+        p_gtk_widget_set_sensitive(poll->retract, unticked);
 }
 
 static void checkToggled(GtkToggleButton *, gpointer data)
@@ -140,9 +147,18 @@ static void checkToggled(GtkToggleButton *, gpointer data)
     updateVoteButtons(static_cast<PollWidgets *>(data));
 }
 
+// Of a vote for several, only the answers unticked: those newly ticked are for "Vote"
 static void retractClicked(GtkWidget *, gpointer data)
 {
-    act(static_cast<PollWidgets *>(data), PollAction::Retract);
+    PollWidgets     *poll = static_cast<PollWidgets *>(data);
+    std::vector<int> kept;
+    for (size_t i = 0; i < poll->checks.size(); i++)
+        if (poll->chosen[i] && isTicked(poll, i))
+            kept.push_back(poll->indices[i]);
+    if (kept.empty())
+        act(poll, PollAction::Retract);
+    else
+        act(poll, PollAction::Vote, kept);
 }
 
 static void stopClicked(GtkWidget *, gpointer data)

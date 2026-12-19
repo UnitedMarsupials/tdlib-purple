@@ -948,7 +948,9 @@ answers with "Voters may add answers", and a quiz; and post a poll of your own.
 * A radio button clicked votes: the counts appear as bars, "N · P%", the answer stays chosen, and
   "Retract vote" takes the vote back. The phone shows the same.
 * The poll of several answers is voted by ticking two, then "Vote", greyed out while nothing is
-  ticked, or only what was voted for already; "Retract vote" is greyed out until both are unticked.
+  ticked, or only what was voted for already. "Retract vote" is greyed out until an answer voted
+  for is unticked, and takes back the vote for the answers unticked only, not voting for any
+  newly ticked.
   An answer typed in its field and "Add an answer" appears in it, with a ✕ that removes it again;
   a line says who added the answer, and one who removed it, each with the poll's time as a link
   to it.
