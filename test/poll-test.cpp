@@ -77,6 +77,8 @@ TEST_F(PollTest, Receive)
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId + 1}, nullptr, true));
     tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePollContent(false, true)));
     tgl.verifyNoRequests();
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "The poll from " + messageTime(date) + " is closed",
+                                             PURPLE_MESSAGE_NO_LOG, 0));
 
     // Its votes as they come: nothing to show them in but Pidgin's tab
     tgl.update(make_object<updatePoll>(makePoll(true, false)));
@@ -135,6 +137,53 @@ TEST_F(PollTest, Actions)
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "The poll could not be changed: code 400 (POLL_OPTION_INVALID)",
                                              PURPLE_MESSAGE_SYSTEM, 0));
+}
+
+// A poll whose voters are named, each answer's given as many as voted for it
+static object_ptr<MessageContent> makePublicPollContent(const std::vector<int64_t> &tea,
+                                                        const std::vector<int64_t> &coffee, int32_t teaVotes = -1)
+{
+    auto content = make_object<messagePoll>();
+    content->poll_ = makePoll(true, false);
+    content->poll_->is_anonymous_ = false;
+    int index = 0;
+    for (const std::vector<int64_t> *voters: {&tea, &coffee}) {
+        pollOption &option = *content->poll_->options_[index++];
+        option.voter_count_ = voters->size();
+        option.recent_voter_ids_.clear();
+        for (int64_t voter: *voters)
+            option.recent_voter_ids_.push_back(make_object<messageSenderUser>(voter));
+    }
+    if (teaVotes >= 0)
+        content->poll_->options_[0]->voter_count_ = teaVotes;
+    return content;
+}
+
+// Votes told of in the tab, unlogged: by whom, if all who voted are known, else as counts
+TEST_F(PollTest, VoteNotices)
+{
+    loginWithOneContact();
+    tgl.update(make_object<updateNewMessage>(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                                         makePublicPollContent({}, {selfId}))));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    std::string        from  = " in the poll from " + messageTime(date);
+    std::string        name  = userFirstNames[0] + " " + userLastNames[0];
+    PurpleMessageFlags flags = PURPLE_MESSAGE_NO_LOG;
+
+    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePublicPollContent({userIds[0]}, {selfId})));
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), name + " voted for \"Чай\"" + from, flags, 0));
+    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId,
+                                                 makePublicPollContent({}, {selfId, userIds[0]})));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0), name + " changed the vote" + from + ": for \"Кава\", not \"Чай\"", flags, 0));
+    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePublicPollContent({}, {selfId})));
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), name + " took back the vote for \"Кава\"" + from,
+                                             flags, 0));
+    // More voted than TDLib names
+    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePublicPollContent({}, {selfId}, 3)));
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Votes" + from + ": \"Чай\": 0 → 3", flags, 0));
+    tgl.verifyNoRequests();
 }
 
 // TDLib tells of no votes in a chat it has closed: its polls shown are fetched again once it is open

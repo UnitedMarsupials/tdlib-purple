@@ -601,6 +601,16 @@ public:
         MessageId messageId;
         bool      outgoing;
         bool      canAddOption;
+        // Its answers as last shown, for what changed to be told in the tab
+        struct Answer {
+            std::string              id;
+            std::string              text;
+            int32_t                  votes = -1; // if they can be seen
+            std::vector<std::string> voters;     // the recent ones TDLib gives, by sender key
+        };
+        std::vector<Answer> answers;
+        bool                closed = false;
+        int32_t             total  = 0;
     };
     std::multimap<int64_t, ShownPollMessage> shownPolls;
     // Reactions to our messages not seen yet, by chat

@@ -2311,16 +2311,168 @@ static std::string makePollText(const td::td_api::messagePoll &content, const Sh
     return text + (canShowPolls() ? makeLogOnly(answers) : answers);
 }
 
-static void rememberPoll(TdAccountData &account, ChatId chatId, MessageId messageId, int64_t pollId, bool outgoing,
-                         bool canAddOption)
+using ShownPollAnswers = std::vector<TdAccountData::ShownPollMessage::Answer>;
+
+// Its answers' votes, where they can be seen, and who voted for each, where they are not anonymous
+static ShownPollAnswers getPollAnswers(const td::td_api::poll &poll, bool outgoing)
 {
-    auto range = account.shownPolls.equal_range(pollId);
-    for (auto it = range.first; it != range.second; ++it)
-        if ((it->second.chatId == chatId) && (it->second.messageId == messageId)) {
-            it->second.canAddOption = canAddOption;
-            return;
+    bool voted = std::any_of(poll.options_.begin(), poll.options_.end(),
+                             [](const td::td_api::object_ptr<td::td_api::pollOption> &option) {
+                                 return option && option->is_chosen_;
+                             });
+    bool countsShown = poll.can_see_results_ && (voted || poll.is_closed_ || outgoing);
+    ShownPollAnswers answers;
+    for (size_t i = 0; i < poll.options_.size(); i++) {
+        if (!poll.options_[i])
+            continue;
+        const td::td_api::pollOption            &option = *poll.options_[i];
+        TdAccountData::ShownPollMessage::Answer answer;
+        answer.id    = option.id_.empty() ? std::to_string(i) : option.id_;
+        answer.text  = option.text_ ? option.text_->text_ : std::string();
+        answer.votes = countsShown ? option.voter_count_ : -1;
+        if (!poll.is_anonymous_)
+            for (const auto &voter: option.recent_voter_ids_) {
+                if (voter && (voter->get_id() == td::td_api::messageSenderUser::ID))
+                    answer.voters.push_back(
+                        "u" + std::to_string(static_cast<const td::td_api::messageSenderUser &>(*voter).user_id_));
+                else if (voter && (voter->get_id() == td::td_api::messageSenderChat::ID))
+                    answer.voters.push_back(
+                        "c" + std::to_string(static_cast<const td::td_api::messageSenderChat &>(*voter).chat_id_));
+            }
+        answers.push_back(std::move(answer));
+    }
+    return answers;
+}
+
+static std::string getPollVoterName(TdAccountData &account, const std::string &key)
+{
+    if (key.empty())
+        return key;
+    if (key[0] == 'u')
+        return account.getDisplayName(UserId::fromString(key.c_str() + 1));
+    const td::td_api::chat *chat = account.getChat(ChatId::fromString(key.c_str() + 1));
+    return chat ? chat->title_ : std::string();
+}
+
+static std::string quotePollAnswers(const std::vector<std::string> &texts)
+{
+    std::string result;
+    for (const std::string &text: texts) {
+        if (!result.empty())
+            result += ", ";
+        // TRANSLATOR: In-chat notice of votes in a poll: one of its answers, in a list of them. Use the quotation marks of your language.
+        result += formatMessage(_("\"{}\""), escapeForDisplay(text));
+    }
+    return result;
+}
+
+// What changed in the poll since it was last shown, told in its tab, unlogged, as edits are: who
+// voted for what, if TDLib names all who voted, else how the counts changed
+static void tellPollChanges(TdAccountData &account, const TdAccountData::ShownPollMessage &before,
+                            const ShownPollAnswers &answers, bool closed, int32_t total)
+{
+    const td::td_api::chat *chat  = account.getChat(before.chatId);
+    ShownMessage           *shown = account.findShownMessage(before.chatId, before.messageId);
+    if (before.answers.empty() || !chat || !shown || !findMessageConversation(account, *chat))
+        return;
+    std::string sentAt = linkToMessage(account.purpleAccount, before.chatId, before.messageId,
+                                       formatMessageTime(shown->timestamp));
+    std::vector<std::string> notices;
+
+    // Each voter's answers taken and left, if the voters of every answer are all known
+    bool                                   named = true;
+    std::vector<std::string>               voters;
+    std::map<std::string, std::vector<std::string>> chosen, left;
+    std::vector<std::string>               counts;
+    for (const auto &answer: answers) {
+        auto old = std::find_if(before.answers.begin(), before.answers.end(),
+                                [&answer](const TdAccountData::ShownPollMessage::Answer &oldAnswer) {
+                                    return oldAnswer.id == answer.id;
+                                });
+        // One added is told of by its own message
+        if (old == before.answers.end())
+            continue;
+        named = named && (answer.votes >= 0) && (old->votes >= 0) && (size_t(answer.votes) == answer.voters.size()) &&
+                (size_t(old->votes) == old->voters.size());
+        for (const std::string &voter: answer.voters)
+            if (std::find(old->voters.begin(), old->voters.end(), voter) == old->voters.end()) {
+                if (!chosen.count(voter) && !left.count(voter))
+                    voters.push_back(voter);
+                chosen[voter].push_back(answer.text);
+            }
+        for (const std::string &voter: old->voters)
+            if (std::find(answer.voters.begin(), answer.voters.end(), voter) == answer.voters.end()) {
+                if (!chosen.count(voter) && !left.count(voter))
+                    voters.push_back(voter);
+                left[voter].push_back(answer.text);
+            }
+        if ((answer.votes >= 0) && (old->votes >= 0) && (answer.votes != old->votes))
+            counts.push_back(formatMessage("{0}: {1} → {2}", {quotePollAnswers({answer.text}),
+                                                               std::to_string(old->votes),
+                                                               std::to_string(answer.votes)}));
+    }
+    if (named && !voters.empty())
+        for (const std::string &voter: voters) {
+            std::string name = escapeForDisplay(getPollVoterName(account, voter));
+            std::string taken = quotePollAnswers(chosen[voter]);
+            std::string given = quotePollAnswers(left[voter]);
+            if (given.empty())
+                // TRANSLATOR: In-chat notice. Arguments are a user name, the answers voted for, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+                notices.push_back(formatMessage(_("{0} voted for {1} in the poll from {2}"), {name, taken, sentAt}));
+            else if (taken.empty())
+                // TRANSLATOR: In-chat notice. Arguments are a user name, the answers no longer voted for, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+                notices.push_back(formatMessage(_("{0} took back the vote for {1} in the poll from {2}"),
+                                                {name, given, sentAt}));
+            else
+                // TRANSLATOR: In-chat notice. Arguments are a user name, the answers voted for now, the time (or date and time) the poll was sent at, as the conversation window shows it, and the answers voted for before.
+                notices.push_back(formatMessage(_("{0} changed the vote in the poll from {2}: for {1}, not {3}"),
+                                                {name, taken, sentAt, given}));
         }
-    account.shownPolls.emplace(pollId, TdAccountData::ShownPollMessage{chatId, messageId, outgoing, canAddOption});
+    else if (!counts.empty()) {
+        std::string list = counts[0];
+        for (size_t i = 1; i < counts.size(); i++)
+            list += ", " + counts[i];
+        // TRANSLATOR: In-chat notice. Arguments are the time (or date and time) the poll was sent at, as the conversation window shows it, and a list of its answers, each with its votes before and now.
+        notices.push_back(formatMessage(_("Votes in the poll from {0}: {1}"), {sentAt, list}));
+    } else if (total != before.total)
+        // TRANSLATOR: In-chat notice. Arguments are the time (or date and time) the poll was sent at, as the conversation window shows it, and how many voted in it, before and now.
+        notices.push_back(formatMessage(_("Votes in the poll from {0}: {1} → {2}"),
+                                        {sentAt, std::to_string(before.total), std::to_string(total)}));
+    if (closed && !before.closed)
+        // TRANSLATOR: In-chat notice. Argument is the time (or date and time) the poll was sent at, as the conversation window shows it.
+        notices.push_back(formatMessage(_("The poll from {} is closed"), sentAt));
+
+    for (const std::string &notice: notices)
+        showChatNotification(account, *chat, notice.c_str(), PURPLE_MESSAGE_NO_LOG);
+}
+
+// Its new state told of, and kept to tell the next change by
+static void pollChanged(TdAccountData &account, TdAccountData::ShownPollMessage &shown,
+                        const td::td_api::poll &poll)
+{
+    ShownPollAnswers answers = getPollAnswers(poll, shown.outgoing);
+    tellPollChanges(account, shown, answers, poll.is_closed_, poll.total_voter_count_);
+    shown.answers = std::move(answers);
+    shown.closed  = poll.is_closed_;
+    shown.total   = poll.total_voter_count_;
+}
+
+static void rememberPoll(TdAccountData &account, ChatId chatId, MessageId messageId, const td::td_api::poll &poll,
+                         bool outgoing, bool canAddOption)
+{
+    TdAccountData::ShownPollMessage *shown = nullptr;
+    auto range = account.shownPolls.equal_range(poll.id_);
+    for (auto it = range.first; it != range.second; ++it)
+        if ((it->second.chatId == chatId) && (it->second.messageId == messageId))
+            shown = &it->second;
+    if (!shown)
+        shown = &account.shownPolls.emplace(poll.id_, TdAccountData::ShownPollMessage{chatId, messageId, outgoing,
+                                                                                      canAddOption})->second;
+    // Shown anew: nothing to tell of
+    shown->canAddOption = canAddOption;
+    shown->answers      = getPollAnswers(poll, shown->outgoing);
+    shown->closed       = poll.is_closed_;
+    shown->total        = poll.total_voter_count_;
 }
 
 static void showPollMessage(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &messageInfo,
@@ -2333,7 +2485,7 @@ static void showPollMessage(TdAccountData &account, const td::td_api::chat &chat
     ShownPoll   shown = makeShownPoll(*content.poll_, messageInfo.outgoing, content.can_add_option_, account);
     std::string text  = makePollText(content, shown);
     showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
-    rememberPoll(account, getId(chat), messageInfo.id, content.poll_->id_, messageInfo.outgoing,
+    rememberPoll(account, getId(chat), messageInfo.id, *content.poll_, messageInfo.outgoing,
                  content.can_add_option_);
     PurpleConversation *conv = pidginUiFound() ? findMessageConversation(account, chat) : nullptr;
     if (conv)
@@ -2344,7 +2496,8 @@ void updatePoll(TdAccountData &account, const td::td_api::poll &poll)
 {
     auto range = account.shownPolls.equal_range(poll.id_);
     for (auto it = range.first; it != range.second; ++it) {
-        const TdAccountData::ShownPollMessage &message = it->second;
+        TdAccountData::ShownPollMessage &message = it->second;
+        pollChanged(account, message, poll);
         PurpleConversation *conv = pidginUiFound() ? findMessageConversation(account, message.chatId) : nullptr;
         if (conv)
             showPoll(conv, message.messageId, makeShownPoll(poll, message.outgoing, message.canAddOption, account));
@@ -2361,6 +2514,7 @@ static void updatePollMessage(TdAccountData &account, ChatId chatId, MessageId m
     for (auto it = range.first; it != range.second; ++it)
         if ((it->second.chatId == chatId) && (it->second.messageId == messageId)) {
             it->second.canAddOption = content.can_add_option_;
+            pollChanged(account, it->second, *content.poll_);
             PurpleConversation *conv = pidginUiFound() ? findMessageConversation(account, chatId) : nullptr;
             if (conv)
                 showPoll(conv, messageId, makeShownPoll(*content.poll_, it->second.outgoing,
@@ -2379,7 +2533,7 @@ void pollSent(TdAccountData &account, MessageId oldId, const td::td_api::message
         if ((it->second.chatId == chatId) && (it->second.messageId == oldId)) {
             account.shownPolls.erase(it);
             if (content.poll_)
-                rememberPoll(account, chatId, getId(message), content.poll_->id_, true, content.can_add_option_);
+                rememberPoll(account, chatId, getId(message), *content.poll_, true, content.can_add_option_);
             updatePollMessage(account, chatId, getId(message), content);
             break;
         }

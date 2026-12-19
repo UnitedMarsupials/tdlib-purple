@@ -957,7 +957,9 @@ answers with "Voters may add answers", and a quiz; and post a poll of your own.
   under it, and after Pidgin is restarted, too. It has "Stop poll", after which it says "Closed",
   and nothing can be chosen; it is not said to be edited.
 * Votes from the phone change the counts in place, nothing written again in the tab, and a tab at
-  its end stays there as a poll is drawn again. Votes from the phone while another tab is shown,
+  its end stays there as a poll is drawn again. A line, with no time and not in the log, says who
+  voted for what, or took the vote back, or changed it, in a poll that is not anonymous; in an
+  anonymous one, how the counts changed; and when a poll is closed. Votes from the phone while another tab is shown,
   or Pidgin is idle, show once the group's tab is shown again.
 * The log viewer has each poll as text: the question, its answers as they stood, ● before the one
   chosen.
