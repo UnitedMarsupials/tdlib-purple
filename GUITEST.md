@@ -742,6 +742,8 @@ Open "Get Info" of a contact who has a picture, and has changed it at least once
 * Right-clicking any of these links offers "Copy the file", which copies the picture.
 * A contact without a picture shows neither; one who hides earlier ones from us shows only the
   current.
+* Someone who is not a buddy, such as a stranger who wrote first, shows their picture too, as
+  the phone app does; it was not downloaded before.
 
 Since: the window showed no picture at all.
 

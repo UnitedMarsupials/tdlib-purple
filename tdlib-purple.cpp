@@ -698,7 +698,7 @@ static void tgprpl_info_show (PurpleConnection *gc, const char *who)
     }
     std::string accountName = purple_account_get_username(purple_connection_get_account(gc));
     std::string name        = who;
-    tdClient->fetchProfilePhotos(getId(*users[0]), [accountName, name](const td::td_api::chatPhotos *photos) {
+    tdClient->fetchInfoPhotos(getId(*users[0]), [accountName, name](const td::td_api::chatPhotos *photos) {
         PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
         if (client)
             showUserInfo(*client, purple_account_get_connection(purple_accounts_find(accountName.c_str(),

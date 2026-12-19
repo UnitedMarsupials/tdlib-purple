@@ -2023,6 +2023,52 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     prpl.verifyNoEvents();
 }
 
+// Their current picture, not here yet, as it is not for one who is not a buddy: downloaded small
+// for the window, while the earlier ones are asked for
+TEST_F(MessageLinkTest, ProfilePhotoDownloadedForInfo)
+{
+    const std::string iconPath  = std::string(TEST_SOURCE_DIR) + "/test.webp";
+    const int64_t     currentId = 700;
+    const int32_t     smallId   = 41;
+    const int32_t     bigId     = 42;
+    loginWithOneContact();
+
+    auto update = standardUpdateUser(0);
+    update->user_->profile_photo_ = makeProfilePhoto(currentId, ::makeFile(smallId, 1000), ::makeFile(bigId, 100000));
+    tgl.update(std::move(update));
+    // The buddy icon's own download, which fails here
+    tgl.verifyRequest(downloadFile(smallId, 1, 0, 0, true));
+    tgl.reply(makeError(400, "Failed"));
+    prpl.discardEvents();
+
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    std::vector<uint64_t> requestIds = tgl.verifyRequests({
+        make_object<downloadFile>(smallId, 32, 0, 0, true),
+        makeGetUserProfilePhotos(userIds[0], 0, 100)
+    });
+    tgl.reply(requestIds[1], makeChatPhotos({}));
+    // Not shown until the picture is here
+    prpl.verifyNoEvents();
+    tgl.reply(requestIds[0], ::makeFile(smallId, 1000, iconPath));
+
+    const std::string photoLink = "tdlib://%2B" + selfPhoneNumber + "/user/" + std::to_string(userIds[0]) + "/" +
+                                  std::to_string(currentId);
+    time_t    epoch = 0;
+    struct tm local;
+    ASSERT_NE(nullptr, localtime_r(&epoch, &local));
+    std::string lastOnline = purple_date_format_long(&local);
+    prpl.verifyEvents(NotifyUserInfoEvent(
+        purpleUserName(0),
+        "<a href=\"" + photoLink + "\"><img id=\"" + std::to_string(getLastImgstoreId()) + "\"><br>"
+        "Full size, purple_str_size_to_units</a>\n"
+        "First name: " + userFirstNames[0] + "\n"
+        "Last name: " + userLastNames[0] + "\n"
+        "Phone number: " + userPhones[0] + "\n"
+        "Last online: " + lastOnline + "\n"
+        "Internal id: " + purpleUserName(0) + "\n"
+    ));
+}
+
 // The window of what is known of a conversation and of its messages of each kind, as Pidgin shows it
 class ConversationInfoTest: public MessageLinkTest {
 protected:
