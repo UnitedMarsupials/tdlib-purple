@@ -4266,12 +4266,30 @@ void PurpleTdClient::conversationShown(PurpleConversation *conv, bool shown)
         m_transceiver.sendQuery(std::move(request), [this, chatId](uint64_t, TdObjectPtr object) {
             if (object && (object->get_id() == td::td_api::error::ID))
                 m_openChats.erase(chatId);
+            else
+                fetchShownPolls(chatId);
         });
         checkViewedLater(conv);
     } else {
         m_openChats.erase(chatId);
         m_transceiver.sendQuery(td::td_api::make_object<td::td_api::closeChat>(chatId.value()), nullptr);
     }
+}
+
+// Votes given while the chat was closed are told of by no update
+void PurpleTdClient::fetchShownPolls(ChatId chatId)
+{
+    std::vector<MessageId> messageIds = getShownPollMessages(m_data, chatId);
+    if (messageIds.empty())
+        return;
+    auto request = td::td_api::make_object<td::td_api::getMessages>();
+    request->chat_id_ = chatId.value();
+    for (MessageId messageId: messageIds)
+        request->message_ids_.push_back(messageId.value());
+    m_transceiver.sendQuery(std::move(request), [this](uint64_t, TdObjectPtr object) {
+        if (object && (object->get_id() == td::td_api::messages::ID))
+            pollMessagesFetched(m_data, static_cast<const td::td_api::messages &>(*object));
+    });
 }
 
 void PurpleTdClient::messagesViewed(PurpleConversation *conv, const std::vector<MessageId> &messageIds)

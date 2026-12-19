@@ -2384,12 +2384,38 @@ void pollSent(TdAccountData &account, MessageId oldId, const td::td_api::message
             break;
         }
 }
+
+std::vector<MessageId> getShownPollMessages(const TdAccountData &account, ChatId chatId)
+{
+    std::vector<MessageId> result;
+    for (const auto &shown: account.shownPolls)
+        if (shown.second.chatId == chatId)
+            result.push_back(shown.second.messageId);
+    return result;
+}
+
+void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &messages)
+{
+    for (const auto &message: messages.messages_)
+        if (message && message->content_ && (message->content_->get_id() == td::td_api::messagePoll::ID))
+            updatePollMessage(account, getChatId(*message), getId(*message),
+                              static_cast<const td::td_api::messagePoll &>(*message->content_));
+}
 #else
 void updatePoll(TdAccountData &, const td::td_api::poll &)
 {
 }
 
 void pollSent(TdAccountData &, MessageId, const td::td_api::message &)
+{
+}
+
+std::vector<MessageId> getShownPollMessages(const TdAccountData &, ChatId)
+{
+    return {};
+}
+
+void pollMessagesFetched(TdAccountData &, const td::td_api::messages &)
 {
 }
 

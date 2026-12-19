@@ -137,4 +137,30 @@ TEST_F(PollTest, Actions)
                                              PURPLE_MESSAGE_SYSTEM, 0));
 }
 
+// TDLib tells of no votes in a chat it has closed: its polls shown are fetched again once it is open
+TEST_F(PollTest, FetchedWhenOpened)
+{
+    loginWithOneContact();
+    tgl.update(make_object<updateNewMessage>(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                                         makePollContent(false, false))));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    PurpleTdClient     *client = getClient();
+    PurpleConversation *conv   = purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM,
+                                                                       purpleUserName(0).c_str(), account);
+    ASSERT_NE(nullptr, client);
+    ASSERT_NE(nullptr, conv);
+
+    client->conversationShown(conv, true);
+    tgl.verifyRequest(openChat(chatIds[0]));
+    tgl.reply(make_object<ok>());
+    tgl.verifyRequest(getMessages(chatIds[0], {messageId}));
+    std::vector<object_ptr<message>> messages;
+    messages.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date, makePollContent(true, false)));
+    tgl.reply(make_object<td::td_api::messages>(1, std::move(messages)));
+    // Drawn again in Pidgin's tab only
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+}
+
 #endif

@@ -253,6 +253,7 @@ private:
     using ResponseCb    = void (PurpleTdClient::*)(uint64_t requestId, TdObjectPtr object);
 
     void       processUpdate(td::td_api::Object &update);
+    void       fetchShownPolls(ChatId chatId);
     void       processAuthorizationState(td::td_api::AuthorizationState &authState);
 
     // Login sequence start

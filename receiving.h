@@ -195,6 +195,10 @@ bool parseButtonKey(const std::string &key, size_t &row, size_t &column, std::st
 void updatePoll(TdAccountData &account, const td::td_api::poll &poll);
 // The poll of a message just sent, under its new id
 void pollSent(TdAccountData &account, MessageId oldId, const td::td_api::message &message);
+// The messages of a chat's polls shown, to be fetched again once it is open: TDLib tells of votes
+// only in the messages it holds, and lets go of a closed chat's
+std::vector<MessageId> getShownPollMessages(const TdAccountData &account, ChatId chatId);
+void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &messages);
 void updateMessageButtons(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::ReplyMarkup> markup);
 
