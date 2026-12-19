@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
-"POT-Creation-Date: 2026-12-18 17:39-0500\n"
+"POT-Creation-Date: 2026-12-19 11:57-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -143,7 +143,7 @@ msgstr ""
 #. TRANSLATOR: Database password dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
 #: ../call.cpp:227 ../td-client.cpp:835 ../td-client.cpp:1102
 #: ../td-client.cpp:1170 ../td-client.cpp:1205 ../td-client.cpp:2218
-#: ../td-client.cpp:2344 ../td-client.cpp:6308 ../tdlib-purple.cpp:824
+#: ../td-client.cpp:2344 ../td-client.cpp:6326 ../tdlib-purple.cpp:824
 #: ../tdlib-purple.cpp:2259 ../tdlib-purple.cpp:2350
 msgid "_OK"
 msgstr ""
@@ -169,8 +169,8 @@ msgstr ""
 #: ../call.cpp:229 ../td-client.cpp:837 ../td-client.cpp:1104
 #: ../td-client.cpp:1172 ../td-client.cpp:1207 ../td-client.cpp:2220
 #: ../td-client.cpp:2346 ../td-client.cpp:2839 ../td-client.cpp:3190
-#: ../td-client.cpp:5574 ../td-client.cpp:6310 ../td-client.cpp:6631
-#: ../td-client.cpp:6703 ../td-client.cpp:6826 ../td-client.cpp:6847
+#: ../td-client.cpp:5592 ../td-client.cpp:6328 ../td-client.cpp:6649
+#: ../td-client.cpp:6721 ../td-client.cpp:6844 ../td-client.cpp:6865
 #: ../tdlib-purple.cpp:179 ../tdlib-purple.cpp:826 ../tdlib-purple.cpp:2261
 #: ../tdlib-purple.cpp:2352
 msgid "_Cancel"
@@ -286,7 +286,7 @@ msgstr ""
 
 #. TRANSLATOR: In-chat error message, argument will be text.
 #. TRANSLATOR: In-chat error message, argument will be a user-sent message
-#: ../client-utils.cpp:2431 ../td-client.cpp:4585
+#: ../client-utils.cpp:2431 ../td-client.cpp:4603
 #, c++-format
 msgid "Failed to send message: {}"
 msgstr ""
@@ -519,33 +519,38 @@ msgstr ""
 msgid "Mute"
 msgstr ""
 
+#. TRANSLATOR: Poll in a conversation, button voting for the answers ticked
+#: ../pidgin-poll.cpp:145
+msgid "Vote"
+msgstr ""
+
+#. TRANSLATOR: Poll in a conversation, button making one's vote the answers ticked now
+#: ../pidgin-poll.cpp:148
+msgid "Change vote"
+msgstr ""
+
+#. TRANSLATOR: Poll in a conversation, button taking one's vote back
+#: ../pidgin-poll.cpp:150 ../pidgin-poll.cpp:294
+msgid "Retract vote"
+msgstr ""
+
 #. TRANSLATOR: Poll in a conversation, tooltip of the mark after a quiz's correct answer
-#: ../pidgin-poll.cpp:214
+#: ../pidgin-poll.cpp:259
 msgid "The correct answer"
 msgstr ""
 
 #. TRANSLATOR: Poll in a conversation, tooltip of the button removing an answer from it
-#: ../pidgin-poll.cpp:221
+#: ../pidgin-poll.cpp:266
 msgid "Remove this answer"
 msgstr ""
 
-#. TRANSLATOR: Poll in a conversation, button voting for the answers ticked
-#: ../pidgin-poll.cpp:244
-msgid "Vote"
-msgstr ""
-
-#. TRANSLATOR: Poll in a conversation, button taking one's vote back
-#: ../pidgin-poll.cpp:247
-msgid "Retract vote"
-msgstr ""
-
 #. TRANSLATOR: Poll in a conversation, button closing the poll, for its author
-#: ../pidgin-poll.cpp:250
+#: ../pidgin-poll.cpp:297
 msgid "Stop poll"
 msgstr ""
 
 #. TRANSLATOR: Poll in a conversation, button adding the answer typed before it
-#: ../pidgin-poll.cpp:261
+#: ../pidgin-poll.cpp:308
 msgid "Add an answer"
 msgstr ""
 
@@ -565,28 +570,28 @@ msgid "Sounds as on the phone"
 msgstr ""
 
 #. TRANSLATOR: Bar over the input field, after "Reply" in a message's menu. Arguments are the message's sender, or "yourself", and the start of its text. Please preserve the HTML.
-#: ../pidgin-ui.cpp:2472
+#: ../pidgin-ui.cpp:2480
 #, c++-format
 msgid "Replying to <b>{0}</b>: {1}"
 msgstr ""
 
 #. TRANSLATOR: Tooltip of the button that takes away the bar over the input field saying which message the next one replies to.
-#: ../pidgin-ui.cpp:2484
+#: ../pidgin-ui.cpp:2492
 msgid "Don't reply"
 msgstr ""
 
 #. TRANSLATOR: Disabled item of a menu that has nothing in it.
-#: ../pidgin-ui.cpp:2772
+#: ../pidgin-ui.cpp:2781
 msgid "No actions available"
 msgstr ""
 
 #. TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation.
-#: ../pidgin-ui.cpp:3097
+#: ../pidgin-ui.cpp:3106
 msgid "Pause animation"
 msgstr ""
 
 #. TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation, once it is paused.
-#: ../pidgin-ui.cpp:3099
+#: ../pidgin-ui.cpp:3108
 msgid "Play animation"
 msgstr ""
 
@@ -650,7 +655,7 @@ msgstr ""
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
 #. The picture, linked to; or where the sender links it to, if it cannot be
 #: ../receiving.cpp:229 ../receiving.cpp:1075 ../receiving.cpp:1871
-#: ../receiving.cpp:3220 ../rich-message.cpp:264 ../rich-message.cpp:426
+#: ../receiving.cpp:3246 ../rich-message.cpp:264 ../rich-message.cpp:426
 msgid "photo"
 msgstr ""
 
@@ -687,7 +692,7 @@ msgstr ""
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
 #. will not be needed - inline download only
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
-#: ../receiving.cpp:264 ../receiving.cpp:1935 ../receiving.cpp:3261
+#: ../receiving.cpp:264 ../receiving.cpp:1935 ../receiving.cpp:3287
 msgid "sticker"
 msgstr ""
 
@@ -699,7 +704,7 @@ msgstr ""
 #. message == NULL means it could not be fetched, or took too long to fetch
 #. TRANSLATOR: In-line placeholder if the original author of a quote is unknown. Is at the beginning of the line if and only if you make it so, see "<b>&bt {} wrote:"...
 #. TRANSLATOR: In-chat placeholder for a group member whose name is not known.
-#: ../receiving.cpp:673 ../receiving.cpp:2440
+#: ../receiving.cpp:673 ../receiving.cpp:2466
 msgid "Unknown user"
 msgstr ""
 
@@ -769,7 +774,7 @@ msgstr ""
 
 #. TRANSLATOR: In-chat notice, how many members a group invited to has, in brackets after its name
 #. TRANSLATOR: Dialog, secondary content, how many members a group invited to has
-#: ../receiving.cpp:1236 ../td-client.cpp:5564
+#: ../receiving.cpp:1236 ../td-client.cpp:5582
 #, c++-format
 msgid "{} members"
 msgstr ""
@@ -963,230 +968,230 @@ msgid "anonymous"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Argument is a group or channel name.
-#: ../receiving.cpp:2462
+#: ../receiving.cpp:2488
 #, c++-format
 msgid "{} was created"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and a group or channel name.
-#: ../receiving.cpp:2464
+#: ../receiving.cpp:2490
 #, c++-format
 msgid "{0} created {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:2479 ../receiving.cpp:2488
+#: ../receiving.cpp:2505 ../receiving.cpp:2514
 #, c++-format
 msgid "{} joined"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and a list of user names.
-#: ../receiving.cpp:2481
+#: ../receiving.cpp:2507
 #, c++-format
 msgid "{0} added {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:2485
+#: ../receiving.cpp:2511
 #, c++-format
 msgid "{} joined by an invite link"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:2493
+#: ../receiving.cpp:2519
 #, c++-format
 msgid "{} left"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Arguments are user names.
-#: ../receiving.cpp:2495
+#: ../receiving.cpp:2521
 #, c++-format
 msgid "{0} removed {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
-#: ../receiving.cpp:2510
+#: ../receiving.cpp:2536
 #, c++-format
 msgid "{0} added the answer \"{1}\" to a poll"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
-#: ../receiving.cpp:2512
+#: ../receiving.cpp:2538
 #, c++-format
 msgid "{0} removed the answer \"{1}\" from a poll"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2518
+#: ../receiving.cpp:2544
 #, c++-format
 msgid "{0} added the answer \"{1}\" to the poll from {2}"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2520
+#: ../receiving.cpp:2546
 #, c++-format
 msgid "{0} removed the answer \"{1}\" from the poll from {2}"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update.
-#: ../receiving.cpp:2526
+#: ../receiving.cpp:2552
 msgid "A message was pinned"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:2528
+#: ../receiving.cpp:2554
 #, c++-format
 msgid "{} pinned a message"
 msgstr ""
 
 #. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
-#: ../receiving.cpp:2653
+#: ../receiving.cpp:2679
 msgid "formatting edited"
 msgstr ""
 
 #. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
-#: ../receiving.cpp:2655
+#: ../receiving.cpp:2681
 msgid "edited"
 msgstr ""
 
 #. TRANSLATOR: In-chat warning message
-#: ../receiving.cpp:2666
+#: ../receiving.cpp:2692
 #, c++-format
 msgid "Received secret file {}, displaying anyway"
 msgstr ""
 
 #. TRANSLATOR: In-chat warning message
-#: ../receiving.cpp:2673
+#: ../receiving.cpp:2699
 #, c++-format
 msgid "Ignoring secret file ({})"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update, arguments are chat names.
-#: ../receiving.cpp:2714
+#: ../receiving.cpp:2740
 #, c++-format
 msgid "{0} changed group name to {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat status update. Argument is a username.
-#: ../receiving.cpp:2723
+#: ../receiving.cpp:2749
 #, c++-format
 msgid "{} joined Telegram"
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are a reaction (an emoji, mostly) and the beginning of the message's text. Use the quotation marks of your language.
-#: ../receiving.cpp:3697
+#: ../receiving.cpp:3723
 #, c++-format
 msgid "reacted with {0} to message „{1}“."
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are a reaction (an emoji, mostly), what the message is ("photo", "sticker" and the like), and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3700
+#: ../receiving.cpp:3726
 #, c++-format
 msgid "reacted with {0} to {1} from {2}."
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Argument is the beginning of the message's text. Use the quotation marks of your language.
-#: ../receiving.cpp:3704
+#: ../receiving.cpp:3730
 #, c++-format
 msgid "removed their reaction to message „{0}“."
 msgstr ""
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are what the message is ("photo", "sticker" and the like), and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3707
+#: ../receiving.cpp:3733
 #, c++-format
 msgid "removed their reaction to {0} from {1}."
 msgstr ""
 
 #. TRANSLATOR: In-chat reaction, in place of one that is a picture of its own rather than an emoji, where it cannot be shown, as in "reacted with [custom emoji] to message ...".
-#: ../receiving.cpp:3773
+#: ../receiving.cpp:3799
 msgid "[custom emoji]"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4052
+#: ../receiving.cpp:4078
 #, c++-format
 msgid "{0} deleted their message sent at {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are the username of who deleted the message, that of who sent it, and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4056
+#: ../receiving.cpp:4082
 #, c++-format
 msgid "{0} deleted the message {1} sent at {2}"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4061
+#: ../receiving.cpp:4087
 #, c++-format
 msgid "{0} deleted the message sent at {1}"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4065
+#: ../receiving.cpp:4091
 #, c++-format
 msgid "The message {0} sent at {1} has been deleted"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4069
+#: ../receiving.cpp:4095
 #, c++-format
 msgid "Message from {} has been deleted"
 msgstr ""
 
-#: ../receiving.cpp:4242
+#: ../receiving.cpp:4268
 #, c++-format
 msgid "Failed to fetch earlier messages: {}"
 msgstr ""
 
 #. TRANSLATOR: At the end or the top of a conversation window while it is being filled, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:4631 ../receiving.cpp:4890
+#: ../receiving.cpp:4657 ../receiving.cpp:4916
 #, c++-format
 msgid "Showing {} messages"
 msgstr ""
 
 #. TRANSLATOR: At the top of a conversation window while earlier messages are fetched, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:4645
+#: ../receiving.cpp:4671
 #, c++-format
 msgid "Fetching earlier messages from Telegram: {}"
 msgstr ""
 
 #. TRANSLATOR: At the end of a conversation window while it is being filled, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:4647
+#: ../receiving.cpp:4673
 #, c++-format
 msgid "Fetching messages from Telegram: {}"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, title, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../receiving.cpp:4677 ../td-client.cpp:5663 ../tdlib-purple.cpp:1887
+#: ../receiving.cpp:4703 ../td-client.cpp:5681 ../tdlib-purple.cpp:1887
 msgid "Cannot follow the link"
 msgstr ""
 
-#: ../receiving.cpp:4681
+#: ../receiving.cpp:4707
 msgid "The message is further back than the conversation holds"
 msgstr ""
 
 #. TRANSLATOR: Information dialog, secondary content.
-#: ../receiving.cpp:4683
+#: ../receiving.cpp:4709
 msgid "It shows the latest messages instead, from the first unread one."
 msgstr ""
 
 #. Where it is looked for: at the top, going back from there
 #. TRANSLATOR: At the top of a conversation window while earlier messages are fetched, followed by a turning character.
-#: ../receiving.cpp:4722
+#: ../receiving.cpp:4748
 msgid "Fetching earlier messages from Telegram"
 msgstr ""
 
 #. TRANSLATOR: At the end of a conversation window while it is being filled, followed by a turning character.
-#: ../receiving.cpp:4724
+#: ../receiving.cpp:4750
 msgid "Fetching messages from Telegram"
 msgstr ""
 
 #. TRANSLATOR: At the end of a conversation window while later messages are fetched, followed by a turning character.
-#: ../receiving.cpp:4912
+#: ../receiving.cpp:4938
 msgid "Fetching later messages from Telegram"
 msgstr ""
 
 #. TRANSLATOR: Under the names of those who gave a reaction, in its tooltip, when not all are known. Argument is a number.
-#: ../receiving.cpp:5047
+#: ../receiving.cpp:5073
 #, c++-format
 msgid "and {} more"
 msgstr ""
@@ -2021,173 +2026,173 @@ msgstr ""
 msgid "The poll could not be changed: {}"
 msgstr ""
 
-#: ../td-client.cpp:4380
+#: ../td-client.cpp:4398
 #, c++-format
 msgid "Telegram has no chat with this user: {}"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:4898
+#: ../td-client.cpp:4916
 #, c++-format
 msgid "Failed to add contact: {}"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:4900
+#: ../td-client.cpp:4918
 msgid "Failed to add contact"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, secondary content, argument is a user's id (a number)
-#: ../td-client.cpp:4930 ../td-client.cpp:5716
+#: ../td-client.cpp:4948 ../td-client.cpp:5734
 #, c++-format
 msgid "No known user with id {}"
 msgstr ""
 
 #. TRANSLATOR: Buddy-window error message, title (no content), argument will be a phone number.
-#: ../td-client.cpp:5075
+#: ../td-client.cpp:5093
 #, c++-format
 msgid "No user found with phone number '{}'"
 msgstr ""
 
 #. TRANSLATOR: Dialog, title
-#: ../td-client.cpp:5289
+#: ../td-client.cpp:5307
 msgid "Asked to join the chat"
 msgstr ""
 
 #. TRANSLATOR: Dialog, content
-#: ../td-client.cpp:5291
+#: ../td-client.cpp:5309
 msgid "The chat's administrators have to approve it."
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content, after "Failed to join chat: "
-#: ../td-client.cpp:5296
+#: ../td-client.cpp:5314
 msgid "a bot has to approve it, in Telegram's own app"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content, after "Failed to join chat: "
-#: ../td-client.cpp:5299
+#: ../td-client.cpp:5317
 msgid "declined by the chat's bot"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:5341
+#: ../td-client.cpp:5359
 #, c++-format
 msgid "Failed to join chat: {}"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, title
 #. TRANSLATOR: Join error dialog, title
-#: ../td-client.cpp:5344 ../td-client.cpp:5431 ../td-client.cpp:5451
-#: ../td-client.cpp:5687 ../td-client.cpp:5694 ../tdlib-purple.cpp:855
+#: ../td-client.cpp:5362 ../td-client.cpp:5449 ../td-client.cpp:5469
+#: ../td-client.cpp:5705 ../td-client.cpp:5712 ../tdlib-purple.cpp:855
 #: ../tdlib-purple.cpp:874
 msgid "Failed to join chat"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:5433
+#: ../td-client.cpp:5451
 msgid "You are no longer a member of this group or channel"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:5453
+#: ../td-client.cpp:5471
 msgid "Telegram does not know this group or channel"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:5521
+#: ../td-client.cpp:5539
 msgid "Only links to chats and to their messages can be followed here."
 msgstr ""
 
 #. TRANSLATOR: Dialog, primary content, after a link inviting to a group or channel was clicked. Argument is its name.
-#: ../td-client.cpp:5560
+#: ../td-client.cpp:5578
 #, c++-format
 msgid "Join {}?"
 msgstr ""
 
 #. TRANSLATOR: Dialog title, after a link inviting to a group or channel was clicked
-#: ../td-client.cpp:5567
+#: ../td-client.cpp:5585
 msgid "Invitation"
 msgstr ""
 
 #. TRANSLATOR: Dialog button, joining the group or channel invited to, or asking to, where admins approve who joins. The underscore marks accelerator keys; the alternative is "_Cancel".
-#: ../td-client.cpp:5571
+#: ../td-client.cpp:5589
 msgid "_Ask to join"
 msgstr ""
 
 #. TRANSLATOR: Dialog button, joining the group or channel invited to. The underscore marks accelerator keys; the alternative is "_Cancel".
-#: ../td-client.cpp:5573
+#: ../td-client.cpp:5591
 msgid "_Join"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:5631
+#: ../td-client.cpp:5649
 msgid "The chat's messages were still being fetched. Try the link again later."
 msgstr ""
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:5635
+#: ../td-client.cpp:5653
 msgid "The chat cannot be shown in a conversation."
 msgstr ""
 
 #. TRANSLATOR: Error dialog, secondary content, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../td-client.cpp:5649
+#: ../td-client.cpp:5667
 msgid "The chat of the message is not accessible."
 msgstr ""
 
-#: ../td-client.cpp:5656
+#: ../td-client.cpp:5674
 msgid "The message is not found: it may have been deleted."
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content
-#: ../td-client.cpp:5689
+#: ../td-client.cpp:5707
 msgid "The name belongs to a user, not a group"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, content, argument is a reason (text)
-#: ../td-client.cpp:5692
+#: ../td-client.cpp:5710
 #, c++-format
 msgid "Could not find group: {}"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, secondary content
-#: ../td-client.cpp:5710
+#: ../td-client.cpp:5728
 msgid "Cannot create basic group without additional members"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, secondary content, argument is a username
-#: ../td-client.cpp:5725
+#: ../td-client.cpp:5743
 #, c++-format
 msgid "No known user by the name '{}'"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:5737
+#: ../td-client.cpp:5755
 msgid "Failed to create group"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, primary content
-#: ../td-client.cpp:5739
+#: ../td-client.cpp:5757
 msgid "Invalid group members"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:5824
+#: ../td-client.cpp:5842
 msgid "Failed to delete group or channel"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, title
-#: ../td-client.cpp:5851
+#: ../td-client.cpp:5869
 msgid "Failed to set group description"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, argument is a reason (text)
-#: ../td-client.cpp:5870 ../td-client.cpp:5934
+#: ../td-client.cpp:5888 ../td-client.cpp:5952
 #, c++-format
 msgid "Cannot kick user: {}"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, after "Cannot add user to group:"
-#: ../td-client.cpp:5892 ../td-client.cpp:5953
+#: ../td-client.cpp:5910 ../td-client.cpp:5971
 msgid ""
 "they take invitations to groups only from their contacts; send them the "
 "group's invite link instead"
@@ -2195,47 +2200,47 @@ msgstr ""
 
 #. TRANSLATOR: In-chat error message, after "Cannot add user to group:"
 #. Those found only in the group already, it says so
-#: ../td-client.cpp:5895 ../td-client.cpp:6119
+#: ../td-client.cpp:5913 ../td-client.cpp:6137
 msgid "they are in the group already"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, after "Cannot add user to group:"
-#: ../td-client.cpp:5898
+#: ../td-client.cpp:5916
 msgid "they left the group recently, or are not your mutual contact"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, after "Cannot add user to group:"
-#: ../td-client.cpp:5901
+#: ../td-client.cpp:5919
 msgid "they are in too many groups already"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, after "Cannot add user to group:"
-#: ../td-client.cpp:5904
+#: ../td-client.cpp:5922
 msgid "one of you has blocked the other"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, argument is a reason (text)
-#: ../td-client.cpp:5938 ../td-client.cpp:5951 ../td-client.cpp:5986
-#: ../td-client.cpp:6135
+#: ../td-client.cpp:5956 ../td-client.cpp:5969 ../td-client.cpp:6004
+#: ../td-client.cpp:6153
 #, c++-format
 msgid "Cannot add user to group: {}"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, argument is a reason (text)
-#: ../td-client.cpp:5942
+#: ../td-client.cpp:5960
 #, c++-format
 msgid "Cannot generate invite link: {}"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, after "Cannot add user to group:"
-#: ../td-client.cpp:6121
+#: ../td-client.cpp:6139
 msgid ""
 "No one found by that name: Telegram finds people by phone number or "
 "@username, besides your contacts and chats"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message, after "Show invite link" was chosen for a chat that has none
-#: ../td-client.cpp:6191
+#: ../td-client.cpp:6209
 msgid ""
 "This chat has no public link or invite link, and only its administrators can "
 "create one"
@@ -2243,12 +2248,12 @@ msgstr ""
 
 #. "description" is hard-coded in bitlbee as possible field for chat topic
 #. TRANSLATOR: Groupchat infobox key
-#: ../td-client.cpp:6211
+#: ../td-client.cpp:6229
 msgid "Description"
 msgstr ""
 
 #. TRANSLATOR: 2FA setup confirmation dialog, secondary content, argument is an e-mail description (address and code length)
-#: ../td-client.cpp:6297
+#: ../td-client.cpp:6315
 #, c++-format
 msgid ""
 "Password will be changed after new e-mail is confirmed\n"
@@ -2259,131 +2264,131 @@ msgstr ""
 #. TRANSLATOR: 2FA success notification, title
 #. TRANSLATOR: 2FA failure notification, title
 #. TRANSLATOR: 2FA settings, title
-#: ../td-client.cpp:6300 ../td-client.cpp:6320 ../td-client.cpp:6346
-#: ../td-client.cpp:6369 ../td-client.cpp:6373 ../tdlib-purple.cpp:2257
+#: ../td-client.cpp:6318 ../td-client.cpp:6338 ../td-client.cpp:6364
+#: ../td-client.cpp:6387 ../td-client.cpp:6391 ../tdlib-purple.cpp:2257
 msgid "Two-factor authentication"
 msgstr ""
 
 #. TRANSLATOR: 2FA setup confirmation dialog, primary content
-#: ../td-client.cpp:6302
+#: ../td-client.cpp:6320
 msgid "Enter verification code received in the e-mail"
 msgstr ""
 
 #. TRANSLATOR: 2FA success notification, primary content
-#: ../td-client.cpp:6322
+#: ../td-client.cpp:6340
 msgid "Password set"
 msgstr ""
 
 #. TRANSLATOR: 2FA success notification, primary content
-#: ../td-client.cpp:6324
+#: ../td-client.cpp:6342
 msgid "Password cleared"
 msgstr ""
 
 #. TRANSLATOR: 2FA success notification, secondary content
-#: ../td-client.cpp:6326
+#: ../td-client.cpp:6344
 msgid "Recovery e-mail is configured"
 msgstr ""
 
 #. TRANSLATOR: 2FA success notification, secondary content
-#: ../td-client.cpp:6328
+#: ../td-client.cpp:6346
 msgid "No recovery e-mail configured"
 msgstr ""
 
 #. TRANSLATOR: 2FA setup confirmation dialog, e-mail description
-#: ../td-client.cpp:6337
+#: ../td-client.cpp:6355
 #, c++-format
 msgid "Code sent to {0} (length: {1})"
 msgstr ""
 
 #. TRANSLATOR: 2FA failure notification, primary content
-#: ../td-client.cpp:6348
+#: ../td-client.cpp:6366
 msgid "Failed to set password"
 msgstr ""
 
 #. TRANSLATOR: 2FA failure notification, content
-#: ../td-client.cpp:6375
+#: ../td-client.cpp:6393
 msgid "Looks like the code was wrong"
 msgstr ""
 
 #. TRANSLATOR: In-chat error message
-#: ../td-client.cpp:6461
+#: ../td-client.cpp:6479
 msgid "Unable to send message: The message is too large."
 msgstr ""
 
 #. TRANSLATOR: In-chat error message
-#: ../td-client.cpp:6464
+#: ../td-client.cpp:6482
 msgid "Unable to send message."
 msgstr ""
 
 #. TRANSLATOR: In-chat(?) error message, argument is an error description (text)
-#: ../td-client.cpp:6468
+#: ../td-client.cpp:6486
 #, c++-format
 msgid "Failed to open chat: {}"
 msgstr ""
 
 #. TRANSLATOR: Failure notification, content; the argument is why, such as that the user is not found.
-#: ../td-client.cpp:6551
+#: ../td-client.cpp:6569
 #, c++-format
 msgid "Cannot create secret chat: {}"
 msgstr ""
 
 #. TRANSLATOR: Failure notification, title
-#: ../td-client.cpp:6554
+#: ../td-client.cpp:6572
 msgid "Failed to create secret chat"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, primary content. Argument is a user's name.
-#: ../td-client.cpp:6581
+#: ../td-client.cpp:6599
 #, c++-format
 msgid "Cannot block {}"
 msgstr ""
 
 #. TRANSLATOR: Error dialog, primary content. Argument is a user's name.
-#: ../td-client.cpp:6583
+#: ../td-client.cpp:6601
 #, c++-format
 msgid "Cannot unblock {}"
 msgstr ""
 
 #. TRANSLATOR: Block dialog, primary content. Argument is a user's name.
-#: ../td-client.cpp:6618
+#: ../td-client.cpp:6636
 #, c++-format
 msgid "Block {}?"
 msgstr ""
 
 #. TRANSLATOR: Block dialog, title
-#: ../td-client.cpp:6620
+#: ../td-client.cpp:6638
 msgid "Block user"
 msgstr ""
 
 #. TRANSLATOR: Block dialog, secondary content
-#: ../td-client.cpp:6622
+#: ../td-client.cpp:6640
 msgid "They will not be able to write to you or call you."
 msgstr ""
 
 #. TRANSLATOR: Block dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:6629
+#: ../td-client.cpp:6647
 msgid "_Block"
 msgstr ""
 
 #. TRANSLATOR: Item of the menus of a contact, a group, a conversation's tab and a message; it asks why, in a dialog or more. Argument is the name of the person, group or channel reported.
-#: ../td-client.cpp:6643
+#: ../td-client.cpp:6661
 #, c++-format
 msgid "Report {} to Telegram…"
 msgstr ""
 
 #. TRANSLATOR: Question of the dialog asked before a person, group or channel is reported to Telegram. Argument is its name.
-#: ../td-client.cpp:6667
+#: ../td-client.cpp:6685
 #, c++-format
 msgid "Report {} to Telegram?"
 msgstr ""
 
 #. TRANSLATOR: Title of the dialog asked before something is reported to Telegram.
-#: ../td-client.cpp:6696
+#: ../td-client.cpp:6714
 msgid "Report to Telegram"
 msgstr ""
 
 #. TRANSLATOR: Explanation in the dialog asked before something is reported to Telegram.
-#: ../td-client.cpp:6698
+#: ../td-client.cpp:6716
 msgid ""
 "Telegram's moderators may be told at once, before any reason is asked, and a "
 "report cannot be taken back."
@@ -2391,49 +2396,49 @@ msgstr ""
 
 #. TRANSLATOR: Button of the dialog asked before something is reported to Telegram; the alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:6701 ../td-client.cpp:6845
+#: ../td-client.cpp:6719 ../td-client.cpp:6863
 msgid "_Report"
 msgstr ""
 
 #. TRANSLATOR: In-chat error, after a message's sender was to be reported; followed by the reason.
 #. TRANSLATOR: In-chat error, after a report; followed by the reason.
-#: ../td-client.cpp:6736 ../td-client.cpp:6861
+#: ../td-client.cpp:6754 ../td-client.cpp:6879
 msgid "Cannot send the report"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, not logged, after a message's sender was to be reported. Argument is their name.
-#: ../td-client.cpp:6745
+#: ../td-client.cpp:6763
 #, c++-format
 msgid "Telegram takes no report about {} from here."
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, after a report was sent.
-#: ../td-client.cpp:6807
+#: ../td-client.cpp:6825
 msgid "Reported to Telegram's moderators."
 msgstr ""
 
 #. TRANSLATOR: Report dialog, title
-#: ../td-client.cpp:6822 ../td-client.cpp:6834
+#: ../td-client.cpp:6840 ../td-client.cpp:6852
 msgid "Report"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:6824
+#: ../td-client.cpp:6842
 msgid "_Next"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, primary content
-#: ../td-client.cpp:6836
+#: ../td-client.cpp:6854
 msgid "Tell Telegram's moderators more"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, secondary content, when the details may be left out.
-#: ../td-client.cpp:6839
+#: ../td-client.cpp:6857
 msgid "This may be left empty."
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, not logged, after a chat was reported as a whole.
-#: ../td-client.cpp:6855
+#: ../td-client.cpp:6873
 msgid ""
 "Telegram wants messages to go with this report: report one from its menu "
 "instead, by right-clicking it."

@@ -33,6 +33,7 @@ FRONT_END_FUNCTION(gtk_progress_bar_set_text);
 FRONT_END_FUNCTION(gtk_label_new);
 FRONT_END_FUNCTION(gtk_button_new_with_label);
 FRONT_END_FUNCTION(gtk_button_set_relief);
+FRONT_END_FUNCTION(gtk_button_set_label);
 FRONT_END_FUNCTION(gtk_entry_new);
 FRONT_END_FUNCTION(gtk_entry_get_text);
 FRONT_END_FUNCTION(gtk_entry_set_text);
@@ -56,8 +57,8 @@ void pidginPollLoad()
               LOOK_UP(gtk_toggle_button_get_active) && LOOK_UP(gtk_toggle_button_set_active) &&
               LOOK_UP(gtk_progress_bar_new) && LOOK_UP(gtk_progress_bar_set_fraction) &&
               LOOK_UP(gtk_progress_bar_set_text) && LOOK_UP(gtk_label_new) && LOOK_UP(gtk_button_new_with_label) &&
-              LOOK_UP(gtk_button_set_relief) && LOOK_UP(gtk_entry_new) && LOOK_UP(gtk_entry_get_text) &&
-              LOOK_UP(gtk_entry_set_text) && LOOK_UP(gtk_widget_set_sensitive) &&
+              LOOK_UP(gtk_button_set_relief) && LOOK_UP(gtk_button_set_label) && LOOK_UP(gtk_entry_new) &&
+              LOOK_UP(gtk_entry_get_text) && LOOK_UP(gtk_entry_set_text) && LOOK_UP(gtk_widget_set_sensitive) &&
               LOOK_UP(gtk_widget_set_size_request) && LOOK_UP(gtk_widget_set_tooltip_text) &&
               LOOK_UP(gtk_widget_set_no_show_all) && LOOK_UP(g_signal_connect_data) &&
               LOOK_UP(g_object_set_data_full);
@@ -79,9 +80,9 @@ struct PollWidgets {
     std::vector<GtkWidget *> checks;  // a check box's for each answer, for a vote for several
     std::vector<int>         indices; // of their answers
     std::vector<bool>        chosen;  // whether each is in the vote given
-    GtkWidget               *vote    = nullptr;
-    GtkWidget               *retract = nullptr;
-    GtkWidget               *entry   = nullptr;
+    bool                     voted = false; // for any of them
+    GtkWidget               *vote  = nullptr;
+    GtkWidget               *entry = nullptr;
 };
 
 // Which answer a widget is for
@@ -112,6 +113,8 @@ static bool isTicked(PollWidgets *poll, size_t i)
     return p_gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]));
 }
 
+// Telegram takes a vote as a whole: the one button makes it what the boxes show, the label
+// saying what that is
 static void voteClicked(GtkWidget *, gpointer data)
 {
     PollWidgets     *poll = static_cast<PollWidgets *>(data);
@@ -121,44 +124,42 @@ static void voteClicked(GtkWidget *, gpointer data)
             indices.push_back(poll->indices[i]);
     if (!indices.empty())
         act(poll, PollAction::Vote, indices);
+    else if (poll->voted)
+        act(poll, PollAction::Retract);
 }
 
-// Voting is for some answers ticked, other than those voted for already; taking the vote back,
-// for some of those unticked
-static void updateVoteButtons(PollWidgets *poll)
+static void updateVoteButton(PollWidgets *poll)
 {
+    if (!poll->vote)
+        return;
     bool anyTicked = false;
     bool changed   = false;
-    bool unticked  = false;
     for (size_t i = 0; i < poll->checks.size(); i++) {
         bool ticked = isTicked(poll, i);
         anyTicked   = anyTicked || ticked;
         changed     = changed || (ticked != poll->chosen[i]);
-        unticked    = unticked || (poll->chosen[i] && !ticked);
     }
-    if (poll->vote)
-        p_gtk_widget_set_sensitive(poll->vote, anyTicked && changed);
-    if (poll->retract && !poll->checks.empty())
-        p_gtk_widget_set_sensitive(poll->retract, unticked);
+    const char *label;
+    if (!poll->voted)
+        // TRANSLATOR: Poll in a conversation, button voting for the answers ticked
+        label = _("Vote");
+    else if (anyTicked || !changed)
+        // TRANSLATOR: Poll in a conversation, button making one's vote the answers ticked now
+        label = _("Change vote");
+    else
+        label = _("Retract vote");
+    p_gtk_button_set_label(reinterpret_cast<GtkButton *>(poll->vote), label);
+    p_gtk_widget_set_sensitive(poll->vote, changed && (anyTicked || poll->voted));
 }
 
 static void checkToggled(GtkToggleButton *, gpointer data)
 {
-    updateVoteButtons(static_cast<PollWidgets *>(data));
+    updateVoteButton(static_cast<PollWidgets *>(data));
 }
 
-// Of a vote for several, only the answers unticked: those newly ticked are for "Vote"
 static void retractClicked(GtkWidget *, gpointer data)
 {
-    PollWidgets     *poll = static_cast<PollWidgets *>(data);
-    std::vector<int> kept;
-    for (size_t i = 0; i < poll->checks.size(); i++)
-        if (poll->chosen[i] && isTicked(poll, i))
-            kept.push_back(poll->indices[i]);
-    if (kept.empty())
-        act(poll, PollAction::Retract);
-    else
-        act(poll, PollAction::Vote, kept);
+    act(static_cast<PollWidgets *>(data), PollAction::Retract);
 }
 
 static void stopClicked(GtkWidget *, gpointer data)
@@ -223,6 +224,7 @@ static GtkWidget *makeOptionRow(const ShownPollOption &option, const ShownPoll &
             poll->checks.push_back(choice);
             poll->indices.push_back(option.index);
             poll->chosen.push_back(option.chosen);
+            poll->voted = poll->voted || option.chosen;
             connect(choice, "toggled", G_CALLBACK(checkToggled), poll);
         }
     } else {
@@ -275,7 +277,7 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
         return false;
     // All in one box, at one place in the tab, which keeps what the poll's widgets share
     GtkWidget   *box  = p_gtk_vbox_new(FALSE, 2);
-    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, nullptr, nullptr, nullptr};
+    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, false, nullptr, nullptr};
     p_g_object_set_data_full(reinterpret_cast<GObject *>(box), "tdlib-purple-poll", poll, deletePollWidgets);
     GtkWidget *group = nullptr;
     for (const ShownPollOption &option: shown.options)
@@ -283,16 +285,13 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
 
     GtkWidget *row = p_gtk_hbox_new(FALSE, 6);
     if (shown.canVote && shown.multipleAnswers) {
-        // TRANSLATOR: Poll in a conversation, button voting for the answers ticked
-        poll->vote = makeButton(_("Vote"), G_CALLBACK(voteClicked), poll);
+        poll->vote = p_gtk_button_new_with_label("");
+        connect(poll->vote, "clicked", G_CALLBACK(voteClicked), poll);
+        updateVoteButton(poll);
         pack(row, poll->vote);
-    }
-    if (shown.canRetract) {
+    } else if (shown.canRetract)
         // TRANSLATOR: Poll in a conversation, button taking one's vote back
-        poll->retract = makeButton(_("Retract vote"), G_CALLBACK(retractClicked), poll);
-        pack(row, poll->retract);
-    }
-    updateVoteButtons(poll);
+        pack(row, makeButton(_("Retract vote"), G_CALLBACK(retractClicked), poll));
     if (shown.canStop)
         // TRANSLATOR: Poll in a conversation, button closing the poll, for its author
         pack(row, makeButton(_("Stop poll"), G_CALLBACK(stopClicked), poll));
