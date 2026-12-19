@@ -106,6 +106,7 @@ DEFINE_ID_CLASS(SecretChatId, int32_t)
 DEFINE_ID_CLASS(MessageId, int64_t)
     friend MessageId getId(const td::td_api::message &message);
     friend MessageId getReplyMessageId(const td::td_api::message &message);
+    friend MessageId getPollMessageId(const td::td_api::message &message);
     friend MessageId getMessageId(const td::td_api::updateMessageContent &update);
     friend MessageId getMessageId(const td::td_api::updateDeleteMessages &update, unsigned index);
     friend MessageId getMessageId(const td::td_api::updateMessageInteractionInfo &update);
@@ -169,6 +170,8 @@ SupergroupId getSupergroupId(const td::td_api::chatTypeSupergroup &chatType);
 SecretChatId getSecretChatId(const td::td_api::chatTypeSecret &chatType);
 
 MessageId    getReplyMessageId(const td::td_api::message &message);
+// The poll an answer was added to or removed from, by such a message
+MessageId    getPollMessageId(const td::td_api::message &message);
 MessageId    getMessageId(const td::td_api::updateMessageContent &update);
 MessageId    getMessageId(const td::td_api::updateDeleteMessages &update, unsigned index);
 MessageId    getMessageId(const td::td_api::updateMessageInteractionInfo &update);

@@ -237,6 +237,7 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
             m_data.renameShownMessage(getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                                       getId(*sendSucceeded.message_));
             renameMessageMarks(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
+            pollSent(m_data, getOldMessageId(sendSucceeded), *sendSucceeded.message_);
             logSentMessage(m_data, getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                            getId(*sendSucceeded.message_));
         }
@@ -266,6 +267,13 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                     endUnsentUpload(upload);
             }
         deleteMessages(m_data, deleteUpdate);
+        break;
+    }
+
+    case td::td_api::updatePoll::ID: {
+        auto &pollUpdate = static_cast<const td::td_api::updatePoll &>(update);
+        if (pollUpdate.poll_)
+            updatePoll(m_data, *pollUpdate.poll_);
         break;
     }
 
@@ -4145,6 +4153,53 @@ void PurpleTdClient::pressButton(ChatId chatId, MessageId messageId, const td::t
 }
 
 // Whether it is ours is asked of TDLib, as the line may not be up to date with it
+void PurpleTdClient::pollAction(PurpleConversation *conv, [[maybe_unused]] MessageId messageId,
+                                [[maybe_unused]] PollAction action, [[maybe_unused]] const std::vector<int> &indices,
+                                [[maybe_unused]] const std::string &text)
+{
+#if TDLIB_API_POLL_MEDIA
+    const td::td_api::chat *chat = findConversationChat(m_data, conv);
+    if (!chat)
+        return;
+    ChatId                                   chatId = getId(*chat);
+    td::td_api::object_ptr<td::td_api::Function> request;
+    switch (action) {
+    case PollAction::Vote:
+    case PollAction::Retract: {
+        std::vector<int32_t> ids;
+        if (action == PollAction::Vote)
+            ids.assign(indices.begin(), indices.end());
+        request = td::td_api::make_object<td::td_api::setPollAnswer>(chatId.value(), messageId.value(),
+                                                                     std::move(ids));
+        break;
+    }
+    case PollAction::Stop:
+        request = td::td_api::make_object<td::td_api::stopPoll>(chatId.value(), messageId.value(), nullptr);
+        break;
+    case PollAction::AddOption: {
+        auto option   = td::td_api::make_object<td::td_api::inputPollOption>();
+        option->text_ = td::td_api::make_object<td::td_api::formattedText>();
+        option->text_->text_ = text;
+        request = td::td_api::make_object<td::td_api::addPollOption>(chatId.value(), messageId.value(),
+                                                                     std::move(option));
+        break;
+    }
+    case PollAction::DeleteOption:
+        request = td::td_api::make_object<td::td_api::deletePollOption>(chatId.value(), messageId.value(), text);
+        break;
+    }
+    m_transceiver.sendQuery(std::move(request), [this, chatId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+        if (object && (object->get_id() == td::td_api::ok::ID))
+            return;
+        const td::td_api::chat *chat = m_data.getChat(chatId);
+        // TRANSLATOR: In-chat error message, about a poll voted in, stopped, or an answer added or removed. The argument is Telegram's reason.
+        std::string error = formatMessage(_("The poll could not be changed: {}"), getDisplayedError(object));
+        if (chat)
+            showChatNotification(m_data, *chat, error.c_str());
+    });
+#endif
+}
+
 void PurpleTdClient::reactionClicked(PurpleConversation *conv, MessageId messageId, const std::string &key)
 {
     const td::td_api::chat *chat = findConversationChat(m_data, conv);
@@ -4211,12 +4266,30 @@ void PurpleTdClient::conversationShown(PurpleConversation *conv, bool shown)
         m_transceiver.sendQuery(std::move(request), [this, chatId](uint64_t, TdObjectPtr object) {
             if (object && (object->get_id() == td::td_api::error::ID))
                 m_openChats.erase(chatId);
+            else
+                fetchShownPolls(chatId);
         });
         checkViewedLater(conv);
     } else {
         m_openChats.erase(chatId);
         m_transceiver.sendQuery(td::td_api::make_object<td::td_api::closeChat>(chatId.value()), nullptr);
     }
+}
+
+// Votes given while the chat was closed are told of by no update
+void PurpleTdClient::fetchShownPolls(ChatId chatId)
+{
+    std::vector<MessageId> messageIds = getShownPollMessages(m_data, chatId);
+    if (messageIds.empty())
+        return;
+    auto request = td::td_api::make_object<td::td_api::getMessages>();
+    request->chat_id_ = chatId.value();
+    for (MessageId messageId: messageIds)
+        request->message_ids_.push_back(messageId.value());
+    m_transceiver.sendQuery(std::move(request), [this](uint64_t, TdObjectPtr object) {
+        if (object && (object->get_id() == td::td_api::messages::ID))
+            pollMessagesFetched(m_data, static_cast<const td::td_api::messages &>(*object));
+    });
 }
 
 void PurpleTdClient::messagesViewed(PurpleConversation *conv, const std::vector<MessageId> &messageIds)

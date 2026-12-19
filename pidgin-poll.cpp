@@ -1,0 +1,333 @@
+#include "pidgin-poll.h"
+#include "buildopt.h"
+
+static PollActionHandler g_actionHandler = nullptr;
+
+void setPollActionHandler(PollActionHandler handler)
+{
+    g_actionHandler = handler;
+}
+
+#ifndef NoPidgin
+
+#include "client-utils.h"
+#include "config.h"
+#include "pidgin-ui.h"
+#include "translate.h"
+#include <gtk/gtk.h>
+
+#define FRONT_END_FUNCTION(name) static decltype(&name) p_##name
+#define LOOK_UP(name) (p_##name = reinterpret_cast<decltype(&name)>(findFrontEndSymbol(#name)))
+
+FRONT_END_FUNCTION(gtk_vbox_new);
+FRONT_END_FUNCTION(gtk_hbox_new);
+FRONT_END_FUNCTION(gtk_box_pack_start);
+FRONT_END_FUNCTION(gtk_radio_button_new_with_label);
+FRONT_END_FUNCTION(gtk_radio_button_new_with_label_from_widget);
+FRONT_END_FUNCTION(gtk_check_button_new_with_label);
+FRONT_END_FUNCTION(gtk_toggle_button_get_active);
+FRONT_END_FUNCTION(gtk_toggle_button_set_active);
+FRONT_END_FUNCTION(gtk_progress_bar_new);
+FRONT_END_FUNCTION(gtk_progress_bar_set_fraction);
+FRONT_END_FUNCTION(gtk_progress_bar_set_text);
+FRONT_END_FUNCTION(gtk_label_new);
+FRONT_END_FUNCTION(gtk_button_new_with_label);
+FRONT_END_FUNCTION(gtk_button_set_relief);
+FRONT_END_FUNCTION(gtk_entry_new);
+FRONT_END_FUNCTION(gtk_entry_get_text);
+FRONT_END_FUNCTION(gtk_entry_set_text);
+FRONT_END_FUNCTION(gtk_widget_set_sensitive);
+FRONT_END_FUNCTION(gtk_widget_set_size_request);
+FRONT_END_FUNCTION(gtk_widget_set_tooltip_text);
+FRONT_END_FUNCTION(gtk_widget_set_no_show_all);
+FRONT_END_FUNCTION(g_signal_connect_data);
+FRONT_END_FUNCTION(g_object_set_data_full);
+
+static bool g_found = false;
+
+void pidginPollLoad()
+{
+    if (!pidginUiFound() || g_found)
+        return;
+    // Whether the tab takes widgets is known only once Pidgin's part is hooked up, later
+    g_found = LOOK_UP(gtk_vbox_new) && LOOK_UP(gtk_hbox_new) &&
+              LOOK_UP(gtk_box_pack_start) && LOOK_UP(gtk_radio_button_new_with_label) &&
+              LOOK_UP(gtk_radio_button_new_with_label_from_widget) && LOOK_UP(gtk_check_button_new_with_label) &&
+              LOOK_UP(gtk_toggle_button_get_active) && LOOK_UP(gtk_toggle_button_set_active) &&
+              LOOK_UP(gtk_progress_bar_new) && LOOK_UP(gtk_progress_bar_set_fraction) &&
+              LOOK_UP(gtk_progress_bar_set_text) && LOOK_UP(gtk_label_new) && LOOK_UP(gtk_button_new_with_label) &&
+              LOOK_UP(gtk_button_set_relief) && LOOK_UP(gtk_entry_new) && LOOK_UP(gtk_entry_get_text) &&
+              LOOK_UP(gtk_entry_set_text) && LOOK_UP(gtk_widget_set_sensitive) &&
+              LOOK_UP(gtk_widget_set_size_request) && LOOK_UP(gtk_widget_set_tooltip_text) &&
+              LOOK_UP(gtk_widget_set_no_show_all) && LOOK_UP(g_signal_connect_data) &&
+              LOOK_UP(g_object_set_data_full);
+    if (!g_found)
+        purple_debug_warning(config::pluginId, "Cannot show polls' answers: some of GTK is not found\n");
+}
+
+bool canShowPolls()
+{
+    return g_found && canShowMessageWidgets();
+}
+
+namespace {
+
+// Kept with the poll's widgets, and let go of with them
+struct PollWidgets {
+    PurpleConversation      *conv;
+    MessageId                messageId;
+    std::vector<GtkWidget *> checks;  // a check box's for each answer, for a vote for several
+    std::vector<int>         indices; // of their answers
+    std::vector<bool>        chosen;  // whether each is in the vote given
+    GtkWidget               *vote    = nullptr;
+    GtkWidget               *retract = nullptr;
+    GtkWidget               *entry   = nullptr;
+};
+
+// Which answer a widget is for
+struct OptionWidget {
+    PollWidgets *poll;
+    int          index;
+    std::string  id;
+};
+
+} // namespace
+
+static void act(PollWidgets *poll, PollAction action, const std::vector<int> &indices = {},
+                const std::string &text = std::string())
+{
+    if (g_actionHandler)
+        g_actionHandler(poll->conv, poll->messageId, action, indices, text);
+}
+
+static void radioToggled(GtkToggleButton *button, gpointer data)
+{
+    OptionWidget *option = static_cast<OptionWidget *>(data);
+    if (p_gtk_toggle_button_get_active(button))
+        act(option->poll, PollAction::Vote, {option->index});
+}
+
+static bool isTicked(PollWidgets *poll, size_t i)
+{
+    return p_gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]));
+}
+
+static void voteClicked(GtkWidget *, gpointer data)
+{
+    PollWidgets     *poll = static_cast<PollWidgets *>(data);
+    std::vector<int> indices;
+    for (size_t i = 0; i < poll->checks.size(); i++)
+        if (isTicked(poll, i))
+            indices.push_back(poll->indices[i]);
+    if (!indices.empty())
+        act(poll, PollAction::Vote, indices);
+}
+
+// Voting is for some answers ticked, other than those voted for already; taking the vote back,
+// for some of those unticked
+static void updateVoteButtons(PollWidgets *poll)
+{
+    bool anyTicked = false;
+    bool changed   = false;
+    bool unticked  = false;
+    for (size_t i = 0; i < poll->checks.size(); i++) {
+        bool ticked = isTicked(poll, i);
+        anyTicked   = anyTicked || ticked;
+        changed     = changed || (ticked != poll->chosen[i]);
+        unticked    = unticked || (poll->chosen[i] && !ticked);
+    }
+    if (poll->vote)
+        p_gtk_widget_set_sensitive(poll->vote, anyTicked && changed);
+    if (poll->retract && !poll->checks.empty())
+        p_gtk_widget_set_sensitive(poll->retract, unticked);
+}
+
+static void checkToggled(GtkToggleButton *, gpointer data)
+{
+    updateVoteButtons(static_cast<PollWidgets *>(data));
+}
+
+// Of a vote for several, only the answers unticked: those newly ticked are for "Vote"
+static void retractClicked(GtkWidget *, gpointer data)
+{
+    PollWidgets     *poll = static_cast<PollWidgets *>(data);
+    std::vector<int> kept;
+    for (size_t i = 0; i < poll->checks.size(); i++)
+        if (poll->chosen[i] && isTicked(poll, i))
+            kept.push_back(poll->indices[i]);
+    if (kept.empty())
+        act(poll, PollAction::Retract);
+    else
+        act(poll, PollAction::Vote, kept);
+}
+
+static void stopClicked(GtkWidget *, gpointer data)
+{
+    act(static_cast<PollWidgets *>(data), PollAction::Stop);
+}
+
+static void addClicked(GtkWidget *, gpointer data)
+{
+    PollWidgets *poll = static_cast<PollWidgets *>(data);
+    std::string  text = p_gtk_entry_get_text(reinterpret_cast<GtkEntry *>(poll->entry));
+    if (text.find_first_not_of(" \t") == std::string::npos)
+        return;
+    act(poll, PollAction::AddOption, {}, text);
+    p_gtk_entry_set_text(reinterpret_cast<GtkEntry *>(poll->entry), "");
+}
+
+static void deleteClicked(GtkWidget *, gpointer data)
+{
+    OptionWidget *option = static_cast<OptionWidget *>(data);
+    act(option->poll, PollAction::DeleteOption, {option->index}, option->id);
+}
+
+static void deleteOptionWidget(gpointer data, GClosure *)
+{
+    delete static_cast<OptionWidget *>(data);
+}
+
+static void deletePollWidgets(gpointer data)
+{
+    delete static_cast<PollWidgets *>(data);
+}
+
+static void connect(GtkWidget *widget, const char *signal, GCallback callback, gpointer data,
+                    GClosureNotify destroy = nullptr)
+{
+    p_g_signal_connect_data(widget, signal, callback, data, destroy, GConnectFlags(0));
+}
+
+static void pack(GtkWidget *box, GtkWidget *widget, bool expand = false)
+{
+    p_gtk_box_pack_start(reinterpret_cast<GtkBox *>(box), widget, expand, expand, 0);
+}
+
+static GtkWidget *makeButton(const char *label, GCallback clicked, PollWidgets *poll)
+{
+    GtkWidget *button = p_gtk_button_new_with_label(label);
+    connect(button, "clicked", clicked, poll);
+    return button;
+}
+
+// An answer's line: what it is chosen by, its votes, whether it is correct, its removal
+static GtkWidget *makeOptionRow(const ShownPollOption &option, const ShownPoll &shown, PollWidgets *poll,
+                                GtkWidget *&group)
+{
+    GtkWidget *row = p_gtk_hbox_new(FALSE, 6);
+    GtkWidget *choice;
+    if (shown.multipleAnswers) {
+        choice = p_gtk_check_button_new_with_label(option.text.c_str());
+        p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(choice), option.chosen);
+        if (shown.canVote) {
+            poll->checks.push_back(choice);
+            poll->indices.push_back(option.index);
+            poll->chosen.push_back(option.chosen);
+            connect(choice, "toggled", G_CALLBACK(checkToggled), poll);
+        }
+    } else {
+        // The first of the group, hidden, holds the choice while none is made
+        if (!group) {
+            group = p_gtk_radio_button_new_with_label(nullptr, "");
+            p_gtk_widget_set_no_show_all(group, TRUE);
+            p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(group), TRUE);
+            pack(row, group);
+        }
+        choice = p_gtk_radio_button_new_with_label_from_widget(reinterpret_cast<GtkRadioButton *>(group),
+                                                               option.text.c_str());
+        p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(choice), option.chosen);
+        // Voted by choosing, as it is chosen, not as it was set chosen just now
+        if (shown.canVote)
+            connect(choice, "toggled", G_CALLBACK(radioToggled), new OptionWidget{poll, option.index, option.id},
+                    deleteOptionWidget);
+    }
+    p_gtk_widget_set_sensitive(choice, shown.canVote);
+    pack(row, choice);
+    if (option.votes >= 0) {
+        GtkWidget *bar = p_gtk_progress_bar_new();
+        p_gtk_progress_bar_set_fraction(reinterpret_cast<GtkProgressBar *>(bar), option.percent / 100.0);
+        std::string text = std::to_string(option.votes) + " · " + std::to_string(option.percent) + "%";
+        p_gtk_progress_bar_set_text(reinterpret_cast<GtkProgressBar *>(bar), text.c_str());
+        p_gtk_widget_set_size_request(bar, 160, -1);
+        pack(row, bar);
+    }
+    if (option.correct) {
+        GtkWidget *mark = p_gtk_label_new("\xe2\x9c\x93");
+        // TRANSLATOR: Poll in a conversation, tooltip of the mark after a quiz's correct answer
+        p_gtk_widget_set_tooltip_text(mark, _("The correct answer"));
+        pack(row, mark);
+    }
+    if (option.canDelete) {
+        GtkWidget *remove = p_gtk_button_new_with_label("\xe2\x9c\x95");
+        p_gtk_button_set_relief(reinterpret_cast<GtkButton *>(remove), GTK_RELIEF_NONE);
+        // TRANSLATOR: Poll in a conversation, tooltip of the button removing an answer from it
+        p_gtk_widget_set_tooltip_text(remove, _("Remove this answer"));
+        connect(remove, "clicked", G_CALLBACK(deleteClicked), new OptionWidget{poll, option.index, option.id},
+                deleteOptionWidget);
+        pack(row, remove);
+    }
+    return row;
+}
+
+bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &shown)
+{
+    if (!canShowPolls())
+        return false;
+    // All in one box, at one place in the tab, which keeps what the poll's widgets share
+    GtkWidget   *box  = p_gtk_vbox_new(FALSE, 2);
+    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, nullptr, nullptr, nullptr};
+    p_g_object_set_data_full(reinterpret_cast<GObject *>(box), "tdlib-purple-poll", poll, deletePollWidgets);
+    GtkWidget *group = nullptr;
+    for (const ShownPollOption &option: shown.options)
+        pack(box, makeOptionRow(option, shown, poll, group));
+
+    GtkWidget *row = p_gtk_hbox_new(FALSE, 6);
+    if (shown.canVote && shown.multipleAnswers) {
+        // TRANSLATOR: Poll in a conversation, button voting for the answers ticked
+        poll->vote = makeButton(_("Vote"), G_CALLBACK(voteClicked), poll);
+        pack(row, poll->vote);
+    }
+    if (shown.canRetract) {
+        // TRANSLATOR: Poll in a conversation, button taking one's vote back
+        poll->retract = makeButton(_("Retract vote"), G_CALLBACK(retractClicked), poll);
+        pack(row, poll->retract);
+    }
+    updateVoteButtons(poll);
+    if (shown.canStop)
+        // TRANSLATOR: Poll in a conversation, button closing the poll, for its author
+        pack(row, makeButton(_("Stop poll"), G_CALLBACK(stopClicked), poll));
+    if (!shown.status.empty())
+        pack(row, p_gtk_label_new(shown.status.c_str()));
+    pack(box, row);
+
+    if (shown.canAddOption) {
+        row         = p_gtk_hbox_new(FALSE, 6);
+        poll->entry = p_gtk_entry_new();
+        p_gtk_widget_set_size_request(poll->entry, 250, -1);
+        pack(row, poll->entry);
+        // TRANSLATOR: Poll in a conversation, button adding the answer typed before it
+        GtkWidget *add = makeButton(_("Add an answer"), G_CALLBACK(addClicked), poll);
+        connect(poll->entry, "activate", G_CALLBACK(addClicked), poll);
+        pack(row, add);
+        pack(box, row);
+    }
+    return showMessageWidgets(conv, messageId, {box});
+}
+
+#else
+
+void pidginPollLoad()
+{
+}
+
+bool canShowPolls()
+{
+    return false;
+}
+
+bool showPoll(PurpleConversation *, MessageId, const ShownPoll &)
+{
+    return false;
+}
+
+#endif

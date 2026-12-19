@@ -5,6 +5,7 @@
 #include "buildopt.h"
 #include "client-utils.h"
 #include "pidgin-ui.h"
+#include "pidgin-poll.h"
 #include <td/telegram/Client.h>
 #include <purple.h>
 #include <functional>
@@ -66,6 +67,10 @@ public:
     // A reaction on a message's line clicked: ours taken back, or given if not; the paid one asked
     // for, as from the message's menu
     void reactionClicked(PurpleConversation *conv, MessageId messageId, const std::string &key);
+    // Something done with a poll shown in the conversation: a vote, taking it back, stopping the
+    // poll, adding an answer or removing one; what Telegram refuses is said in the conversation
+    void pollAction(PurpleConversation *conv, MessageId messageId, PollAction action,
+                    const std::vector<int> &indices, const std::string &text);
     void buttonClicked(ChatId chatId, MessageId messageId, const std::string &key);
     bool hasUnreadReactions(PurpleBuddy *buddy);
 
@@ -248,6 +253,7 @@ private:
     using ResponseCb    = void (PurpleTdClient::*)(uint64_t requestId, TdObjectPtr object);
 
     void       processUpdate(td::td_api::Object &update);
+    void       fetchShownPolls(ChatId chatId);
     void       processAuthorizationState(td::td_api::AuthorizationState &authState);
 
     // Login sequence start
