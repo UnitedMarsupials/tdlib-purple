@@ -165,6 +165,11 @@ void showMessageReactions(PurpleConversation *conv, MessageId messageId, const s
 // Likewise the lines of the message's buttons, between it and its reactions. Their keys go to the
 // same handlers.
 void showMessageButtons(PurpleConversation *conv, MessageId messageId, const std::vector<ShownReaction> &buttons);
+// A line under a message, after its buttons and reactions, telling of something in it, such as an
+// invitation: written as Pidgin writes its own lines, with the message's time, once for each key,
+// and not logged. False where the tab does not show the message, or there is no tab of Pidgin's.
+bool showMessageNotice(PurpleConversation *conv, MessageId messageId, time_t timestamp, const std::string &key,
+                       const std::string &html);
 // Asked for the tooltip of a message's reaction under the pointer, plain text; false if none
 using ReactionTipHandler = bool (*)(PurpleConversation *conv, MessageId messageId, const std::string &key,
                                     std::string &tip);

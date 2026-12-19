@@ -9,6 +9,7 @@
 ### Fixes
 
 - **A message of several lines, such as one with a picture or a forwarded one, comes back whole when a tab is filled from the log, deleted ones struck out with their pictures.** Pidgin logs such a message on several lines, only the first of them with its time, and the plugin's marker saying which message it is on the last; the lines after the first were taken for the document's own and dropped, so only the first line came back, not known as any message.
+- **In Pidgin, an invitation is told of under its own message, with that message's time, also when the tab is filled again from the history.** The notice was written once Telegram said what the link was, at the end of the tab: for a message from the history, under the newest message, as if it had come with it.
 - **In Pidgin, a message whose caption was edited keeps its "edited" after its picture is fetched again.** An edit of a picture's caption may give it a new file, which the message is shown again with once fetched, over itself; that was taken for a message only now getting its picture, and lost its "edited", now the way to its versions too.
 
 ## 0.9.8 (2026-12-14)
