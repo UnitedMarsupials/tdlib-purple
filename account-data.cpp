@@ -379,7 +379,9 @@ void TdAccountData::updateSmallProfilePhoto(UserId userId, td::td_api::object_pt
     auto it = m_userInfo.find(userId);
     if (it != m_userInfo.end()) {
         td::td_api::user &user = *it->second.user;
-        if (user.profile_photo_)
+        // Not one of a photo they have replaced since it was asked for
+        if (photo && user.profile_photo_ && user.profile_photo_->small_ &&
+            (user.profile_photo_->small_->id_ == photo->id_))
             user.profile_photo_->small_ = std::move(photo);
     }
 }

@@ -2023,27 +2023,32 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     prpl.verifyNoEvents();
 }
 
-// Their current picture, not here yet, as it is not for one who is not a buddy: downloaded small
-// for the window, while the earlier ones are asked for
+// Their current picture, not here yet, as it is not for one who is not a buddy, or still coming in
+// the background: downloaded small for the window, while the earlier ones are asked for; a contact's
+// icon with it. One they have replaced meanwhile is not shown.
 TEST_F(MessageLinkTest, ProfilePhotoDownloadedForInfo)
 {
     const std::string iconPath  = std::string(TEST_SOURCE_DIR) + "/test.webp";
     const int64_t     currentId = 700;
+    const int64_t     newId     = 800;
     const int32_t     smallId   = 41;
     const int32_t     bigId     = 42;
+    const int32_t     newSmallId = 51;
+    const int32_t     newBigId   = 52;
     loginWithOneContact();
 
+    // Being downloaded already, so not asked for again in the background
+    auto small = ::makeFile(smallId, 1000);
+    small->local_->is_downloading_active_ = true;
     auto update = standardUpdateUser(0);
-    update->user_->profile_photo_ = makeProfilePhoto(currentId, ::makeFile(smallId, 1000), ::makeFile(bigId, 100000));
+    update->user_->profile_photo_ = makeProfilePhoto(currentId, std::move(small), ::makeFile(bigId, 100000));
     tgl.update(std::move(update));
-    // The buddy icon's own download, which fails here
-    tgl.verifyRequest(downloadFile(smallId, 1, 0, 0, true));
-    tgl.reply(makeError(400, "Failed"));
+    tgl.verifyNoRequests();
     prpl.discardEvents();
 
     pluginInfo().get_info(connection, purpleUserName(0).c_str());
     std::vector<uint64_t> requestIds = tgl.verifyRequests({
-        make_object<downloadFile>(smallId, 32, 0, 0, true),
+        makeDownloadFileRequest(smallId, 32, true),
         makeGetUserProfilePhotos(userIds[0], 0, 100)
     });
     tgl.reply(requestIds[1], makeChatPhotos({}));
@@ -2051,21 +2056,50 @@ TEST_F(MessageLinkTest, ProfilePhotoDownloadedForInfo)
     prpl.verifyNoEvents();
     tgl.reply(requestIds[0], ::makeFile(smallId, 1000, iconPath));
 
-    const std::string photoLink = "tdlib://%2B" + selfPhoneNumber + "/user/" + std::to_string(userIds[0]) + "/" +
-                                  std::to_string(currentId);
+    const std::string userLink = "tdlib://%2B" + selfPhoneNumber + "/user/" + std::to_string(userIds[0]) + "/";
     time_t    epoch = 0;
     struct tm local;
     ASSERT_NE(nullptr, localtime_r(&epoch, &local));
     std::string lastOnline = purple_date_format_long(&local);
+    std::string rest = "First name: " + userFirstNames[0] + "\n"
+                       "Last name: " + userLastNames[0] + "\n"
+                       "Phone number: " + userPhones[0] + "\n"
+                       "Last online: " + lastOnline + "\n"
+                       "Internal id: " + purpleUserName(0) + "\n";
+    gchar *data = nullptr;
+    gsize  size = 0;
+    ASSERT_TRUE(g_file_get_contents(iconPath.c_str(), &data, &size, nullptr));
+    prpl.verifyEvents(
+        SetUserPhotoEvent(account, purpleUserName(0), data, size),
+        NotifyUserInfoEvent(
+            purpleUserName(0),
+            "<a href=\"" + userLink + std::to_string(currentId) + "\"><img id=\"" +
+            std::to_string(getLastImgstoreId()) + "\"><br>Full size, purple_str_size_to_units</a>\n" + rest
+        )
+    );
+    g_free(data);
+
+    // Replaced while its download is under way: the old one is not taken for the new
+    update = standardUpdateUser(0);
+    update->user_->profile_photo_ = makeProfilePhoto(currentId, ::makeFile(smallId, 1000), ::makeFile(bigId, 100000));
+    update->user_->profile_photo_->small_->local_->is_downloading_active_ = true;
+    tgl.update(std::move(update));
+    prpl.discardEvents();
+    pluginInfo().get_info(connection, purpleUserName(0).c_str());
+    requestIds = tgl.verifyRequests({
+        makeDownloadFileRequest(smallId, 32, true),
+        makeGetUserProfilePhotos(userIds[0], 0, 100)
+    });
+    tgl.reply(requestIds[1], makeChatPhotos({}));
+    update = standardUpdateUser(0);
+    update->user_->profile_photo_ = makeProfilePhoto(newId, ::makeFile(newSmallId, 1000), ::makeFile(newBigId, 100000));
+    update->user_->profile_photo_->small_->local_->is_downloading_active_ = true;
+    tgl.update(std::move(update));
+    prpl.discardEvents();
+    tgl.reply(requestIds[0], ::makeFile(smallId, 1000, iconPath));
     prpl.verifyEvents(NotifyUserInfoEvent(
         purpleUserName(0),
-        "<a href=\"" + photoLink + "\"><img id=\"" + std::to_string(getLastImgstoreId()) + "\"><br>"
-        "Full size, purple_str_size_to_units</a>\n"
-        "First name: " + userFirstNames[0] + "\n"
-        "Last name: " + userLastNames[0] + "\n"
-        "Phone number: " + userPhones[0] + "\n"
-        "Last online: " + lastOnline + "\n"
-        "Internal id: " + purpleUserName(0) + "\n"
+        "<a href=\"" + userLink + std::to_string(newId) + "\">Full size, purple_str_size_to_units</a>\n" + rest
     ));
 }
 

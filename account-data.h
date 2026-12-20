@@ -465,6 +465,7 @@ public:
 
     void updateUser(TdUserPtr user);
     void setUserStatus(UserId UserId, td::td_api::object_ptr<td::td_api::UserStatus> status);
+    // Only the current photo's: a file of one replaced since is let be
     void updateSmallProfilePhoto(UserId userId, td::td_api::object_ptr<td::td_api::file> photo);
     void updateBasicGroup(TdGroupPtr group);
     void setBasicGroupInfoRequested(BasicGroupId groupId);

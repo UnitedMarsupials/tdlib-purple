@@ -3762,15 +3762,24 @@ void PurpleTdClient::fetchInfoPhotos(UserId userId, std::function<void(const td:
             done(objectAs<td::td_api::chatPhotos>(fetched->photos));
     };
     // Both asked at once, so as not to keep the window waiting twice as long
-    const td::td_api::user *user  = m_data.getUser(userId);
-    const td::td_api::file *small = (user && user->profile_photo_) ? user->profile_photo_->small_.get() : nullptr;
-    if (small && shouldDownloadAvatar(*small)) {
+    const auto *user  = m_data.getUser(userId);
+    const auto *small = (user && user->profile_photo_) ? user->profile_photo_->small_.get() : nullptr;
+    // Also if it is being downloaded already, in the background: asked for again, it comes sooner,
+    // and the window knows when
+    if (small && small->local_ && !small->local_->is_downloading_completed_ && small->local_->can_be_downloaded_ &&
+        small->remote_ && small->remote_->is_uploading_completed_) {
         fetched->waiting++;
         m_transceiver.sendQueryWithTimeout(makeDownloadFile(small->id_, OPEN_DOWNLOAD_PRIORITY, true),
             [this, userId, finish](uint64_t, TdObjectPtr object) {
                 auto *file = objectAs<td::td_api::file>(object);
-                if (file && file->local_ && file->local_->is_downloading_completed_)
+                if (file && file->local_ && file->local_->is_downloading_completed_) {
                     m_data.updateSmallProfilePhoto(userId, td::move_tl_object_as<td::td_api::file>(object));
+                    // A contact's icon too, which the window would show rather than TDLib's file
+                    const auto *user = m_data.getUser(userId);
+                    const auto *chat = m_data.getPrivateChatByUserId(userId);
+                    if (user && chat && isChatInContactList(m_data, *chat, user))
+                        updatePrivateChat(m_data, chat, *user);
+                }
                 finish();
             }, PROFILE_PHOTOS_WAIT_SECONDS);
     }

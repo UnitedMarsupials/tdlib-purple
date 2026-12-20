@@ -1233,6 +1233,17 @@ object_ptr<chatPhotos> makeChatPhotos(std::vector<object_ptr<chatPhoto>> &&photo
     return result;
 }
 
+object_ptr<downloadFile> makeDownloadFileRequest(std::int32_t fileId, std::int32_t priority, bool synchronous)
+{
+    auto result = make_object<downloadFile>();
+    result->file_id_     = fileId;
+    result->priority_    = priority;
+    result->offset_      = 0;
+    result->limit_       = 0;
+    result->synchronous_ = synchronous;
+    return result;
+}
+
 object_ptr<getUserProfilePhotos> makeGetUserProfilePhotos(std::int64_t userId, std::int32_t offset, std::int32_t limit)
 {
     auto result = make_object<getUserProfilePhotos>();
