@@ -172,8 +172,9 @@ protected:
 
 void PollTest::loginWithBasicGroup(object_ptr<ChatMemberStatus> status, bool polls)
 {
-    object_ptr<chat> group = makeChat(groupChatId, make_object<chatTypeBasicGroup>(groupId), groupChatTitle,
-                                      nullptr, 0, 0, 0);
+    auto type             = make_object<chatTypeBasicGroup>();
+    type->basic_group_id_ = groupId;
+    object_ptr<chat> group = makeChat(groupChatId, std::move(type), groupChatTitle, nullptr, 0, 0, 0);
     group->permissions_->can_send_basic_messages_ = true;
     group->permissions_->can_send_polls_          = polls;
     auto basic           = make_object<basicGroup>();
@@ -184,10 +185,14 @@ void PollTest::loginWithBasicGroup(object_ptr<ChatMemberStatus> status, bool pol
     auto chatList          = make_object<chats>();
     chatList->total_count_ = 1;
     chatList->chat_ids_    = {groupChatId};
+    auto groupUpdate          = make_object<updateBasicGroup>();
+    groupUpdate->basic_group_ = std::move(basic);
+    auto chatUpdate   = make_object<updateNewChat>();
+    chatUpdate->chat_ = std::move(group);
     login(
         {
-            make_object<updateBasicGroup>(std::move(basic)),
-            make_object<updateNewChat>(std::move(group)),
+            std::move(groupUpdate),
+            std::move(chatUpdate),
             makeUpdateChatListMain(groupChatId)
         },
         make_object<users>(),
@@ -196,7 +201,7 @@ void PollTest::loginWithBasicGroup(object_ptr<ChatMemberStatus> status, bool pol
             std::make_unique<AddChatEvent>(groupChatPurpleName, groupChatTitle, account, nullptr, nullptr),
         },
         {
-            make_object<getBasicGroupFullInfo>(groupId)
+            makeGetBasicGroupFullInfo(groupId)
         }
     );
 }
@@ -252,7 +257,11 @@ TEST_F(PollTest, Send)
     draft.correct     = {1};
     draft.explanation = "Кава бадьорить";
     draft.openPeriod  = 3600;
-    client->sendPoll(ChatId::fromString(std::to_string(groupChatId).c_str()), draft);
+    // A chat removed while the poll was being made: the window keeps the draft, and says why
+    EXPECT_EQ("This chat is no longer in the account's list.",
+              client->sendPoll(ChatId::fromString(std::to_string(groupChatId + 1).c_str()), draft));
+    tgl.verifyNoRequests();
+    EXPECT_EQ("", client->sendPoll(ChatId::fromString(std::to_string(groupChatId).c_str()), draft));
 
     auto poll = make_object<inputMessagePoll>();
     poll->question_ = makeFormattedText("Чай чи кава?");

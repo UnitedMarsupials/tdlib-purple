@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
-"POT-Creation-Date: 2026-12-20 16:46-0500\n"
+"POT-Creation-Date: 2026-12-20 17:46-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -170,7 +170,7 @@ msgstr ""
 #: ../td-client.cpp:1165 ../td-client.cpp:1200 ../td-client.cpp:2213
 #: ../td-client.cpp:2339 ../td-client.cpp:2832 ../td-client.cpp:3183
 #: ../td-client.cpp:5520 ../td-client.cpp:6256 ../td-client.cpp:6577
-#: ../td-client.cpp:6751 ../td-client.cpp:6874 ../td-client.cpp:6895
+#: ../td-client.cpp:6755 ../td-client.cpp:6878 ../td-client.cpp:6899
 #: ../tdlib-purple.cpp:180 ../tdlib-purple.cpp:847 ../tdlib-purple.cpp:2273
 #: ../tdlib-purple.cpp:2364
 msgid "_Cancel"
@@ -2537,19 +2537,24 @@ msgstr ""
 msgid "The account is offline: send the poll once it is connected again."
 msgstr ""
 
+#. TRANSLATOR: Poll window, error: the chat the poll was being made for was removed meanwhile
+#: ../td-client.cpp:6668
+msgid "This chat is no longer in the account's list."
+msgstr ""
+
 #. TRANSLATOR: Question of the dialog asked before a person, group or channel is reported to Telegram. Argument is its name.
-#: ../td-client.cpp:6715
+#: ../td-client.cpp:6719
 #, c++-format
 msgid "Report {} to Telegram?"
 msgstr ""
 
 #. TRANSLATOR: Title of the dialog asked before something is reported to Telegram.
-#: ../td-client.cpp:6744
+#: ../td-client.cpp:6748
 msgid "Report to Telegram"
 msgstr ""
 
 #. TRANSLATOR: Explanation in the dialog asked before something is reported to Telegram.
-#: ../td-client.cpp:6746
+#: ../td-client.cpp:6750
 msgid ""
 "Telegram's moderators may be told at once, before any reason is asked, and a "
 "report cannot be taken back."
@@ -2557,49 +2562,49 @@ msgstr ""
 
 #. TRANSLATOR: Button of the dialog asked before something is reported to Telegram; the alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:6749 ../td-client.cpp:6893
+#: ../td-client.cpp:6753 ../td-client.cpp:6897
 msgid "_Report"
 msgstr ""
 
 #. TRANSLATOR: In-chat error, after a message's sender was to be reported; followed by the reason.
 #. TRANSLATOR: In-chat error, after a report; followed by the reason.
-#: ../td-client.cpp:6784 ../td-client.cpp:6909
+#: ../td-client.cpp:6788 ../td-client.cpp:6913
 msgid "Cannot send the report"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, not logged, after a message's sender was to be reported. Argument is their name.
-#: ../td-client.cpp:6793
+#: ../td-client.cpp:6797
 #, c++-format
 msgid "Telegram takes no report about {} from here."
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, after a report was sent.
-#: ../td-client.cpp:6855
+#: ../td-client.cpp:6859
 msgid "Reported to Telegram's moderators."
 msgstr ""
 
 #. TRANSLATOR: Report dialog, title
-#: ../td-client.cpp:6870 ../td-client.cpp:6882
+#: ../td-client.cpp:6874 ../td-client.cpp:6886
 msgid "Report"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:6872
+#: ../td-client.cpp:6876
 msgid "_Next"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, primary content
-#: ../td-client.cpp:6884
+#: ../td-client.cpp:6888
 msgid "Tell Telegram's moderators more"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, secondary content, when the details may be left out.
-#: ../td-client.cpp:6887
+#: ../td-client.cpp:6891
 msgid "This may be left empty."
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, not logged, after a chat was reported as a whole.
-#: ../td-client.cpp:6903
+#: ../td-client.cpp:6907
 msgid ""
 "Telegram wants messages to go with this report: report one from its menu "
 "instead, by right-clicking it."

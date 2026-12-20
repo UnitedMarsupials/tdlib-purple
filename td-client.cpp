@@ -6646,8 +6646,7 @@ void PurpleTdClient::createPoll(ChatId chatId)
                        if (!client)
                            // TRANSLATOR: Poll window, error: the account is not connected now
                            return _("The account is offline: send the poll once it is connected again.");
-                       client->sendPoll(chatId, draft);
-                       return std::string();
+                       return client->sendPoll(chatId, draft);
                    });
 }
 
@@ -6660,9 +6659,13 @@ static td::td_api::object_ptr<td::td_api::formattedText> makePlainText(const std
 }
 #endif
 
-void PurpleTdClient::sendPoll([[maybe_unused]] ChatId chatId, [[maybe_unused]] const PollDraft &draft)
+std::string PurpleTdClient::sendPoll([[maybe_unused]] ChatId chatId, [[maybe_unused]] const PollDraft &draft)
 {
 #if TDLIB_API_POLL_MEDIA
+    // Removed while the poll was being made: a refusal would then have no chat to be told in
+    if (!m_data.getChat(chatId))
+        // TRANSLATOR: Poll window, error: the chat the poll was being made for was removed meanwhile
+        return _("This chat is no longer in the account's list.");
     auto poll = td::td_api::make_object<td::td_api::inputMessagePoll>();
     poll->question_ = makePlainText(draft.question);
     for (const std::string &text: draft.options) {
@@ -6699,6 +6702,7 @@ void PurpleTdClient::sendPoll([[maybe_unused]] ChatId chatId, [[maybe_unused]] c
     uint64_t requestId = m_transceiver.sendQuery(std::move(request), &PurpleTdClient::sendMessageResponse);
     m_data.addPendingRequest<SendMessageRequest>(requestId, chatId, nullptr);
 #endif
+    return std::string();
 }
 
 bool PurpleTdClient::canReportChat(ChatId chatId)

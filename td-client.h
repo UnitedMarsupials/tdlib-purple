@@ -219,7 +219,8 @@ public:
     bool canSendPoll(ChatId chatId) const;
     // A window to make a poll in, sent to the chat once made
     void createPoll(ChatId chatId);
-    void sendPoll(ChatId chatId, const PollDraft &draft);
+    // Why it cannot be sent, or nothing if it is
+    std::string sendPoll(ChatId chatId, const PollDraft &draft);
     // Whether the chat is muted in Telegram's apps
     bool isChatMuted(ChatId chatId) const { return m_data.isChatMuted(chatId); }
     // The private chat with the user, if there is one

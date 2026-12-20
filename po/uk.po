@@ -3288,3 +3288,7 @@ msgstr "Внутрішній ідентифікатор"
 #. TRANSLATOR: Poll window, error: the account is not connected now
 msgid "The account is offline: send the poll once it is connected again."
 msgstr "Обліковий запис не в мережі: надішліть опитування, коли він знову підключиться."
+
+#. TRANSLATOR: Poll window, error: the chat the poll was being made for was removed meanwhile
+msgid "This chat is no longer in the account's list."
+msgstr "Цього чату вже немає в списку облікового запису."
