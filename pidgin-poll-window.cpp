@@ -9,6 +9,7 @@
 #include "translate.h"
 #include <gtk/gtk.h>
 #include <purple.h>
+#include <set>
 #include <vector>
 
 #define FRONT_END_FUNCTION(name) static decltype(&name) p_##name
@@ -62,6 +63,8 @@ FRONT_END_FUNCTION(g_signal_connect_data);
 FRONT_END_FUNCTION(g_object_set_data_full);
 
 static bool g_found = false;
+// Not parented to any window, so they outlive any conversation, though not the plugin
+static std::set<GtkWidget *> g_openWindows;
 
 void pidginPollWindowLoad()
 {
@@ -107,7 +110,7 @@ struct AnswerRow {
 };
 
 struct PollWindow {
-    std::function<void(const PollDraft &)> send;
+    std::function<std::string(const PollDraft &)> send;
     PollLimits             limits;
     GtkWidget             *dialog;
     GtkWidget             *question;
@@ -335,34 +338,47 @@ static std::string readPollWindow(const PollWindow &window, PollDraft &draft)
     return checkPollDraft(draft, window.limits, time(nullptr));
 }
 
+static void showPollWindowError(const PollWindow &window, const std::string &error)
+{
+    gchar *markup = g_markup_printf_escaped("<span foreground=\"red\">%s</span>", error.c_str());
+    p_gtk_label_set_markup(reinterpret_cast<GtkLabel *>(window.error), markup);
+    g_free(markup);
+    p_gtk_widget_show(window.error);
+}
+
 static void pollWindowResponse(GtkDialog *dialog, gint response, gpointer data)
 {
     PollWindow *window = static_cast<PollWindow *>(data);
     if (response == GTK_RESPONSE_OK) {
         PollDraft   draft;
         std::string error = readPollWindow(*window, draft);
+        // Not taken, as by an account gone offline meanwhile: the draft stays, to be sent again
+        if (error.empty())
+            error = window->send(draft);
         if (!error.empty()) {
-            gchar *markup = g_markup_printf_escaped("<span foreground=\"red\">%s</span>", error.c_str());
-            p_gtk_label_set_markup(reinterpret_cast<GtkLabel *>(window->error), markup);
-            g_free(markup);
-            p_gtk_widget_show(window->error);
+            showPollWindowError(*window, error);
             return;
         }
-        std::function<void(const PollDraft &)> send = std::move(window->send);
-        p_gtk_widget_destroy(reinterpret_cast<GtkWidget *>(dialog));
-        send(draft);
-        return;
     }
     p_gtk_widget_destroy(reinterpret_cast<GtkWidget *>(dialog));
 }
 
 static void deletePollWindow(gpointer data)
 {
-    delete static_cast<PollWindow *>(data);
+    PollWindow *window = static_cast<PollWindow *>(data);
+    g_openWindows.erase(window->dialog);
+    delete window;
+}
+
+void pidginPollWindowUnload()
+{
+    // Each erases itself, as it is destroyed
+    while (!g_openWindows.empty())
+        p_gtk_widget_destroy(*g_openWindows.begin());
 }
 
 bool openPollWindow(const std::string &title, const PollLimits &limits,
-                    std::function<void(const PollDraft &draft)> send)
+                    std::function<std::string(const PollDraft &draft)> send)
 {
     if (!g_found)
         return false;
@@ -377,6 +393,7 @@ bool openPollWindow(const std::string &title, const PollLimits &limits,
     // Let go with the window
     p_g_object_set_data_full(reinterpret_cast<GObject *>(window->dialog), "tdlib-purple-poll", window,
                              deletePollWindow);
+    g_openWindows.insert(window->dialog);
 
     GtkWidget *content = p_gtk_dialog_get_content_area(reinterpret_cast<GtkDialog *>(window->dialog));
     GtkWidget *box     = p_gtk_vbox_new(FALSE, 6);
@@ -446,7 +463,7 @@ bool openPollWindow(const std::string &title, const PollLimits &limits,
     // TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
     window->multipleAnswers = addCheckBox(box, _("Se_veral answers may be chosen"), false, window);
     // TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
-    window->revoting = addCheckBox(box, _("Votes may be _changed"), true, window);
+    window->revoting = addCheckBox(box, _("Votes may _be changed"), true, window);
     // TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
     window->addingOptions = addCheckBox(box, _("Voters may add ans_wers"), false, window);
     // TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
@@ -467,8 +484,8 @@ bool openPollWindow(const std::string &title, const PollLimits &limits,
     label = p_gtk_label_new(_("The poll closes:"));
     p_gtk_misc_set_alignment(reinterpret_cast<GtkMisc *>(label), 0, 0.5);
     p_gtk_box_pack_start(reinterpret_cast<GtkBox *>(box), label, FALSE, FALSE, 0);
-    // TRANSLATOR: Poll window, radio button: the poll closes when its author stops it. The underscore marks the accelerator key.
-    GtkWidget *closeNever = p_gtk_radio_button_new_with_mnemonic(nullptr, _("When _stopped"));
+    // TRANSLATOR: Poll window, radio button, after "The poll closes:". The underscore marks the accelerator key.
+    GtkWidget *closeNever = p_gtk_radio_button_new_with_mnemonic(nullptr, _("When stopped b_y its author"));
     p_gtk_box_pack_start(reinterpret_cast<GtkBox *>(box), closeNever, FALSE, FALSE, 0);
     row = p_gtk_hbox_new(FALSE, 4);
     // TRANSLATOR: Poll window, radio button, followed by days, hours and minutes. The underscore marks the accelerator key.
@@ -518,12 +535,16 @@ void pidginPollWindowLoad()
 {
 }
 
+void pidginPollWindowUnload()
+{
+}
+
 bool canShowPollWindow()
 {
     return false;
 }
 
-bool openPollWindow(const std::string &, const PollLimits &, std::function<void(const PollDraft &)>)
+bool openPollWindow(const std::string &, const PollLimits &, std::function<std::string(const PollDraft &)>)
 {
     return false;
 }

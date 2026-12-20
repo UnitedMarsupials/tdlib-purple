@@ -54,6 +54,22 @@ TEST(PollDraft, Answers)
     EXPECT_EQ("Too many answers: at most 2.", checkPollDraft(draft, limits, 1000));
 }
 
+TEST(PollDraft, UnknownLimits)
+{
+    // Not known, so not checked
+    PollDraft  draft = makeDraft();
+    PollLimits limits;
+    limits.questionLength    = 0;
+    limits.optionLength      = 0;
+    limits.explanationLength = 0;
+    draft.question += std::string(300, 'x');
+    draft.options.back() += std::string(300, 'x');
+    draft.quiz        = true;
+    draft.correct     = {0};
+    draft.explanation = std::string(300, 'x');
+    EXPECT_EQ("", checkPollDraft(draft, limits, 1000));
+}
+
 TEST(PollDraft, Quiz)
 {
     PollDraft draft = makeDraft();
@@ -126,6 +142,19 @@ TEST(PollDraft, CloseDate)
     EXPECT_FALSE(parseCloseDate("2026-12-31", date));
     EXPECT_FALSE(parseCloseDate("2026-12-31 18:00 tomorrow", date));
     EXPECT_FALSE(parseCloseDate("2026-12-31 24:00", date));
+
+    // An hour skipped when the clocks go forward, which mktime would move to the next
+    const char *zone  = getenv("TZ");
+    std::string saved = zone ? zone : "";
+    setenv("TZ", "EST5EDT,M3.2.0,M11.1.0", 1);
+    tzset();
+    EXPECT_FALSE(parseCloseDate("2027-03-14 02:30", date));
+    EXPECT_TRUE(parseCloseDate("2027-03-14 01:30", date));
+    if (zone)
+        setenv("TZ", saved.c_str(), 1);
+    else
+        unsetenv("TZ");
+    tzset();
 }
 
 #if TDLIB_API_POLL_MEDIA
@@ -147,14 +176,22 @@ void PollTest::loginWithBasicGroup(object_ptr<ChatMemberStatus> status, bool pol
                                       nullptr, 0, 0, 0);
     group->permissions_->can_send_basic_messages_ = true;
     group->permissions_->can_send_polls_          = polls;
+    auto basic           = make_object<basicGroup>();
+    basic->id_           = groupId;
+    basic->member_count_ = 2;
+    basic->status_       = std::move(status);
+    basic->is_active_    = true;
+    auto chatList          = make_object<chats>();
+    chatList->total_count_ = 1;
+    chatList->chat_ids_    = {groupChatId};
     login(
         {
-            make_object<updateBasicGroup>(make_object<basicGroup>(groupId, 2, std::move(status), true, 0)),
+            make_object<updateBasicGroup>(std::move(basic)),
             make_object<updateNewChat>(std::move(group)),
             makeUpdateChatListMain(groupChatId)
         },
         make_object<users>(),
-        make_object<chats>(1, std::vector<int64_t>(1, groupChatId)),
+        std::move(chatList),
         {
             std::make_unique<AddChatEvent>(groupChatPurpleName, groupChatTitle, account, nullptr, nullptr),
         },
@@ -191,7 +228,10 @@ TEST_F(PollTest, Restricted)
 {
     auto permissions = make_object<chatPermissions>();
     permissions->can_send_basic_messages_ = true;
-    loginWithBasicGroup(make_object<chatMemberStatusRestricted>(true, 0, std::move(permissions)));
+    auto restricted          = make_object<chatMemberStatusRestricted>();
+    restricted->is_member_   = true;
+    restricted->permissions_ = std::move(permissions);
+    loginWithBasicGroup(std::move(restricted));
     PurpleTdClient *client = getClient();
     ASSERT_NE(nullptr, client);
     EXPECT_FALSE(client->canSendPoll(ChatId::fromString(std::to_string(groupChatId).c_str())));
@@ -215,16 +255,19 @@ TEST_F(PollTest, Send)
     client->sendPoll(ChatId::fromString(std::to_string(groupChatId).c_str()), draft);
 
     auto poll = make_object<inputMessagePoll>();
-    poll->question_ = make_object<formattedText>("Чай чи кава?", std::vector<object_ptr<textEntity>>());
-    for (const char *text: {"Чай", "Кава"})
-        poll->options_.push_back(make_object<inputPollOption>(
-            make_object<formattedText>(text, std::vector<object_ptr<textEntity>>()), nullptr));
-    poll->description_     = make_object<formattedText>("Зранку", std::vector<object_ptr<textEntity>>());
+    poll->question_ = makeFormattedText("Чай чи кава?");
+    for (const char *text: {"Чай", "Кава"}) {
+        auto option   = make_object<inputPollOption>();
+        option->text_ = makeFormattedText(text);
+        poll->options_.push_back(std::move(option));
+    }
+    poll->description_     = makeFormattedText("Зранку");
     poll->is_anonymous_    = false;
     poll->shuffle_options_ = true;
-    poll->type_            = make_object<inputPollTypeQuiz>(
-        std::vector<int32_t>{1}, make_object<formattedText>("Кава бадьорить", std::vector<object_ptr<textEntity>>()),
-        nullptr);
+    auto quiz                 = make_object<inputPollTypeQuiz>();
+    quiz->correct_option_ids_ = {1};
+    quiz->explanation_        = makeFormattedText("Кава бадьорить");
+    poll->type_               = std::move(quiz);
     poll->open_period_ = 3600;
     auto request = make_object<sendMessage>();
     request->chat_id_               = groupChatId;
@@ -232,7 +275,7 @@ TEST_F(PollTest, Send)
     tgl.verifyRequest(*request);
 
     // Refused: said in the group
-    tgl.reply(make_object<error>(400, "POLL_ANSWERS_INVALID"));
+    tgl.reply(makeError(400, "POLL_ANSWERS_INVALID"));
     prpl.verifyEvents(ServGotJoinedChatEvent(connection, 1, groupChatPurpleName, groupChatTitle),
                       ConversationWriteEvent(groupChatPurpleName, " ",
                                              "Failed to send message: code 400 (POLL_ANSWERS_INVALID)",

@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
-"POT-Creation-Date: 2026-12-18 11:27-0500\n"
+"POT-Creation-Date: 2026-12-20 16:46-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -144,7 +144,7 @@ msgstr ""
 #: ../call.cpp:227 ../td-client.cpp:828 ../td-client.cpp:1095
 #: ../td-client.cpp:1163 ../td-client.cpp:1198 ../td-client.cpp:2211
 #: ../td-client.cpp:2337 ../td-client.cpp:6254 ../tdlib-purple.cpp:845
-#: ../tdlib-purple.cpp:2270 ../tdlib-purple.cpp:2361
+#: ../tdlib-purple.cpp:2271 ../tdlib-purple.cpp:2362
 msgid "_OK"
 msgstr ""
 
@@ -170,9 +170,9 @@ msgstr ""
 #: ../td-client.cpp:1165 ../td-client.cpp:1200 ../td-client.cpp:2213
 #: ../td-client.cpp:2339 ../td-client.cpp:2832 ../td-client.cpp:3183
 #: ../td-client.cpp:5520 ../td-client.cpp:6256 ../td-client.cpp:6577
-#: ../td-client.cpp:6745 ../td-client.cpp:6868 ../td-client.cpp:6889
-#: ../tdlib-purple.cpp:180 ../tdlib-purple.cpp:847 ../tdlib-purple.cpp:2272
-#: ../tdlib-purple.cpp:2363
+#: ../td-client.cpp:6751 ../td-client.cpp:6874 ../td-client.cpp:6895
+#: ../tdlib-purple.cpp:180 ../tdlib-purple.cpp:847 ../tdlib-purple.cpp:2273
+#: ../tdlib-purple.cpp:2364
 msgid "_Cancel"
 msgstr ""
 
@@ -520,143 +520,143 @@ msgid "Mute"
 msgstr ""
 
 #. TRANSLATOR: Poll window, tooltip of the check box before each answer of a quiz
-#: ../pidgin-poll-window.cpp:227
+#: ../pidgin-poll-window.cpp:230
 msgid "The correct answer"
 msgstr ""
 
 #. TRANSLATOR: Poll window, error: the countries whose people may vote are not given as codes such as "UA, PL"
-#: ../pidgin-poll-window.cpp:324
+#: ../pidgin-poll-window.cpp:327
 msgid "Give the countries by their two-letter codes, as UA, PL."
 msgstr ""
 
 #. TRANSLATOR: Poll window, error: "Close after" is chosen, and no time given
-#: ../pidgin-poll-window.cpp:330
+#: ../pidgin-poll-window.cpp:333
 msgid "Give how long the poll stays open."
 msgstr ""
 
 #. TRANSLATOR: Poll window, error: the time to close the poll is not given in the right form. Keep the example's form: year-month-day hours:minutes.
-#: ../pidgin-poll-window.cpp:334
+#: ../pidgin-poll-window.cpp:337
 msgid "Give the time to close the poll as 2026-12-31 18:00."
 msgstr ""
 
-#: ../pidgin-poll-window.cpp:374
+#: ../pidgin-poll-window.cpp:390
 msgid "_Send"
 msgstr ""
 
 #. TRANSLATOR: Poll window, label of the question's field. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:391
+#: ../pidgin-poll-window.cpp:408
 msgid "_Question:"
 msgstr ""
 
 #. TRANSLATOR: Poll window, label of the description's field. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:403
+#: ../pidgin-poll-window.cpp:420
 msgid "_Description, if any:"
 msgstr ""
 
 #. TRANSLATOR: Poll window, label above the answers to choose from
-#: ../pidgin-poll-window.cpp:410
+#: ../pidgin-poll-window.cpp:427
 msgid "Answers:"
 msgstr ""
 
 #. TRANSLATOR: Poll window, button. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:416
+#: ../pidgin-poll-window.cpp:433
 msgid "_Add an answer"
 msgstr ""
 
 #. TRANSLATOR: Poll window, radio button: a regular poll, not a quiz. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:424
+#: ../pidgin-poll-window.cpp:441
 msgid "_Poll"
 msgstr ""
 
-#: ../pidgin-poll-window.cpp:427
+#: ../pidgin-poll-window.cpp:444
 msgid "Qu_iz"
 msgstr ""
 
 #. TRANSLATOR: Poll window, the quiz's explanation, shown to those who answer wrong. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:435
+#: ../pidgin-poll-window.cpp:452
 msgid "_Explanation for a wrong answer, if any:"
 msgstr ""
 
 #. TRANSLATOR: Poll window, hint under the quiz's explanation
-#: ../pidgin-poll-window.cpp:438
+#: ../pidgin-poll-window.cpp:455
 msgid "Tick the correct answers, before them."
 msgstr ""
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:444
+#: ../pidgin-poll-window.cpp:461
 msgid "A_nonymous voting"
 msgstr ""
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:447
+#: ../pidgin-poll-window.cpp:464
 msgid "Se_veral answers may be chosen"
 msgstr ""
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:449
-msgid "Votes may be _changed"
+#: ../pidgin-poll-window.cpp:466
+msgid "Votes may _be changed"
 msgstr ""
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:451
+#: ../pidgin-poll-window.cpp:468
 msgid "Voters may add ans_wers"
 msgstr ""
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:453
+#: ../pidgin-poll-window.cpp:470
 msgid "Answers in _random order"
 msgstr ""
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:455
+#: ../pidgin-poll-window.cpp:472
 msgid "Results _hidden until the poll closes"
 msgstr ""
 
 #. TRANSLATOR: Poll window, check box, for a channel's poll. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:459
+#: ../pidgin-poll-window.cpp:476
 msgid "Only _members of a day or more may vote"
 msgstr ""
 
 #. TRANSLATOR: Poll window, field for a channel's poll: ISO country codes, such as "UA, PL". The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:462
+#: ../pidgin-poll-window.cpp:479
 msgid "Only people from these c_ountries may vote, if any:"
 msgstr ""
 
 #. TRANSLATOR: Poll window, label before the choices of when the poll closes
-#: ../pidgin-poll-window.cpp:467
+#: ../pidgin-poll-window.cpp:484
 msgid "The poll closes:"
 msgstr ""
 
-#. TRANSLATOR: Poll window, radio button: the poll closes when its author stops it. The underscore marks the accelerator key.
-#: ../pidgin-poll-window.cpp:471
-msgid "When _stopped"
+#. TRANSLATOR: Poll window, radio button, after "The poll closes:". The underscore marks the accelerator key.
+#: ../pidgin-poll-window.cpp:488
+msgid "When stopped b_y its author"
 msgstr ""
 
-#: ../pidgin-poll-window.cpp:476
+#: ../pidgin-poll-window.cpp:493
 msgid "A_fter"
 msgstr ""
 
 #. TRANSLATOR: Poll window, unit after a number, in "After [1] days [2] hours [30] minutes"
-#: ../pidgin-poll-window.cpp:480
+#: ../pidgin-poll-window.cpp:497
 msgid "days"
 msgstr ""
 
 #. TRANSLATOR: Poll window, unit after a number, in "After [1] days [2] hours [30] minutes"
-#: ../pidgin-poll-window.cpp:482
+#: ../pidgin-poll-window.cpp:499
 msgid "hours"
 msgstr ""
 
 #. TRANSLATOR: Poll window, unit after a number, in "After [1] days [2] hours [30] minutes"
-#: ../pidgin-poll-window.cpp:484
+#: ../pidgin-poll-window.cpp:501
 msgid "minutes"
 msgstr ""
 
-#: ../pidgin-poll-window.cpp:489
+#: ../pidgin-poll-window.cpp:506
 msgid "A_t"
 msgstr ""
 
 #. TRANSLATOR: Poll window, tooltip of the field of the time the poll closes. Keep the example's form: year-month-day hours:minutes.
-#: ../pidgin-poll-window.cpp:492
+#: ../pidgin-poll-window.cpp:509
 msgid "As 2026-12-31 18:00, in this computer's time zone"
 msgstr ""
 
@@ -1455,7 +1455,7 @@ msgstr ""
 #. TRANSLATOR: Database password dialog, title
 #: ../td-client.cpp:825 ../td-client.cpp:844 ../td-client.cpp:878
 #: ../td-client.cpp:897 ../td-client.cpp:915 ../td-client.cpp:926
-#: ../td-client.cpp:938 ../tdlib-purple.cpp:2359
+#: ../td-client.cpp:938 ../tdlib-purple.cpp:2360
 msgid "Database password"
 msgstr ""
 
@@ -2415,7 +2415,7 @@ msgstr ""
 #. TRANSLATOR: 2FA failure notification, title
 #. TRANSLATOR: 2FA settings, title
 #: ../td-client.cpp:6246 ../td-client.cpp:6266 ../td-client.cpp:6292
-#: ../td-client.cpp:6315 ../td-client.cpp:6319 ../tdlib-purple.cpp:2268
+#: ../td-client.cpp:6315 ../td-client.cpp:6319 ../tdlib-purple.cpp:2269
 msgid "Two-factor authentication"
 msgstr ""
 
@@ -2532,19 +2532,24 @@ msgstr ""
 msgid "New poll in {}"
 msgstr ""
 
+#. TRANSLATOR: Poll window, error: the account is not connected now
+#: ../td-client.cpp:6648
+msgid "The account is offline: send the poll once it is connected again."
+msgstr ""
+
 #. TRANSLATOR: Question of the dialog asked before a person, group or channel is reported to Telegram. Argument is its name.
-#: ../td-client.cpp:6709
+#: ../td-client.cpp:6715
 #, c++-format
 msgid "Report {} to Telegram?"
 msgstr ""
 
 #. TRANSLATOR: Title of the dialog asked before something is reported to Telegram.
-#: ../td-client.cpp:6738
+#: ../td-client.cpp:6744
 msgid "Report to Telegram"
 msgstr ""
 
 #. TRANSLATOR: Explanation in the dialog asked before something is reported to Telegram.
-#: ../td-client.cpp:6740
+#: ../td-client.cpp:6746
 msgid ""
 "Telegram's moderators may be told at once, before any reason is asked, and a "
 "report cannot be taken back."
@@ -2552,49 +2557,49 @@ msgstr ""
 
 #. TRANSLATOR: Button of the dialog asked before something is reported to Telegram; the alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:6743 ../td-client.cpp:6887
+#: ../td-client.cpp:6749 ../td-client.cpp:6893
 msgid "_Report"
 msgstr ""
 
 #. TRANSLATOR: In-chat error, after a message's sender was to be reported; followed by the reason.
 #. TRANSLATOR: In-chat error, after a report; followed by the reason.
-#: ../td-client.cpp:6778 ../td-client.cpp:6903
+#: ../td-client.cpp:6784 ../td-client.cpp:6909
 msgid "Cannot send the report"
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, not logged, after a message's sender was to be reported. Argument is their name.
-#: ../td-client.cpp:6787
+#: ../td-client.cpp:6793
 #, c++-format
 msgid "Telegram takes no report about {} from here."
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, after a report was sent.
-#: ../td-client.cpp:6849
+#: ../td-client.cpp:6855
 msgid "Reported to Telegram's moderators."
 msgstr ""
 
 #. TRANSLATOR: Report dialog, title
-#: ../td-client.cpp:6864 ../td-client.cpp:6876
+#: ../td-client.cpp:6870 ../td-client.cpp:6882
 msgid "Report"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../td-client.cpp:6866
+#: ../td-client.cpp:6872
 msgid "_Next"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, primary content
-#: ../td-client.cpp:6878
+#: ../td-client.cpp:6884
 msgid "Tell Telegram's moderators more"
 msgstr ""
 
 #. TRANSLATOR: Report dialog, secondary content, when the details may be left out.
-#: ../td-client.cpp:6881
+#: ../td-client.cpp:6887
 msgid "This may be left empty."
 msgstr ""
 
 #. TRANSLATOR: In-chat notification, not logged, after a chat was reported as a whole.
-#: ../td-client.cpp:6897
+#: ../td-client.cpp:6903
 msgid ""
 "Telegram wants messages to go with this report: report one from its menu "
 "instead, by right-clicking it."
@@ -2849,12 +2854,12 @@ msgid "The Telegram account {} is not connected."
 msgstr ""
 
 #. TRANSLATOR: Command description, the initial "kick <user>" must remain verbatim!
-#: ../tdlib-purple.cpp:1954
+#: ../tdlib-purple.cpp:1955
 msgid "kick <user>: Kick a user from the room using name or internal id"
 msgstr ""
 
 #. TRANSLATOR: Command description; "mute [mentions] [member] [here]" must remain verbatim!
-#: ../tdlib-purple.cpp:1961
+#: ../tdlib-purple.cpp:1962
 msgid ""
 "mute [mentions] [member] [here]: Silence a group member's messages, or their "
 "mentions of you, everywhere or only in this group; alone, list who is muted "
@@ -2862,29 +2867,29 @@ msgid ""
 msgstr ""
 
 #. TRANSLATOR: Command description; "unmute [mentions] member [here]" must remain verbatim!
-#: ../tdlib-purple.cpp:1965
+#: ../tdlib-purple.cpp:1966
 msgid "unmute [mentions] member [here]: Undo /mute"
 msgstr ""
 
 #. TRANSLATOR: Command description, the initial "hangup" must remain verbatim!
-#: ../tdlib-purple.cpp:1971
+#: ../tdlib-purple.cpp:1972
 msgid "hangup: Terminate any active call (with any user)"
 msgstr ""
 
 #. TRANSLATOR: Command description, the initial "cancel" must remain verbatim!
-#: ../tdlib-purple.cpp:1977
+#: ../tdlib-purple.cpp:1978
 msgid "cancel: Leave the message being edited as it was"
 msgstr ""
 
 #. TRANSLATOR: Command description, the initial "paste" must remain verbatim!
-#: ../tdlib-purple.cpp:1983
+#: ../tdlib-purple.cpp:1984
 msgid ""
 "paste: Attach the files copied to the clipboard, or its picture, to the "
 "message being written"
 msgstr ""
 
 #. TRANSLATOR: Tdlib crash dialog, secondary content. Argument is a filesystem path. Please keep the space after it!
-#: ../tdlib-purple.cpp:2003
+#: ../tdlib-purple.cpp:2004
 #, c++-format
 msgid ""
 "The error may be caused by corrupt account data. If this is the case, it "
@@ -2893,192 +2898,192 @@ msgid ""
 msgstr ""
 
 #. TRANSLATOR: Tdlib crash dialog, title
-#: ../tdlib-purple.cpp:2013
+#: ../tdlib-purple.cpp:2014
 msgid "Fatal error encountered in telegram plugin"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for file downloads (hyperlink link file:///tmp/asdf)
-#: ../tdlib-purple.cpp:2133 ../tdlib-purple.cpp:2138
+#: ../tdlib-purple.cpp:2134 ../tdlib-purple.cpp:2139
 msgid "Inline (hyperlinks in chat)"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for file downloads (file transfer dialog)
-#: ../tdlib-purple.cpp:2135 ../tdlib-purple.cpp:2137
+#: ../tdlib-purple.cpp:2136 ../tdlib-purple.cpp:2138
 msgid "Standard file transfers"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:2142
+#: ../tdlib-purple.cpp:2143
 msgid "File downloads"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2147
+#: ../tdlib-purple.cpp:2148
 msgid "Download media automatically (each conversation can override this)"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:2152
+#: ../tdlib-purple.cpp:2153
 msgid "Inline auto-download size limit, MB (0 for unlimited)"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"; "the auto-download limit" is the option "Inline auto-download size limit".
-#: ../tdlib-purple.cpp:2161
+#: ../tdlib-purple.cpp:2162
 msgid "Highest resolution within the auto-download limit (if one is set)"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos": the highest resolution, or nothing if that is above the auto-download limit.
-#: ../tdlib-purple.cpp:2164
+#: ../tdlib-purple.cpp:2165
 msgid "Highest resolution only"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"
-#: ../tdlib-purple.cpp:2166
+#: ../tdlib-purple.cpp:2167
 msgid "Smallest file"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"
-#: ../tdlib-purple.cpp:2168
+#: ../tdlib-purple.cpp:2169
 msgid "Don't prefetch"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (choice). Videos are downloaded beforehand, so that they play as soon as clicked.
-#: ../tdlib-purple.cpp:2170
+#: ../tdlib-purple.cpp:2171
 msgid "Prefetch videos"
 msgstr ""
 
 #. TRANSLATOR: Account settings, check box label
-#: ../tdlib-purple.cpp:2174
+#: ../tdlib-purple.cpp:2175
 msgid "Do not clean up inline downloads"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for large file downloads
-#: ../tdlib-purple.cpp:2183
+#: ../tdlib-purple.cpp:2184
 msgid "Ask"
 msgstr ""
 
 #. TRANSLATOR: Account settings, value for large file downloads
-#: ../tdlib-purple.cpp:2185
+#: ../tdlib-purple.cpp:2186
 msgid "Discard"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:2188
+#: ../tdlib-purple.cpp:2189
 msgid "Bigger inline file downloads"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean). The password is the one of the account's settings, not Telegram's two-step verification password.
-#: ../tdlib-purple.cpp:2192
+#: ../tdlib-purple.cpp:2193
 msgid ""
 "Encrypt the local database with the password (takes effect at reconnect)"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2197
+#: ../tdlib-purple.cpp:2198
 msgid "Enable secret chats (takes effect at reconnect)"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2204
+#: ../tdlib-purple.cpp:2205
 msgid "Show animated stickers"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2210
+#: ../tdlib-purple.cpp:2211
 msgid "Show self-destructing messages anyway"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2215
+#: ../tdlib-purple.cpp:2216
 msgid "Strike out deleted messages in Pidgin, rather than remove them"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2220
+#: ../tdlib-purple.cpp:2221
 msgid "Show messages from channels and groups you have not joined"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean). Of a file sent by file transfer ("Send File..."): told by its content, as a pasted one is; otherwise it goes as a file.
-#: ../tdlib-purple.cpp:2226
+#: ../tdlib-purple.cpp:2227
 msgid "Send a file as a picture, video or voice message when it is one"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean). Custom emoji are pictures of their own, each standing for an ordinary emoji.
-#: ../tdlib-purple.cpp:2232
+#: ../tdlib-purple.cpp:2233
 msgid "Show custom emoji in reactions as ordinary emoji"
 msgstr ""
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2239
+#: ../tdlib-purple.cpp:2240
 msgid "Send read receipts"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2254
+#: ../tdlib-purple.cpp:2255
 msgid "Current password"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, key
 #. TRANSLATOR: Database password dialog, key
-#: ../tdlib-purple.cpp:2256 ../tdlib-purple.cpp:2347
+#: ../tdlib-purple.cpp:2257 ../tdlib-purple.cpp:2348
 msgid "New password"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2258
+#: ../tdlib-purple.cpp:2259
 msgid "Repeat password"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2260
+#: ../tdlib-purple.cpp:2261
 msgid "Password hint"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2262
+#: ../tdlib-purple.cpp:2263
 msgid "Recovery e-mail"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, primary content (after mistype)
 #. TRANSLATOR: Database password dialog, primary content (after mistype)
-#: ../tdlib-purple.cpp:2281 ../tdlib-purple.cpp:2323
+#: ../tdlib-purple.cpp:2282 ../tdlib-purple.cpp:2324
 msgid "Please enter same password twice"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, primary content
-#: ../tdlib-purple.cpp:2312
+#: ../tdlib-purple.cpp:2313
 msgid "Enter new password and recovery e-mail address"
 msgstr ""
 
 #. TRANSLATOR: Database password dialog, key
-#: ../tdlib-purple.cpp:2349
+#: ../tdlib-purple.cpp:2350
 msgid "Confirm password"
 msgstr ""
 
 #. TRANSLATOR: Database password dialog, secondary content
-#: ../tdlib-purple.cpp:2355
+#: ../tdlib-purple.cpp:2356
 msgid ""
 "The local database is encrypted with the new password, which becomes the "
 "account's."
 msgstr ""
 
 #. TRANSLATOR: Database password dialog, primary content
-#: ../tdlib-purple.cpp:2370
+#: ../tdlib-purple.cpp:2371
 msgid "Change the local database's password"
 msgstr ""
 
 #. TRANSLATOR: 2FA settings, title
-#: ../tdlib-purple.cpp:2386
+#: ../tdlib-purple.cpp:2387
 msgid "Configure two-factor authentication..."
 msgstr ""
 
 #. TRANSLATOR: Account action, opening the dialog of the database's password
-#: ../tdlib-purple.cpp:2390
+#: ../tdlib-purple.cpp:2391
 msgid "Change the database password..."
 msgstr ""
 
 #. TRANSLATOR: Account action, opening the folder where Telegram's files are downloaded to, in the desktop's file manager
-#: ../tdlib-purple.cpp:2393
+#: ../tdlib-purple.cpp:2394
 msgid "Open the folder of downloaded files"
 msgstr ""
 

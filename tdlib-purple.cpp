@@ -1925,6 +1925,7 @@ static gboolean tgprpl_unload (PurplePlugin *)
         }
     pidginMemberMenuUnload();
     pidginTrayUnload();
+    pidginPollWindowUnload();
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;

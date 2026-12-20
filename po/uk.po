@@ -566,7 +566,7 @@ msgstr "_Питання:"
 #. TRANSLATOR: Poll window, label of the description's field. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:403
 msgid "_Description, if any:"
-msgstr "_Опис, якщо треба:"
+msgstr "Опис, як_що треба:"
 
 #. TRANSLATOR: Poll window, label above the answers to choose from
 #: ../pidgin-poll-window.cpp:410
@@ -581,7 +581,7 @@ msgstr "_Додати відповідь"
 #. TRANSLATOR: Poll window, radio button: a regular poll, not a quiz. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:424
 msgid "_Poll"
-msgstr "_Опитування"
+msgstr "О_питування"
 
 #: ../pidgin-poll-window.cpp:427
 msgid "Qu_iz"
@@ -590,7 +590,7 @@ msgstr "Вік_торина"
 #. TRANSLATOR: Poll window, the quiz's explanation, shown to those who answer wrong. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:435
 msgid "_Explanation for a wrong answer, if any:"
-msgstr "_Пояснення для хибної відповіді, якщо треба:"
+msgstr "По_яснення для хибної відповіді, якщо треба:"
 
 #. TRANSLATOR: Poll window, hint under the quiz's explanation
 #: ../pidgin-poll-window.cpp:438
@@ -609,13 +609,13 @@ msgstr "Можна вибрати _кілька відповідей"
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:449
-msgid "Votes may be _changed"
+msgid "Votes may _be changed"
 msgstr "Голос можна _змінити"
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:451
 msgid "Voters may add ans_wers"
-msgstr "Учасники можуть _додавати відповіді"
+msgstr "Учасники мо_жуть додавати відповіді"
 
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:453
@@ -625,7 +625,7 @@ msgstr "Відповіді у _випадковому порядку"
 #. TRANSLATOR: Poll window, check box. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:455
 msgid "Results _hidden until the poll closes"
-msgstr "Результати _приховано до закриття опитування"
+msgstr "Результати при_ховано до закриття опитування"
 
 #. TRANSLATOR: Poll window, check box, for a channel's poll. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:459
@@ -635,17 +635,17 @@ msgstr "Голосують лише _учасники, що в чаті щона
 #. TRANSLATOR: Poll window, field for a channel's poll: ISO country codes, such as "UA, PL". The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:462
 msgid "Only people from these c_ountries may vote, if any:"
-msgstr "Голосують лише люди з цих _країн, якщо треба:"
+msgstr "Голосують лише _люди з цих країн, якщо треба:"
 
 #. TRANSLATOR: Poll window, label before the choices of when the poll closes
 #: ../pidgin-poll-window.cpp:467
 msgid "The poll closes:"
 msgstr "Опитування закривається:"
 
-#. TRANSLATOR: Poll window, radio button: the poll closes when its author stops it. The underscore marks the accelerator key.
+#. TRANSLATOR: Poll window, radio button, after "The poll closes:". The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:471
-msgid "When _stopped"
-msgstr "Коли його _зупинять"
+msgid "When stopped b_y its author"
+msgstr "Коли _його зупинить автор"
 
 #: ../pidgin-poll-window.cpp:476
 msgid "A_fter"
@@ -3284,3 +3284,7 @@ msgstr "Внутрішній ідентифікатор"
 #~ "Telegram і в журналі Pidgin, теж буде видалено. Групу чи канал, що "
 #~ "належить комусь іншому, буде покинуто, а не приєднану — лише прибрано зі "
 #~ "списку контактів."
+
+#. TRANSLATOR: Poll window, error: the account is not connected now
+msgid "The account is offline: send the poll once it is connected again."
+msgstr "Обліковий запис не в мережі: надішліть опитування, коли він знову підключиться."

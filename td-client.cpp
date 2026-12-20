@@ -6640,11 +6640,14 @@ void PurpleTdClient::createPoll(ChatId chatId)
     std::string accountName = purple_account_get_username(m_data.purpleAccount);
     // TRANSLATOR: Title of the window to make a poll in. The argument is the chat's name.
     openPollWindow(formatMessage(_("New poll in {}"), getChatTitle(chatId)), limits,
-                   [accountName, chatId](const PollDraft &draft) {
+                   [accountName, chatId](const PollDraft &draft) -> std::string {
                        // Gone offline, or away, while it was being made
                        PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
-                       if (client)
-                           client->sendPoll(chatId, draft);
+                       if (!client)
+                           // TRANSLATOR: Poll window, error: the account is not connected now
+                           return _("The account is offline: send the poll once it is connected again.");
+                       client->sendPoll(chatId, draft);
+                       return std::string();
                    });
 }
 
@@ -6682,8 +6685,11 @@ void PurpleTdClient::sendPoll([[maybe_unused]] ChatId chatId, [[maybe_unused]] c
         if (!draft.explanation.empty())
             quiz->explanation_ = makePlainText(draft.explanation);
         poll->type_ = std::move(quiz);
-    } else
-        poll->type_ = td::td_api::make_object<td::td_api::inputPollTypeRegular>(draft.addingOptions);
+    } else {
+        auto regular                   = td::td_api::make_object<td::td_api::inputPollTypeRegular>();
+        regular->allow_adding_options_ = draft.addingOptions;
+        poll->type_                    = std::move(regular);
+    }
     poll->open_period_ = draft.openPeriod;
     poll->close_date_  = draft.closeDate;
 

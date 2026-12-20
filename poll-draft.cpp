@@ -20,7 +20,7 @@ std::string checkPollDraft(const PollDraft &draft, const PollLimits &limits, tim
     if (isBlank(draft.question))
         // TRANSLATOR: Poll window, error: the question is empty
         return _("Ask a question.");
-    if (getLength(draft.question) > limits.questionLength)
+    if (limits.questionLength && (getLength(draft.question) > limits.questionLength))
         // TRANSLATOR: Poll window, error. The argument is a number of characters.
         return formatMessage(_("The question is too long: at most {} characters."), limits.questionLength);
     if (limits.descriptionLength && (getLength(draft.description) > limits.descriptionLength))
@@ -41,7 +41,7 @@ std::string checkPollDraft(const PollDraft &draft, const PollLimits &limits, tim
         if (isBlank(draft.options[i]))
             // TRANSLATOR: Poll window, error. The argument is the answer's number, 1 for the first.
             return formatMessage(_("Answer {} is empty."), i + 1);
-        if (getLength(draft.options[i]) > limits.optionLength)
+        if (limits.optionLength && (getLength(draft.options[i]) > limits.optionLength))
             // TRANSLATOR: Poll window, error. The arguments are the answer's number, 1 for the first, and a number of characters.
             return formatMessage(_("Answer {0} is too long: at most {1} characters."),
                                  {std::to_string(i + 1), std::to_string(limits.optionLength)});
@@ -57,7 +57,7 @@ std::string checkPollDraft(const PollDraft &draft, const PollLimits &limits, tim
         if (!draft.multipleAnswers && (draft.correct.size() > 1))
             // TRANSLATOR: Poll window, error, for a quiz
             return _("Only one answer can be correct, unless several may be chosen.");
-        if (getLength(draft.explanation) > limits.explanationLength)
+        if (limits.explanationLength && (getLength(draft.explanation) > limits.explanationLength))
             // TRANSLATOR: Poll window, error, for a quiz. The argument is a number of characters.
             return formatMessage(_("The explanation is too long: at most {} characters."),
                                  limits.explanationLength);
@@ -123,6 +123,8 @@ bool parseCloseDate(const std::string &text, time_t &date)
     local.tm_min   = minute;
     local.tm_isdst = -1;
     date = mktime(&local);
-    // Not a day past the month's end, which mktime would take for the next month's
-    return (date != time_t(-1)) && (local.tm_mday == day);
+    // Not a day past the month's end, which mktime would take for the next month's, nor an hour
+    // skipped when the clocks go forward, which it would move
+    return (date != time_t(-1)) && (local.tm_year == year - 1900) && (local.tm_mon == month - 1) &&
+           (local.tm_mday == day) && (local.tm_hour == hour) && (local.tm_min == minute);
 }
