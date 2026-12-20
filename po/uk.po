@@ -561,7 +561,7 @@ msgstr "_Надіслати"
 #. TRANSLATOR: Poll window, label of the question's field. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:391
 msgid "_Question:"
-msgstr "_Питання:"
+msgstr "П_итання:"
 
 #. TRANSLATOR: Poll window, label of the description's field. The underscore marks the accelerator key.
 #: ../pidgin-poll-window.cpp:403
