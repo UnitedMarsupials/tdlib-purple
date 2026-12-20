@@ -924,12 +924,15 @@ static GtkTextTag *getReactionTag(GtkTextBuffer *buffer, const std::string &key)
     return tag ? tag : p_gtk_text_buffer_create_tag(buffer, name.c_str(), nullptr);
 }
 
+static bool isMessageShown(GtkTextBuffer *buffer, MessageId messageId);
+
 // Where the message's area of that kind begins: the end of the latest of what goes before it, its
-// text, its widgets and its buttons, in that order; false if the message is not in the tab
+// text, its widgets and its buttons, in that order; false if the message is not in the tab, as
+// when Pidgin trimmed it, leaving its marks together
 static bool getAreaStart(GtkTextBuffer *buffer, MessageId messageId, MarkKind kind, GtkTextIter &start)
 {
     GtkTextMark *endMark = buffer ? getMessageMark(buffer, messageId, MarkKind::End) : nullptr;
-    if (!endMark)
+    if (!endMark || !isMessageShown(buffer, messageId))
         return false;
     p_gtk_text_buffer_get_iter_at_mark(buffer, &start, endMark);
     if (kind == MarkKind::Buttons)

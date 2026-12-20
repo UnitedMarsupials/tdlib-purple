@@ -940,7 +940,8 @@ front.
 ### P2. Voting in a poll
 
 Have the other account post, in the test group, a regular poll of one answer, one of several
-answers with "Voters may add answers", and a quiz; and post a poll of your own.
+answers with "Voters may add answers", and a quiz; and post a poll of your own, with "New poll…"
+in the group's menu.
 
 * Each shows its question in bold and its description, then a line per answer with a radio button
   (one answer) or a check box (several), greyed out where it cannot be voted in, and under them
@@ -961,5 +962,10 @@ answers with "Voters may add answers", and a quiz; and post a poll of your own.
   voted for what, or took the vote back, or changed it, in a poll that is not anonymous; in an
   anonymous one, how the counts changed; and when a poll is closed. Votes from the phone while another tab is shown,
   or Pidgin is idle, show once the group's tab is shown again.
+* With boxes ticked in the poll of several answers but not yet voted, and an answer half typed in
+  its field, a vote from the phone changes the counts, and leaves the boxes and the field as they
+  were.
+* A vote Telegram refuses, as in the quiz voted in from the phone first, says why in the tab, and
+  the poll shows the vote Telegram has; the answer can be clicked again.
 * The log viewer has each poll as text: the question, its answers as they stood, ● before the one
   chosen.

@@ -133,10 +133,17 @@ TEST_F(PollTest, Actions)
     client->pollAction(conv, id, PollAction::DeleteOption, {1}, "1");
     tgl.verifyRequest(deletePollOption(chatIds[0], messageId, "1"));
     // Refused: said in the conversation
-    tgl.reply(make_object<error>(400, "POLL_OPTION_INVALID"));
+    tgl.reply(make_object<error>(400, "POLL_OPTION_INVALID <1>"));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
-                                             "The poll could not be changed: code 400 (POLL_OPTION_INVALID)",
+                                             "The poll could not be changed: code 400 (POLL_OPTION_INVALID &lt;1&gt;)",
                                              PURPLE_MESSAGE_SYSTEM, 0));
+    // And shown again as Telegram has it, not as asked for
+    tgl.verifyRequest(getMessages(chatIds[0], {messageId}));
+    std::vector<object_ptr<message>> messages;
+    messages.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date, makePollContent(false, false)));
+    tgl.reply(make_object<td::td_api::messages>(1, std::move(messages)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
 }
 
 // A poll whose voters are named, each answer's given as many as voted for it
@@ -210,6 +217,33 @@ TEST_F(PollTest, FetchedWhenOpened)
     // Drawn again in Pidgin's tab only
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+}
+
+// Changed while waiting for the message it replies to: shown as it is by then
+TEST_F(PollTest, ChangedWhileQueued)
+{
+    const int64_t repliedId = messageId - 0x100000;
+    loginWithOneContact();
+    prpl.discardEvents();
+
+    object_ptr<message> poll = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                           makePollContent(false, false));
+    poll->reply_to_ = makeReplyTo(repliedId);
+    tgl.update(make_object<updateNewMessage>(std::move(poll)));
+    tgl.verifyRequest(getMessage(chatIds[0], repliedId));
+    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePollContent(true, true)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+
+    tgl.reply(makeMessage(repliedId, userIds[0], chatIds[0], false, date - 1, makeTextMessage("Hi")));
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0),
+                                     "<b>&gt; " + userFirstNames[0] + " " + userLastNames[0] + " wrote:</b>\n"
+                                     "&gt; Hi\n"
+                                     "\xf0\x9f\x93\x8a <b>Чай чи кава?</b>\nЗранку\n"
+                                     "\xe2\x97\x8b Чай \xe2\x80\x94 1 (33%)\n\xe2\x97\x8f Кава \xe2\x80\x94 2 (66%)\n"
+                                     "Closed · Votes: 3 · anonymous",
+                                     PURPLE_MESSAGE_RECV, date));
 }
 
 #endif

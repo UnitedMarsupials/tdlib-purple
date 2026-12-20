@@ -4193,9 +4193,13 @@ void PurpleTdClient::pollAction(PurpleConversation *conv, [[maybe_unused]] Messa
             return;
         const td::td_api::chat *chat = m_data.getChat(chatId);
         // TRANSLATOR: In-chat error message, about a poll voted in, stopped, or an answer added or removed. The argument is Telegram's reason.
-        std::string error = formatMessage(_("The poll could not be changed: {}"), getDisplayedError(object));
+        std::string error = formatMessage(_("The poll could not be changed: {}"),
+                                          escapeForDisplay(getDisplayedError(object)));
         if (chat)
             showChatNotification(m_data, *chat, error.c_str());
+        // Its widgets show what was asked for, as a refused answer chosen: shown as Telegram has it
+        // again, so that the answer can be chosen again
+        fetchShownPolls(chatId);
     });
 #endif
 }

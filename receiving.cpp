@@ -2573,9 +2573,6 @@ void pollMessagesFetched(TdAccountData &, const td::td_api::messages &)
 {
 }
 
-static void updatePollMessage(TdAccountData &, ChatId, MessageId, const td::td_api::messagePoll &)
-{
-}
 #endif
 
 // Shows the message's buttons under it once it has been written, before its reactions
@@ -4148,11 +4145,18 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
     if (!shownMessage || !content)
         return;
+#if TDLIB_API_POLL_MEDIA
     // A poll's question and answers cannot be edited: what changes is its votes
     if (content->get_id() == td::td_api::messagePoll::ID) {
-        updatePollMessage(account, chatId, messageId, static_cast<const td::td_api::messagePoll &>(*content));
+        // Not shown yet, as waiting for what it replies to: shown as it is by then
+        IncomingMessage *pending = account.pendingMessages.findPendingMessage(chatId, messageId);
+        if (pending && pending->message)
+            pending->message->content_ = std::move(content);
+        else
+            updatePollMessage(account, chatId, messageId, static_cast<const td::td_api::messagePoll &>(*content));
         return;
     }
+#endif
 
     ShownMessage editedMessage;
     getShownContent(*content, editedMessage);

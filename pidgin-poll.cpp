@@ -15,6 +15,8 @@ void setPollActionHandler(PollActionHandler handler)
 #include "pidgin-ui.h"
 #include "translate.h"
 #include <gtk/gtk.h>
+#include <map>
+#include <utility>
 
 #define FRONT_END_FUNCTION(name) static decltype(&name) p_##name
 #define LOOK_UP(name) (p_##name = reinterpret_cast<decltype(&name)>(findFrontEndSymbol(#name)))
@@ -79,6 +81,7 @@ struct PollWidgets {
     MessageId                messageId;
     std::vector<GtkWidget *> checks;  // a check box's for each answer, for a vote for several
     std::vector<int>         indices; // of their answers
+    std::vector<std::string> ids;     // and the answers' own, which stay as answers come and go
     std::vector<bool>        chosen;  // whether each is in the vote given
     bool                     voted = false; // for any of them
     GtkWidget               *vote  = nullptr;
@@ -188,9 +191,50 @@ static void deleteOptionWidget(gpointer data, GClosure *)
     delete static_cast<OptionWidget *>(data);
 }
 
+// Each tab's polls as shown, for what is being chosen or typed in one to outlive its being shown anew
+static std::map<std::pair<PurpleConversation *, int64_t>, PollWidgets *> g_shownPolls;
+
 static void deletePollWidgets(gpointer data)
 {
-    delete static_cast<PollWidgets *>(data);
+    PollWidgets *poll = static_cast<PollWidgets *>(data);
+    auto         it   = g_shownPolls.find({poll->conv, poll->messageId.value()});
+    if ((it != g_shownPolls.end()) && (it->second == poll))
+        g_shownPolls.erase(it);
+    delete poll;
+}
+
+// What was ticked and not yet voted, and the answer being typed, kept in the poll shown anew
+struct PendingInput {
+    std::map<std::string, bool> ticked;
+    std::string                 entry;
+};
+
+static PendingInput getPendingInput(PurpleConversation *conv, MessageId messageId)
+{
+    PendingInput pending;
+    auto         it = g_shownPolls.find({conv, messageId.value()});
+    if (it == g_shownPolls.end())
+        return pending;
+    PollWidgets *old = it->second;
+    for (size_t i = 0; i < old->checks.size(); i++)
+        if (isTicked(old, i) != old->chosen[i])
+            pending.ticked[old->ids[i]] = isTicked(old, i);
+    if (old->entry)
+        pending.entry = p_gtk_entry_get_text(reinterpret_cast<GtkEntry *>(old->entry));
+    return pending;
+}
+
+static void restorePendingInput(PollWidgets *poll, const PendingInput &pending)
+{
+    // Ticked as the user left it, whatever the vote is now
+    for (size_t i = 0; i < poll->checks.size(); i++) {
+        auto it = pending.ticked.find(poll->ids[i]);
+        if (it != pending.ticked.end())
+            p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]), it->second);
+    }
+    if (poll->entry && !pending.entry.empty())
+        p_gtk_entry_set_text(reinterpret_cast<GtkEntry *>(poll->entry), pending.entry.c_str());
+    updateVoteButton(poll);
 }
 
 static void connect(GtkWidget *widget, const char *signal, GCallback callback, gpointer data,
@@ -223,6 +267,7 @@ static GtkWidget *makeOptionRow(const ShownPollOption &option, const ShownPoll &
         if (shown.canVote) {
             poll->checks.push_back(choice);
             poll->indices.push_back(option.index);
+            poll->ids.push_back(option.id);
             poll->chosen.push_back(option.chosen);
             poll->voted = poll->voted || option.chosen;
             connect(choice, "toggled", G_CALLBACK(checkToggled), poll);
@@ -275,9 +320,10 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
 {
     if (!canShowPolls())
         return false;
+    PendingInput pending = getPendingInput(conv, messageId);
     // All in one box, at one place in the tab, which keeps what the poll's widgets share
     GtkWidget   *box  = p_gtk_vbox_new(FALSE, 2);
-    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, false, nullptr, nullptr};
+    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, {}, false, nullptr, nullptr};
     p_g_object_set_data_full(reinterpret_cast<GObject *>(box), "tdlib-purple-poll", poll, deletePollWidgets);
     GtkWidget *group = nullptr;
     for (const ShownPollOption &option: shown.options)
@@ -310,6 +356,8 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
         pack(row, add);
         pack(box, row);
     }
+    restorePendingInput(poll, pending);
+    g_shownPolls[{conv, messageId.value()}] = poll;
     return showMessageWidgets(conv, messageId, {box});
 }
 
