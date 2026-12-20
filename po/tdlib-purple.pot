@@ -1,14 +1,15 @@
-# SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the PACKAGE package.
+# Translation (template) of tdlib-purple.
+# Copyright (C) 2020 Arseniy Lartsev
+# Copyright (C) 2020 Ben Wiederhake
+# This file is distributed under the same license as the tdlib-purple package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
-#, fuzzy
+#
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
-"Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 14:06-0500\n"
+"Project-Id-Version: tdlib-purple\n"
+"Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
+"POT-Creation-Date: 2026-12-20 14:19-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -298,11 +299,11 @@ msgid ""
 "until when."
 msgstr ""
 
-#. TRANSLATOR: In-chat error message, after "Failed to send message"
+#. TRANSLATOR: In-chat error message, after "Failed to send message". The bot's name is not translated.
 #: ../client-utils.cpp:2445
 msgid ""
-"This account is frozen: Telegram lets it read, but not send. Its appeal link "
-"was shown when it was frozen."
+"This account is frozen: Telegram lets it read, but not send. Telegram's "
+"@SpamBot takes appeals."
 msgstr ""
 
 #. TRANSLATOR: Text of a pop-up from Telegram whose content could not be shown

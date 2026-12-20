@@ -2441,9 +2441,9 @@ std::string explainSendError(const std::string &error)
         return _("Telegram limits this account's messages to people who do not have it in their contacts, "
                  "usually after complaints of spam. Its @SpamBot says why, and until when.");
     if (error == "FROZEN_METHOD_INVALID")
-        // TRANSLATOR: In-chat error message, after "Failed to send message"
-        return _("This account is frozen: Telegram lets it read, but not send. Its appeal link was shown "
-                 "when it was frozen.");
+        // TRANSLATOR: In-chat error message, after "Failed to send message". The bot's name is not translated.
+        return _("This account is frozen: Telegram lets it read, but not send. Telegram's @SpamBot takes "
+                 "appeals.");
     return std::string();
 }
 
@@ -2483,11 +2483,11 @@ void updateFreezeState(const td::td_api::updateFreezeState &state, TdAccountData
     localtime_r(&deletedAt, &deleted);
     // TRANSLATOR: Pop-up text; the argument is a date
     std::string html = formatMessage(_("Telegram froze this account on {}, usually after complaints about it: "
-                                       "it can read, but not send."), std::string(purple_date_format_long(&frozen)));
+                                       "it can read, but not send."), escapeForDisplay(purple_date_format_long(&frozen)));
     if (state.deletion_date_ > 0)
         // TRANSLATOR: Pop-up text, after "Telegram froze this account"; the argument is a date
         html += " " + formatMessage(_("Unless the appeal succeeds, it will be deleted on {}."),
-                                    std::string(purple_date_format_long(&deleted)));
+                                    escapeForDisplay(purple_date_format_long(&deleted)));
     if (!state.appeal_link_.empty()) {
         gchar *link = g_markup_escape_text(state.appeal_link_.c_str(), -1);
         // TRANSLATOR: Pop-up text, after "Telegram froze this account"; the argument is a link

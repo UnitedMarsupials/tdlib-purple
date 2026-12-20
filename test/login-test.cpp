@@ -1043,9 +1043,10 @@ TEST(DatabaseFileTest, KeyDerivation)
 TEST_F(LoginTest, ServiceNotification)
 {
     login();
+    takeLastNotifyMessage();
 
     // A notice for a pop-up: shown at once, in its own window
-    tgl.update(make_object<updateServiceNotification>("SPAM_WARNING", makeTextMessage("Spam <warning>")));
+    tgl.update(makeUpdateServiceNotification("SPAM_WARNING", makeTextMessage("Spam <warning>")));
     ASSERT_EQ("Notice from Telegram\nNotice from Telegram\n\nSpam &lt;warning&gt;", takeLastNotifyMessage());
     prpl.verifyNoEvents();
     tgl.verifyNoRequests();
@@ -1055,9 +1056,11 @@ TEST_F(LoginTest, ServiceNotification)
 TEST_F(LoginTest, AccountFrozen)
 {
     login();
+    // What a test before may have left
+    takeLastNotifyMessage();
 
     // Not frozen, nor ever was: nothing to say
-    tgl.update(make_object<td::td_api::updateFreezeState>(false, 0, 0, ""));
+    tgl.update(makeUpdateFreezeState(false, 0, 0, ""));
     ASSERT_EQ("", takeLastNotifyMessage());
 
     const time_t frozenAt  = 1700000000;
@@ -1067,14 +1070,14 @@ TEST_F(LoginTest, AccountFrozen)
     std::string frozenDate = purple_date_format_long(&frozen);
     localtime_r(&deletedAt, &deleted);
     std::string deletedDate = purple_date_format_long(&deleted);
-    tgl.update(make_object<td::td_api::updateFreezeState>(true, frozenAt, deletedAt, "https://t.me/spambot?a&b"));
+    tgl.update(makeUpdateFreezeState(true, frozenAt, deletedAt, "https://t.me/spambot?a&b"));
     ASSERT_EQ("Account frozen\nThis Telegram account is frozen\n\n"
               "Telegram froze this account on " + frozenDate + ", usually after complaints about it: "
               "it can read, but not send. Unless the appeal succeeds, it will be deleted on " + deletedDate + "."
               "<br>To appeal: <a href=\"https://t.me/spambot?a&amp;b\">https://t.me/spambot?a&amp;b</a>",
               takeLastNotifyMessage());
 
-    tgl.update(make_object<td::td_api::updateFreezeState>(false, 0, 0, ""));
+    tgl.update(makeUpdateFreezeState(false, 0, 0, ""));
     ASSERT_EQ("Account frozen\nTelegram has unfrozen this account.\n", takeLastNotifyMessage());
     prpl.verifyNoEvents();
     tgl.verifyNoRequests();

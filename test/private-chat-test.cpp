@@ -1365,15 +1365,12 @@ TEST_F(PrivateChatTest, SendLimited)
                                PURPLE_MESSAGE_SYSTEM, 0)
     );
 
-    tgl.update(make_object<updateMessageSendFailed>(
-        makeMessage(2, userIds[0], chatIds[0], true, date, makeTextMessage("text")),
-        1,
-        make_object<error>(406, "FROZEN_METHOD_INVALID")
-    ));
+    tgl.update(makeUpdateMessageSendFailed(makeMessage(2, userIds[0], chatIds[0], true, date, makeTextMessage("text")),
+                                           1, 406, "FROZEN_METHOD_INVALID"));
     prpl.verifyEvents(
         ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                "Failed to send message: code 406 (FROZEN_METHOD_INVALID). This account is frozen: "
-                               "Telegram lets it read, but not send. Its appeal link was shown when it was frozen.",
+                               "Telegram lets it read, but not send. Telegram's @SpamBot takes appeals.",
                                PURPLE_MESSAGE_SYSTEM, date)
     );
     tgl.verifyNoRequests();
