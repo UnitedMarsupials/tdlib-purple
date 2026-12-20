@@ -1211,8 +1211,12 @@ struct InvitingMessage {
 static void showInvitationNotice(TdAccountData &account, const td::td_api::chat &chat,
                                  const InvitingMessage &message, const std::string &link, const std::string &text)
 {
-    PurpleConversation *conv = findMessageConversation(account, chat);
-    if (conv && showMessageNotice(conv, message.messageId, message.timestamp, link, text))
+    // By its id now, if it was sent meanwhile, and with the time of its header, not of an edit
+    PurpleConversation *conv      = findMessageConversation(account, chat);
+    MessageId           messageId = account.getSentMessageId(message.chatId, message.messageId);
+    const auto         *shown     = account.findShownMessage(message.chatId, messageId);
+    time_t              timestamp = shown ? shown->timestamp : message.timestamp;
+    if (conv && showMessageNotice(conv, messageId, timestamp, link, text))
         return;
     showChatNotification(account, chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
 }
