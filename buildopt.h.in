@@ -33,6 +33,8 @@
 #define TDLIB_API_CHAT_JOIN_RESULT ${TDLIB_API_CHAT_JOIN_RESULT}
 // a link may invite to a group call, not a chat's video chat (1.8.48)
 #define TDLIB_API_GROUP_CALL_LINK  ${TDLIB_API_GROUP_CALL_LINK}
+// Telegram may freeze an account, and says so by updateFreezeState (1.8.47)
+#define TDLIB_API_FREEZE_STATE     ${TDLIB_API_FREEZE_STATE}
 
 
 #define TEST_SOURCE_DIR "${CMAKE_SOURCE_DIR}/test"

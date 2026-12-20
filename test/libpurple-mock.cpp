@@ -985,6 +985,15 @@ void *purple_notify_message(void *, PurpleNotifyMsgType,
     return nullptr;
 }
 
+void *purple_notify_formatted(void *, const char *title, const char *primary, const char *secondary,
+                              const char *text, PurpleNotifyCloseCallback, void *)
+{
+    // As purple_notify_message records it, with the formatted text after
+    g_lastNotifyMessage = std::string(title ? title : "") + "\n" + (primary ? primary : "") + "\n" +
+                          (secondary ? secondary : "") + "\n" + (text ? text : "");
+    return nullptr;
+}
+
 extern "C++" std::string takeLastNotifyMessage()
 {
     return std::move(g_lastNotifyMessage);
