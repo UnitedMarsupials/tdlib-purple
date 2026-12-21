@@ -440,6 +440,9 @@ public:
     struct {
         unsigned maxCaptionLength = 0;
         unsigned maxMessageLength = 0;
+        unsigned maxPollOptions   = 0;
+        unsigned maxPollPeriod    = 0;
+        unsigned maxPollCountries = 0;
         int64_t  myUserId         = 0;
     } options;
 

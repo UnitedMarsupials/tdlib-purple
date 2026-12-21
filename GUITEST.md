@@ -913,6 +913,15 @@ From the other account, send links inviting elsewhere: `https://t.me/addlist/<sl
   chat"), "click to review it in the browser"; the invitation's words are a link, to `https://t.me/`
   for the `tg:` one as well, which the web browser opens. Nothing follows the channel's link.
 
+Then send a message after them, close the tab, and open it again from the buddy list.
+
+* Each notice is under its own message again, with that message's date and time, after its
+  reactions, if any; not at the end of the tab, under the newest message. None is in the log.
+* Reacting to one of those messages puts the reactions between it and its notice.
+
+Since: an invitation in a message from the history was told of at the end of the tab, as if it came
+with the newest message.
+
 ### G8. Muting a member
 
 Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its
@@ -936,6 +945,30 @@ front.
   1970).
 
 ## Polls
+
+### P1. Making a poll
+
+Open the test group's tab menu (right button on its title), or its buddy list entry's.
+
+* It has "New poll…", which opens a window titled "New poll in Перевірка зв'язку", the question
+  field focused, two empty answers under it. A contact's menu has no such item; a bot's and Saved
+  Messages' do.
+* Enter in the question goes to the first answer, Enter in an answer to the next, and in the last
+  adds another. "Remove" takes its answer away, but not the last one left; "Add an answer" is
+  greyed out at Telegram's limit.
+* "Quiz" shows a check box before each answer and the explanation field; "Poll" hides them.
+  "Voters may add answers" is greyed out, and unticked, while voting is anonymous or it is a quiz.
+  "After" and "At" make their fields usable, "When stopped" neither.
+* "Send" with the question empty, a single answer, the same answer twice, a quiz with no correct
+  answer, or "At" a time past or not as 2026-12-31 18:00 keeps the window open, the reason under
+  it in red.
+
+Send a regular poll, then a quiz with an explanation and "After" 1 hour.
+
+* The window closes, and each poll is in the group, on the phone as made: anonymous or not, its
+  answers, several choosable or not, the quiz's correct answer and explanation, and its closing
+  time.
+* Refused by Telegram, "Failed to send message: ..." is said in the tab.
 
 ### P2. Voting in a poll
 

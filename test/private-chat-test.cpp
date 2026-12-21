@@ -1582,6 +1582,40 @@ TEST_F(PrivateChatTest, DeleteContact)
     tgl.update(makeUpdateRemoveFromChatList(chatIds[0], make_object<chatListArchive>()));
 }
 
+TEST_F(PrivateChatTest, SendFailedAfterRemoval)
+{
+    loginWithOneContact();
+    takeLastNotifyMessage();
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), "Hello", PURPLE_MESSAGE_SEND));
+    auto text   = make_object<inputMessageText>();
+    text->text_ = makeFormattedText("Hello");
+    uint64_t sendId = tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr, std::move(text)));
+
+    // The buddy is removed before Telegram refuses it: the refusal has no tab to be said in
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    PurpleBuddy *dup = purple_buddy_new(account, buddy->name, buddy->alias);
+    purple_blist_remove_buddy(buddy);
+    pluginInfo().remove_buddy(connection, dup, nullptr);
+    purple_buddy_destroy(dup);
+    prpl.discardEvents();
+    auto history                    = make_object<deleteChatHistory>();
+    history->chat_id_               = chatIds[0];
+    history->remove_from_chat_list_ = true;
+    auto files       = make_object<optimizeStorage>();
+    files->chat_ids_ = {chatIds[0]};
+    auto contacts       = make_object<removeContacts>();
+    contacts->user_ids_ = {userIds[0]};
+    tgl.verifyRequests({std::move(history), std::move(files), std::move(contacts)});
+    tgl.reply(sendId, makeError(400, "PEER_FLOOD"));
+    EXPECT_EQ("Failed to send message\nFailed to send message: code 400 (PEER_FLOOD)\n", takeLastNotifyMessage());
+
+    // ...and so is one that comes later, as the message is refused once queued
+    tgl.update(makeUpdateMessageSendFailed(makeMessage(2, selfId, chatIds[0], true, 10001, makeTextMessage("Hello")),
+                                           1, 400, "PEER_FLOOD"));
+    EXPECT_EQ("Failed to send message\nFailed to send message: code 400 (PEER_FLOOD)\n", takeLastNotifyMessage());
+}
+
 // TODO: test moving from main to archive or vice versa now that it's not atomic
 
 // A contact written to by their username, in any case, with or without the "@"; a name that could be
