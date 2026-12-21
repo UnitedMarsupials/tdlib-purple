@@ -213,16 +213,15 @@ static bool logsChat(TdAccountData &account, const td::td_api::chat &chat)
 
 // Each point a live location is told to be at, moves let be by the minute included, for its way. As
 // a message is shown, its place only if it is newer than the way's end: an older one shown again,
-// after the moves since, is not. Someone's movements are kept only where the chat's media are fetched
-// unasked, as its map is, and only to be charted: in a file where the chat is logged, its history kept,
-// and in memory only otherwise, gone with the rest of the conversation.
+// after the moves since, is not. Kept as the conversation is: in memory, charted from there, and in a
+// file as well while the chat is logged, its history kept.
 static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId messageId,
                             const ShownLocation &location, time_t when, bool shown = false)
 {
     // Not for a chat deleted here, whose traces are wiped
     const td::td_api::chat *chat = account.getChat(chatId);
     if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes() || !chat ||
-        account.isChatDeleted(chatId) || !downloadsChatMedia(account, *chat))
+        account.isChatDeleted(chatId))
         return;
     std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
     time_t      last = 0;
@@ -234,21 +233,19 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
     if (shown && last && (when <= last))
         return;
     g_lastObserved[path] = std::max(last, when);
-    // Written only while the conversation is logged; kept in memory while it is not, even where its
-    // file is there from before
-    if (!logsChat(account, *chat)) {
-        addLiveRoutePoint(path, location.location->latitude_, location.location->longitude_, when);
+    // Kept in memory, in the order it came, charted from there; written to the file as well only
+    // while the conversation is logged, its history kept
+    addLiveRoutePoint(path, location.location->latitude_, location.location->longitude_, when);
+    if (!logsChat(account, *chat))
         return;
-    }
     std::vector<TrackPoint> &unwritten = g_unwrittenPoints[path];
     unwritten.push_back({location.location->latitude_, location.location->longitude_, when});
     while (!unwritten.empty() &&
            appendTrackPoint(path, unwritten.front().latitude, unwritten.front().longitude, unwritten.front().when))
         unwritten.erase(unwritten.begin());
-    if (unwritten.empty()) {
+    if (unwritten.empty())
         g_unwrittenPoints.erase(path);
-        liveRouteUpdated(path);
-    } else
+    else
         purple_debug_warning(config::pluginId, "Cannot write the way of live location %" G_GINT64_FORMAT
                              ": %u points waiting\n", messageId.value(), (unsigned)unwritten.size());
 }

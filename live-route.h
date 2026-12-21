@@ -19,9 +19,9 @@ std::string serveLiveRoute(const std::string &gpxPath);
 // A point added to the file: pages waiting for one are answered
 void liveRouteUpdated(const std::string &gpxPath);
 
-// A point of a way kept in memory only, under the name its file would have, as for a conversation not
-// logged: charted from there where there is no such file, and gone with the plugin. Pages waiting for
-// one are answered.
+// A point of a way, kept in memory, under the name of its file, logged there as well or not: charted
+// from memory, in the order the points came, after those the file has from before, and gone with the
+// plugin. Pages waiting for one are answered.
 void addLiveRoutePoint(const std::string &gpxPath, double latitude, double longitude, time_t when);
 // Whether the way has points, in its file or in memory, and when its last one was, if it does
 bool getLiveRouteEnd(const std::string &gpxPath, time_t &when);

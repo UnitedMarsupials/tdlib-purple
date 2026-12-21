@@ -80,14 +80,16 @@ msgstr "Видалити дані {}, що зберігаються на цьо�
 #: ../account-removal.cpp:213
 #, c++-format
 msgid ""
-"Only what is ticked is deleted. All but the chat logs is in {0}: deleting "
-"that folder wipes it all out at once. The chat logs are in {1}. This "
-"computer also stays among the account's active sessions in Telegram until it "
-"is ended there, as from the phone."
+"Only what is ticked is deleted. All but the chat logs is in {0}, live "
+"locations' routes too, which are kept with the chat logs: deleting that "
+"folder wipes it all out at once. The chat logs are in {1}. This computer also "
+"stays among the account's active sessions in Telegram until it is ended "
+"there, as from the phone."
 msgstr ""
-"Видалено буде лише позначене. Усе, крім журналів розмов, лежить у {0}: "
-"видалення цієї теки знищить усе одразу. Журнали розмов лежать у {1}. Цей "
-"комп'ютер також лишається серед активних сеансів облікового запису в "
+"Видалено буде лише позначене. Усе, крім журналів розмов, лежить у {0}, "
+"разом із маршрутами трансляцій геопозиції, що зберігаються з журналами "
+"розмов: видалення цієї теки знищить усе одразу. Журнали розмов лежать у {1}. "
+"Цей комп'ютер також лишається серед активних сеансів облікового запису в "
 "Telegram, доки сеанс не завершать там, наприклад із телефону."
 
 #. TRANSLATOR: Dialog offered as a Telegram account is deleted, alternative is "_Keep". The underscore marks accelerator keys, they must be different!

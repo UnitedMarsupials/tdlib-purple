@@ -133,9 +133,6 @@ void deleteData(void *data, PurpleRequestFields *fields)
 {
     std::unique_ptr<RemovalPlan> plan(static_cast<RemovalPlan *>(data));
     std::vector<std::string>     failures;
-    // The ways of live locations kept there are charted no more, whatever is kept there anew; the
-    // account's alone, not another's whose folder's name begins the same
-    forgetLiveTracks(plan->databaseDirectory + G_DIR_SEPARATOR_S);
     guint64                      freed = 0;
     bool                         any   = false;
     for (size_t kind = 0; kind < size_t(Kind::Count); kind++) {
@@ -145,6 +142,10 @@ void deleteData(void *data, PurpleRequestFields *fields)
         if (!purple_request_fields_get_bool(fields, KindIds[kind]))
             continue;
         any = true;
+        // The ways of live locations kept with the chat logs are charted no more, whatever is kept
+        // there anew; the account's alone, not another's whose folder's name begins the same
+        if (Kind(kind) == Kind::Logs)
+            forgetLiveTracks(plan->databaseDirectory + G_DIR_SEPARATOR_S);
         for (const std::string &file: found.files)
             if (g_remove(file.c_str()) != 0)
                 failures.push_back(file + ": " + g_strerror(errno));
@@ -218,9 +219,10 @@ void offerToDeleteAccountData(PurpleAccount *account, const std::string &databas
     std::string primary = formatMessage(_("Delete what is kept of {} on this computer?"), accountName);
     std::string secondary =
         // TRANSLATOR: Dialog offered as a Telegram account is deleted, secondary content. Arguments are the full paths of two folders: the account's data, and its chat logs.
-        formatMessage(_("Only what is ticked is deleted. All but the chat logs is in {0}: deleting that folder "
-                        "wipes it all out at once. The chat logs are in {1}. This computer also stays among the "
-                        "account's active sessions in Telegram until it is ended there, as from the phone."),
+        formatMessage(_("Only what is ticked is deleted. All but the chat logs is in {0}, live locations' routes "
+                        "too, which are kept with the chat logs: deleting that folder wipes it all out at once. "
+                        "The chat logs are in {1}. This computer also stays among the account's active sessions "
+                        "in Telegram until it is ended there, as from the phone."),
                       {plan->databaseDirectory, plan->logsDirectory});
     // TRANSLATOR: Dialog offered as a Telegram account is deleted, title.
     purple_request_fields(handle, _("Account deleted"), primary.c_str(), secondary.c_str(), fields,

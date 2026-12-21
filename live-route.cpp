@@ -148,10 +148,12 @@ static std::vector<Waiting *>   g_waiting;
 // conversation was logged, and those kept in memory, while it was not, together
 static std::vector<std::pair<std::string, std::string>> readPoints(const std::string &path)
 {
+    // Memory has every point since the plugin was loaded, logged or not, in the order they came; the
+    // file, those of the conversation's history from before, which come first
     std::vector<MemoryPoint> all;
-    auto it = g_memoryRoutes.find(path);
-    if (it != g_memoryRoutes.end())
-        all = it->second;
+    auto        it    = g_memoryRoutes.find(path);
+    const bool  held  = (it != g_memoryRoutes.end()) && !it->second.empty();
+    const time_t since = held ? it->second.front().when : 0;
     gchar *data = nullptr;
     if (g_file_get_contents(path.c_str(), &data, nullptr, nullptr)) {
         for (const char *p = strstr(data, "<trkpt lat=\""); p; p = strstr(p + 1, "<trkpt lat=\"")) {
@@ -164,11 +166,13 @@ static std::vector<std::pair<std::string, std::string>> readPoints(const std::st
             const char *time  = strstr(lonEnd, "<time>");
             struct tm   utc   = {};
             time_t      when  = (time && strptime(time + 6, "%Y-%m-%dT%H:%M:%SZ", &utc)) ? timegm(&utc) : 0;
-            all.push_back({std::string(lat, latEnd), std::string(lon + 5, lonEnd), when});
+            if (!held || (when < since))
+                all.push_back({std::string(lat, latEnd), std::string(lon + 5, lonEnd), when});
         }
         g_free(data);
     }
-    std::stable_sort(all.begin(), all.end(), [](const MemoryPoint &a, const MemoryPoint &b) { return a.when < b.when; });
+    if (held)
+        all.insert(all.end(), it->second.begin(), it->second.end());
     std::vector<std::pair<std::string, std::string>> points;
     // Numbers only: what goes into the page as JSON
     auto isNumber = [](const std::string &s) {

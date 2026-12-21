@@ -260,7 +260,7 @@ TEST_F(LocationTest, MapComing)
     tgl.verifyRequests({std::move(view), std::move(download)});
 }
 
-// A point already last is not added again, as a message shown again would give it
+// Each point is added, one at the same place as the last too, as a way come back where it was
 TEST(GpxTrack, Append)
 {
     gchar      *dir  = g_build_filename(g_get_tmp_dir(), "gpx-track-test-XXXXXX", nullptr);
@@ -277,6 +277,7 @@ TEST(GpxTrack, Append)
               "<gpx version=\"1.1\" creator=\"tdlib-purple\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
               "<trk><trkseg>\n"
               "<trkpt lat=\"50.450000\" lon=\"30.520000\"><time>1970-01-01T00:16:40Z</time></trkpt>\n"
+              "<trkpt lat=\"50.450000\" lon=\"30.520000\"><time>1970-01-01T00:17:40Z</time></trkpt>\n"
               "<trkpt lat=\"50.460000\" lon=\"30.530000\"><time>1970-01-01T00:18:40Z</time></trkpt>\n"
               "</trkseg></trk>\n</gpx>\n", gpx);
     remove(path.c_str());
@@ -374,16 +375,30 @@ TEST_F(LocationTest, LiveRouteKept)
     EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
 }
 
-// Someone's movements are not kept where the chat's media are not fetched unasked
-TEST_F(LocationTest, NoRouteWithoutDownloads)
+// Logging turned off, a route whose file is there from before is written to no more: its new points
+// are kept in memory, charted all the same
+TEST_F(LocationTest, LiveRouteLoggingTurnedOff)
 {
-    purple_account_set_bool(account, "download-media", FALSE);
     loginWithOneContact();
     const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
                               "/live-locations/" + std::to_string(chatIds[0]) + "-8.gpx";
     remove(track.c_str());
     tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
-    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    if (!canChartLiveRoutes())
+        return;
+    gchar *before = nullptr;
+    ASSERT_TRUE(g_file_get_contents(track.c_str(), &before, nullptr, nullptr));
+    setLoggingPreferred(false);
+    tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    gchar *after = nullptr;
+    ASSERT_TRUE(g_file_get_contents(track.c_str(), &after, nullptr, nullptr));
+    EXPECT_STREQ(before, after);
+    g_free(before);
+    g_free(after);
+    std::string url = serveLiveRoute(track);
+    ASSERT_FALSE(url.empty());
+    setLoggingPreferred(true);
+    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
 }
 
 // In a conversation not logged, a live location's way is kept in memory only, as the rest of the

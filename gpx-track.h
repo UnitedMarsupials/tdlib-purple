@@ -8,8 +8,8 @@
 // such as lively-track to show, following it. Of no protocol, for a library both this plugin and
 // purple-gowhatsapp may share.
 
-// Appended to the file's track, made with its directory if there is none yet; not again if it is the
-// last point already, as a message shown again would give it. False if the file cannot be written,
+// Appended to the file's track, made with its directory if there is none yet: a point its last is
+// already at too, as a way come back where it was. False if the file cannot be written,
 // or is there but cannot be read, or is no track of ours: it is then left as it is.
 bool appendTrackPoint(const std::string &path, double latitude, double longitude, time_t when);
 

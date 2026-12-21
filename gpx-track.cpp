@@ -52,12 +52,6 @@ bool appendTrackPoint(const std::string &path, double latitude, double longitude
                 "<trk><trkseg>\n";
         end   = track.size();
         track += TRACK_END;
-    } else {
-        // The last point's place, its time aside, is that of a message shown again
-        size_t last = track.rfind("<trkpt ", end);
-        if ((last != std::string::npos) &&
-            !track.compare(last, point.find("<time>"), point, 0, point.find("<time>")))
-            return true;
     }
     track.insert(end, point);
     // Written whole, and put in place at once, so that a viewer never reads it half written; someone's
