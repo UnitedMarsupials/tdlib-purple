@@ -1622,11 +1622,12 @@ void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const st
 
     purple_debug_misc(config::pluginId, "%s file of message %" G_GINT64_FORMAT "\n",
                       (use == FileUse::Copy) ? "Copying" : "Opening", messageId.value());
+    // Copied, it is the file itself, as an animated sticker's animation, to be passed on
     fetchMessageFile(chatId, messageId, variant,
         [this, chatId, messageId, variant, key, use](const std::string &path, const std::string &description,
                                                      bool picture, const std::string &error) {
             finishOpeningFile(chatId, messageId, variant, key, use, description, path, picture, error);
-        });
+        }, use != FileUse::Copy);
 }
 
 void PurpleTdClient::dragMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant,
@@ -1640,7 +1641,7 @@ void PurpleTdClient::dragMessageFile(ChatId chatId, MessageId linkedId, const st
             if (path.empty())
                 showFileError(chatId, FileUse::Copy, description, error);
             found(path, picture);
-        });
+        }, true);
 }
 
 void PurpleTdClient::dragConversationFile(PurpleConversation *conv, MessageId messageId,
@@ -1654,12 +1655,12 @@ void PurpleTdClient::dragConversationFile(PurpleConversation *conv, MessageId me
 }
 
 void PurpleTdClient::fetchMessageFile(ChatId chatId, MessageId messageId, const std::string &variant,
-                                      FileFetched fetched)
+                                      FileFetched fetched, bool picture)
 {
     auto request = makeGetMessage(chatId, messageId);
     m_transceiver.sendQuery(std::move(request),
-        [this, chatId, variant, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
-            fetchMessageFileResponse(chatId, variant, fetched, std::move(object));
+        [this, chatId, variant, picture, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
+            fetchMessageFileResponse(chatId, variant, picture, fetched, std::move(object));
         });
 }
 
@@ -3206,8 +3207,8 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
     });
 }
 
-void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &variant, FileFetched fetched,
-                                              TdObjectPtr object)
+void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &variant, bool wantPicture,
+                                              FileFetched fetched, TdObjectPtr object)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
     if (!chat || !object || (object->get_id() != td::td_api::message::ID)) {
@@ -3234,7 +3235,7 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     // An animated sticker's own file is Telegram's gzipped Lottie, which no desktop program opens:
     // its picture instead, as the thumbnail Telegram makes of it
     bool stickerPicture = false;
-    if (variant.empty() && fullMessage.message->content_ &&
+    if (wantPicture && variant.empty() && fullMessage.message->content_ &&
         (fullMessage.message->content_->get_id() == td::td_api::messageSticker::ID)) {
         const auto &message = static_cast<const td::td_api::messageSticker &>(*fullMessage.message->content_);
         const td::td_api::sticker *sticker = message.sticker_.get();

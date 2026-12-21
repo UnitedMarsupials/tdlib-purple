@@ -127,14 +127,28 @@ TEST_F(MessageLinkTest, OpenAnimatedSticker)
                                          makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
                                                        ::makeFile(fileId + 1, 1000, "/path/thumb.webp")));
         stickerObject->format_ = make_object<stickerFormatTgs>();
-        return makeMessage(messageId, userIds[0], chatIds[0], false, date,
-                           make_object<messageSticker>(std::move(stickerObject), false));
+        return makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject)));
     };
 
     tgprpl_open_message_link(link().c_str());
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
     tgl.reply(makeStickerMessage());
     prpl.verifyEvents(NotifyUriEvent("file:///path/thumb.webp"));
+
+    // Dragged, it is its picture too, a picture to drop
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    std::string path;
+    bool        picture = false;
+    client->dragMessageFile(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"),
+                            std::string(), [&](const std::string &found, bool isPicture) {
+                                path    = found;
+                                picture = isPicture;
+                            });
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeStickerMessage());
+    EXPECT_EQ("/path/thumb.webp", path);
+    EXPECT_TRUE(picture);
 }
 
 // The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where

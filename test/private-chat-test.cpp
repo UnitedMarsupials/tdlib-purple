@@ -1591,8 +1591,7 @@ TEST_F(PrivateChatTest, BlockedSender)
     purple_privacy_deny_add(account, purpleUserName(0).c_str(), TRUE);
     prpl.discardEvents();
 
-    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, 10001,
-                                                         makeTextMessage("Buy now"))));
+    tgl.update(makeUpdateNewMessage(makeMessage(1, userIds[0], chatIds[0], false, 10001, makeTextMessage("Buy now"))));
     prpl.verifyEvents(
         NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
         ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Buy now", PURPLE_MESSAGE_RECV, 10001)

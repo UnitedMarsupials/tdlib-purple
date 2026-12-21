@@ -444,8 +444,11 @@ private:
     // error saying why
     using FileFetched = std::function<void(const std::string &path, const std::string &description, bool picture,
                                            const std::string &error)>;
-    void fetchMessageFile(ChatId chatId, MessageId messageId, const std::string &variant, FileFetched fetched);
-    void fetchMessageFileResponse(ChatId chatId, const std::string &variant, FileFetched fetched, TdObjectPtr object);
+    // An animated sticker's picture rather than its own file, where one is to be looked at, not passed on
+    void fetchMessageFile(ChatId chatId, MessageId messageId, const std::string &variant, FileFetched fetched,
+                          bool picture = false);
+    void fetchMessageFileResponse(ChatId chatId, const std::string &variant, bool wantPicture, FileFetched fetched,
+                                  TdObjectPtr object);
     void showFileError(ChatId chatId, FileUse use, const std::string &description, const std::string &reason);
     void sendPaidReaction(ChatId chatId, MessageId messageId, int64_t starCount);
     void reportMenuError(ChatId chatId, const std::string &failure, const TdObjectPtr &object);

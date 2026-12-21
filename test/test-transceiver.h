@@ -180,6 +180,8 @@ object_ptr<messageDocument> makeMessageDocument(const std::string &fileName, con
                                                 object_ptr<file> &&document, const std::string &caption);
 object_ptr<updateMessageContent> makeUpdateMessageContent(std::int64_t chatId, std::int64_t messageId,
                                                           object_ptr<MessageContent> &&content);
+object_ptr<updateNewMessage> makeUpdateNewMessage(object_ptr<message> &&message);
+object_ptr<messageSticker> makeMessageSticker(object_ptr<sticker> &&sticker);
 object_ptr<updateDeleteMessages> makeUpdateDeleteMessages(std::int64_t chatId, std::int64_t messageId,
                                                           bool isPermanent, bool fromCache);
 object_ptr<messageReaction> makeMessageReaction(object_ptr<ReactionType> &&type, std::int32_t totalCount,
