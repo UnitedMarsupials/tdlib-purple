@@ -261,4 +261,9 @@ std::string deriveKey(const std::string &password, const std::string &salt, unsi
 // SQLCipher ignores the key given for it. An encrypted one starts with random bytes instead.
 bool isPlainSqliteFile(const std::string &path);
 
+// The library whose plain SQLite this process finds sqlite3_* in before SQLCipher's, which TDLib's
+// database is opened with, or empty if there is none: as libsoup's libsqlite3, loaded first, which
+// cannot read the encrypted database, and has TDLib destroy it
+std::string findForeignSqlite();
+
 #endif

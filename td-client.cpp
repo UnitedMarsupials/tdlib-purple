@@ -716,6 +716,19 @@ void PurpleTdClient::databasePasswordCancelled(DatabaseKeyUse use)
 
 void PurpleTdClient::openDatabase(const std::string &key, DatabaseOpening opening)
 {
+    // Not with an SQLite that cannot read it: TDLib would take the database for a bad one, and
+    // destroy it
+    std::string foreign = findForeignSqlite();
+    if (!foreign.empty()) {
+        purple_debug_error(config::pluginId, "SQLite of %s loaded before SQLCipher: database not opened\n",
+                           foreign.c_str());
+        purple_connection_error_reason(purple_account_get_connection(m_account), PURPLE_CONNECTION_ERROR_OTHER_ERROR,
+                                       // TRANSLATOR: Connection error message. The argument is a library's file name.
+                                       formatMessage(_("The local database is not opened: {} is loaded before "
+                                                       "SQLCipher, and its SQLite would have TDLib destroy the "
+                                                       "database. Load SQLCipher first."), foreign).c_str());
+        return;
+    }
     m_databaseOpening = opening;
     auto parameters = td::td_api::make_object<td::td_api::setTdlibParameters>();
     const char *username = purple_account_get_username(m_account);

@@ -3062,3 +3062,11 @@ msgstr "Маршрут"
 #. TRANSLATOR: Title of the web page charting a live location's route, as it is updated. Keep {}, the time it was.
 msgid "Route, {}"
 msgstr "Маршрут, {}"
+
+#. TRANSLATOR: Connection error message. The argument is a library's file name.
+msgid ""
+"The local database is not opened: {} is loaded before SQLCipher, and its "
+"SQLite would have TDLib destroy the database. Load SQLCipher first."
+msgstr ""
+"Локальну базу даних не відкрито: {} завантажено раніше за SQLCipher, і її "
+"SQLite змусила б TDLib знищити базу даних. Завантажте SQLCipher першою."

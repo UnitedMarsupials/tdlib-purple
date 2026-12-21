@@ -43,6 +43,12 @@ if (NOT NoPkgConfig)
                            "their moves only given as coordinates")
             set(NoLibsoup TRUE)
         endif (NOT Soup_FOUND)
+        # libsoup needs a plain SQLite, whose sqlite3_* would be found before SQLCipher's, which TDLib
+        # takes its own from: unable to read TDLib's encrypted database, it has it destroyed. Linked
+        # before libsoup, SQLCipher is loaded first, and serves both, as it reads plain databases too.
+        if (Soup_FOUND)
+            pkg_check_modules(SQLCipher sqlcipher)
+        endif (Soup_FOUND)
     else (NOT NoLibsoup)
         message(STATUS "NoLibsoup: live locations' routes will not be charted, their moves only given as "
                        "coordinates")
@@ -75,7 +81,7 @@ if (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
     set(NoLibsoup TRUE)
 endif (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
 
-link_directories(${Purple_LIBRARY_DIRS} ${Soup_LIBRARY_DIRS})
+link_directories(${Purple_LIBRARY_DIRS} ${SQLCipher_LIBRARY_DIRS} ${Soup_LIBRARY_DIRS})
 
 
 if (NOT DEFINED SHARE_INSTALL_PREFIX)
@@ -134,7 +140,7 @@ add_library(telegram-tdlib SHARED
 #target_compile_options(telegram-tdlib PRIVATE -Wmissing-declarations)
 
 include_directories(${Purple_INCLUDE_DIRS} ${GModule_INCLUDE_DIRS} ${GIO_INCLUDE_DIRS} ${CMAKE_BINARY_DIR} ${fmt_INCLUDE_DIRS} ${rlottie_INCLUDE_DIRS} ${Soup_INCLUDE_DIRS})
-target_link_libraries(telegram-tdlib PRIVATE Td::TdStatic ${Purple_LIBRARIES} ${fmt_LIBRARIES} ${rlottie_LIBRARIES} ${Soup_LIBRARIES}
+target_link_libraries(telegram-tdlib PRIVATE Td::TdStatic ${Purple_LIBRARIES} ${fmt_LIBRARIES} ${rlottie_LIBRARIES} ${SQLCipher_LIBRARIES} ${Soup_LIBRARIES}
                       ${GModule_LIBRARIES} ${GIO_LIBRARIES})
 
 set(VERSION_SCRIPT_FLAG "-Wl,--version-script=${CMAKE_SOURCE_DIR}/ld_version_script")

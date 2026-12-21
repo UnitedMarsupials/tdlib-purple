@@ -1,6 +1,7 @@
 #include "buildopt.h"
 #include "gpx-track.h"
 #include "live-route.h"
+#include "client-utils.h"
 #include <gio/gio.h>
 #include <glib/gstdio.h>
 #include <gtest/gtest.h>
@@ -148,6 +149,13 @@ TEST(LiveRoute, Served)
     g_remove(gpx.c_str());
     g_rmdir(dir);
     g_free(dir);
+}
+
+// Linked with libsoup, and with it a plain SQLite, the process still finds SQLite in SQLCipher first,
+// which TDLib's database needs
+TEST(LiveRoute, SqlcipherFirst)
+{
+    EXPECT_EQ("", findForeignSqlite());
 }
 
 #else
