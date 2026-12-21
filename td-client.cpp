@@ -4532,6 +4532,11 @@ void PurpleTdClient::sendMessageResponse(uint64_t requestId, td::td_api::object_
         const td::td_api::chat *chat = m_data.getChat(request->chatId);
         if (chat)
             showChatNotification(m_data, *chat, errorMessage.c_str());
+        else
+            // Removed while it was being sent, as a buddy deleted meanwhile: said all the same
+            // TRANSLATOR: Title of a notice of a message that failed to send to a chat no longer in the list
+            purple_notify_error(purple_account_get_connection(m_account), _("Failed to send message"),
+                                errorMessage.c_str(), nullptr);
     }
 }
 

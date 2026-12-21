@@ -3292,3 +3292,7 @@ msgstr "Обліковий запис не в мережі: надішліть �
 #. TRANSLATOR: Poll window, error: the chat the poll was being made for was removed meanwhile
 msgid "This chat is no longer in the account's list."
 msgstr "Цього чату вже немає в списку облікового запису."
+
+#. TRANSLATOR: Title of a notice of a message that failed to send to a chat no longer in the list
+msgid "Failed to send message"
+msgstr "Не вдалося надіслати повідомлення"

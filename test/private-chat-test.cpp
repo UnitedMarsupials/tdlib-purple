@@ -1582,6 +1582,34 @@ TEST_F(PrivateChatTest, DeleteContact)
     tgl.update(makeUpdateRemoveFromChatList(chatIds[0], make_object<chatListArchive>()));
 }
 
+TEST_F(PrivateChatTest, SendFailedAfterRemoval)
+{
+    loginWithOneContact();
+    takeLastNotifyMessage();
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), "Hello", PURPLE_MESSAGE_SEND));
+    uint64_t sendId = tgl.verifyRequest(*makeSendMessage(
+        chatIds[0], 0, nullptr, nullptr, nullptr,
+        make_object<inputMessageText>(makeFormattedText("Hello"), nullptr, false)));
+
+    // The buddy is removed before Telegram refuses it: the refusal has no tab to be said in
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    PurpleBuddy *dup = purple_buddy_new(account, buddy->name, buddy->alias);
+    purple_blist_remove_buddy(buddy);
+    pluginInfo().remove_buddy(connection, dup, nullptr);
+    purple_buddy_destroy(dup);
+    prpl.discardEvents();
+    auto files       = make_object<optimizeStorage>();
+    files->chat_ids_ = {chatIds[0]};
+    tgl.verifyRequests({
+        make_object<deleteChatHistory>(chatIds[0], true, false),
+        std::move(files),
+        make_object<removeContacts>(std::vector<std::int64_t>(1, userIds[0]))
+    });
+    tgl.reply(sendId, makeError(400, "PEER_FLOOD"));
+    EXPECT_EQ("Failed to send message\nFailed to send message: code 400 (PEER_FLOOD)\n", takeLastNotifyMessage());
+}
+
 // TODO: test moving from main to archive or vice versa now that it's not atomic
 
 // A contact written to by their username, in any case, with or without the "@"; a name that could be
