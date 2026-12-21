@@ -54,8 +54,29 @@ bool appendTrackPoint(const std::string &path, double latitude, double longitude
             return true;
     }
     track.insert(end, point);
-    // Written whole, and put in place at once, so that a viewer never reads it half written
-    return g_file_set_contents(path.c_str(), track.c_str(), track.size(), nullptr);
+    // Written whole, and put in place at once, so that a viewer never reads it half written; someone's
+    // movements, for the user's eyes only
+    if (!g_file_set_contents(path.c_str(), track.c_str(), track.size(), nullptr))
+        return false;
+    g_chmod(path.c_str(), 0600);
+    return true;
+}
+
+bool getLastTrackPointTime(const std::string &path, time_t &when)
+{
+    gchar *data = nullptr;
+    if (!g_file_get_contents(path.c_str(), &data, nullptr, nullptr))
+        return false;
+    std::string track = data;
+    g_free(data);
+    size_t start = track.rfind("<time>");
+    if (start == std::string::npos)
+        return false;
+    struct tm utc = {};
+    if (!strptime(track.c_str() + start + strlen("<time>"), "%Y-%m-%dT%H:%M:%SZ", &utc))
+        return false;
+    when = timegm(&utc);
+    return true;
 }
 
 static std::unique_ptr<std::string> g_programOverride;

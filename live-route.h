@@ -18,6 +18,10 @@ std::string serveLiveRoute(const std::string &gpxPath);
 // A point added to the file: pages waiting for one are answered
 void liveRouteUpdated(const std::string &gpxPath);
 
+// The ways kept in the files whose paths start so, or in that one file, deleted: their addresses lead
+// nowhere from now on, whatever is written there later
+void forgetLiveRoutes(const std::string &pathPrefix);
+
 // At the plugin's unloading
 void stopLiveRoutes();
 

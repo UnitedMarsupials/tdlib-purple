@@ -16,6 +16,8 @@
 #include "gpx-track.h"
 #include "live-route.h"
 #include <algorithm>
+#include <map>
+#include <glib/gstdio.h>
 #include <cmath>
 #include <limits>
 #include <tuple>
@@ -177,22 +179,53 @@ std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messag
     return result;
 }
 
-// Each point a live location is told to be at, moves let be by the minute included, for its way; its
-// start only as it begins, not as an older message is shown again, after newer points
-static void recordLivePoint(PurpleAccount *account, ChatId chatId, MessageId messageId,
-                            const ShownLocation &location, time_t when, bool start = false)
+namespace {
+struct TrackPoint {
+    double latitude, longitude;
+    time_t when;
+};
+}
+
+// Points that could not be written, by their file, to be tried again with the next one: a way left
+// short would be drawn straight across what is missing
+static std::map<std::string, std::vector<TrackPoint>> g_unwrittenPoints;
+
+// Each point a live location is told to be at, moves let be by the minute included, for its way. As
+// a message is shown, its place only if it is newer than the way's end: an older one shown again,
+// after the moves since, is not. Someone's movements are kept only where the chat's media are fetched
+// unasked, as its map is, and only to be charted.
+static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId messageId,
+                            const ShownLocation &location, time_t when, bool shown = false)
 {
-    // Kept only to be charted
-    if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes())
+    const td::td_api::chat *chat = account.getChat(chatId);
+    if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes() || !chat ||
+        !downloadsChatMedia(account, *chat))
         return;
-    std::string path = getTrackPath(account, chatId, messageId);
-    if (start && g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
+    std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
+    time_t      last = 0;
+    if (shown && getLastTrackPointTime(path, last) && (when <= last))
         return;
-    if (appendTrackPoint(path, location.location->latitude_, location.location->longitude_, when))
+    std::vector<TrackPoint> &unwritten = g_unwrittenPoints[path];
+    unwritten.push_back({location.location->latitude_, location.location->longitude_, when});
+    while (!unwritten.empty() &&
+           appendTrackPoint(path, unwritten.front().latitude, unwritten.front().longitude, unwritten.front().when))
+        unwritten.erase(unwritten.begin());
+    if (unwritten.empty()) {
+        g_unwrittenPoints.erase(path);
         liveRouteUpdated(path);
-    else
-        purple_debug_warning(config::pluginId, "Cannot write the way of live location %" G_GINT64_FORMAT "\n",
-                             messageId.value());
+    } else
+        purple_debug_warning(config::pluginId, "Cannot write the way of live location %" G_GINT64_FORMAT
+                             ": %u points waiting\n", messageId.value(), (unsigned)unwritten.size());
+}
+
+// Its message deleted, the way it kept goes with it, and its page's address leads nowhere
+static void forgetLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
+    g_unwrittenPoints.erase(path);
+    forgetLiveRoutes(path);
+    if (g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
+        g_remove(path.c_str());
 }
 
 // " (route)", charting the way kept, where it can be: through a link of the plugin's own, as the
@@ -3796,14 +3829,19 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         for (const GivenReaction &reaction: reactions)
             shownMessage.reactions.emplace(reaction.key, reaction.self);
         shownMessage.givers = getReactionGivers(message->interaction_info_.get());
+        // Drawn again, it keeps when a live location's move was last shown, by the minute
+        const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
+        if (earlier)
+            shownMessage.moved = earlier->moved;
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 
     MessageId messageId = getId(*message);
-    // Where a live one was shared, its way's start, as it comes, before it waits for anything
+    // Where a live one is, as it comes, before it waits for anything: its way's start, or a later
+    // place, where it was last edited, as when it is fetched again since moving
     ShownLocation location;
     if (message->content_ && getShownLocation(*message->content_, location))
-        recordLivePoint(account.purpleAccount, chatId, messageId, location, message->date_, true);
+        recordLivePoint(account, chatId, messageId, location, std::max(message->date_, message->edit_date_), true);
     IncomingMessage fullMessage;
     makeFullMessage(chat, std::move(message), fullMessage, account);
     fullMessage.messageInfo.fromHistory = (action == PendingMessageQueue::Prepend) || redrawn;
@@ -3911,7 +3949,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     bool   live = getShownLocation(*content, location) && (location.livePeriod != 0);
     time_t now  = time(nullptr);
     if (live)
-        recordLivePoint(account.purpleAccount, chatId, messageId, location, now);
+        recordLivePoint(account, chatId, messageId, location, now);
     // A message not shown in this session is in no conversation window to be corrected
     ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
     if (!shownMessage)
@@ -4090,6 +4128,8 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
 
     for (unsigned i = 0; i < update.message_ids_.size(); i++) {
         MessageId     messageId    = getMessageId(update, i);
+        // Shown in this session or not
+        forgetLiveTrack(account, chatId, messageId);
         ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
         if (!shownMessage)
             continue;

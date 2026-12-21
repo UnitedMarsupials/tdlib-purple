@@ -310,3 +310,68 @@ TEST_F(LocationTest, MoveOfUnshownMessage)
     EXPECT_EQ(canChartLiveRoutes(), g_file_test(track.c_str(), G_FILE_TEST_EXISTS) != FALSE);
     remove(track.c_str());
 }
+
+// A live location's way: its start as it comes, kept to where it went since when an older copy of the
+// message is shown again; the minute between moves shown kept across that; gone with the message
+TEST_F(LocationTest, LiveRouteKept)
+{
+    loginWithOneContact();
+    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
+                              "/live-locations/" + std::to_string(chatIds[0]) + "-" + std::to_string(messageId) +
+                              ".gpx";
+    remove(track.c_str());
+    receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
+            "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
+            makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                          makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    prpl.discardEvents();
+    tgl.verifyNoRequests();
+    if (!canChartLiveRoutes())
+        return;
+    time_t last = 0;
+    ASSERT_TRUE(getLastTrackPointTime(track, last));
+
+    // The message as it was first, from the chat's history
+    tgl.update(make_object<updateNewMessage>(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                                         makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF,
+                                                                      0x7FFFFFFF))));
+    tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    tgl.reply(makeError(400, "No map"));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    time_t still = 0;
+    ASSERT_TRUE(getLastTrackPointTime(track, still));
+    EXPECT_EQ(last, still);
+    gchar *data = nullptr;
+    ASSERT_TRUE(g_file_get_contents(track.c_str(), &data, nullptr, nullptr));
+    std::string gpx = data;
+    g_free(data);
+    EXPECT_EQ(gpx.rfind("50.450200"), gpx.rfind("<trkpt lat=\"") + 12);
+
+    // Not shown again within the minute, drawn again or not
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+
+    // Deleted, its way goes too
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    prpl.discardEvents();
+    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+}
+
+// Someone's movements are not kept where the chat's media are not fetched unasked
+TEST_F(LocationTest, NoRouteWithoutDownloads)
+{
+    purple_account_set_bool(account, "download-media", FALSE);
+    loginWithOneContact();
+    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
+                              "/live-locations/" + std::to_string(chatIds[0]) + "-8.gpx";
+    remove(track.c_str());
+    tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+}

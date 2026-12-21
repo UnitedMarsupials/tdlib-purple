@@ -13,6 +13,9 @@
 // or is there but cannot be read, or is no track of ours: it is then left as it is.
 bool appendTrackPoint(const std::string &path, double latitude, double longitude, time_t when);
 
+// When the track's last point was, as written; false if it has none, or cannot be read
+bool getLastTrackPointTime(const std::string &path, time_t &when);
+
 // The name of the desktop's own program for GPS tracks, to open such a file with, or empty if it
 // has none: one that says it takes GPX files, not merely XML, and is no web browser, which would
 // only show the XML

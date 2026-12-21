@@ -47,7 +47,8 @@ m.on('zoomstart movestart', function () {
 
 function show(points)
 {
-	if (!points.length)
+	/* The time in its title is when the way last grew */
+	if (!points.length || (points.length == count))
 		return;
 	count = points.length;
 	if (line) {
@@ -94,7 +95,7 @@ struct Route {
 namespace {
 struct Waiting {
     RouteMessage *message;
-    size_t        route;
+    std::string   path;  // its route's GPX file
     size_t        after;
     guint         timer;
     gulong        finished;
@@ -208,7 +209,7 @@ static void answer(Waiting *waiting)
     if (waiting->timer)
         g_source_remove(waiting->timer);
     g_signal_handler_disconnect(waiting->message, waiting->finished);
-    reply(waiting->message, SOUP_STATUS_OK, "application/json", makePointsJson(readPoints(g_routes[waiting->route].path)));
+    reply(waiting->message, SOUP_STATUS_OK, "application/json", makePointsJson(readPoints(waiting->path)));
     unpause(waiting->message);
     delete waiting;
 }
@@ -270,7 +271,7 @@ static void handle(RouteMessage *message, const char *method, const char *path, 
         reply(message, SOUP_STATUS_OK, "application/json", makePointsJson(points));
         return;
     }
-    Waiting *waiting  = new Waiting{message, route, known, 0, 0};
+    Waiting *waiting  = new Waiting{message, g_routes[route].path, known, 0, 0};
     waiting->timer    = g_timeout_add_seconds(WAIT_SECONDS, waitedLongEnough, waiting);
     waiting->finished = g_signal_connect(message, "finished", G_CALLBACK(waitingFinished), waiting);
     g_waiting.push_back(waiting);
@@ -359,16 +360,33 @@ std::string serveLiveRoute(const std::string &gpxPath)
 
 void liveRouteUpdated(const std::string &gpxPath)
 {
-    auto it = std::find_if(g_routes.begin(), g_routes.end(), [&gpxPath](const Route &r) { return r.path == gpxPath; });
-    if (it == g_routes.end())
-        return;
-    size_t route = it - g_routes.begin();
     std::vector<Waiting *> ready;
     for (Waiting *waiting: g_waiting)
-        if (waiting->route == route)
+        if (waiting->path == gpxPath)
             ready.push_back(waiting);
     for (Waiting *waiting: ready)
         answer(waiting);
+}
+
+void forgetLiveRoutes(const std::string &pathPrefix)
+{
+    // Pages waiting for points of a way that is no more are let go, with nothing
+    std::vector<Waiting *> gone;
+    for (Waiting *waiting: g_waiting)
+        if (!waiting->path.compare(0, pathPrefix.size(), pathPrefix))
+            gone.push_back(waiting);
+    for (Waiting *waiting: gone) {
+        g_waiting.erase(std::remove(g_waiting.begin(), g_waiting.end(), waiting), g_waiting.end());
+        if (waiting->timer)
+            g_source_remove(waiting->timer);
+        g_signal_handler_disconnect(waiting->message, waiting->finished);
+        reply(waiting->message, SOUP_STATUS_NOT_FOUND, "text/plain", "Not found\n");
+        unpause(waiting->message);
+        delete waiting;
+    }
+    g_routes.erase(std::remove_if(g_routes.begin(), g_routes.end(),
+                                  [&pathPrefix](const Route &r) { return !r.path.compare(0, pathPrefix.size(), pathPrefix); }),
+                   g_routes.end());
 }
 
 void stopLiveRoutes()
@@ -396,6 +414,10 @@ std::string serveLiveRoute(const std::string &)
 }
 
 void liveRouteUpdated(const std::string &)
+{
+}
+
+void forgetLiveRoutes(const std::string &)
 {
 }
 

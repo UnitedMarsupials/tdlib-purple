@@ -1,4 +1,5 @@
 #include "account-removal.h"
+#include "live-route.h"
 #include "format.h"
 #include "translate.h"
 #include <glib/gstdio.h>
@@ -128,6 +129,8 @@ void deleteData(void *data, PurpleRequestFields *fields)
 {
     std::unique_ptr<RemovalPlan> plan(static_cast<RemovalPlan *>(data));
     std::vector<std::string>     failures;
+    // The ways of live locations kept there are charted no more, whatever is kept there anew
+    forgetLiveRoutes(plan->databaseDirectory);
     guint64                      freed = 0;
     bool                         any   = false;
     for (size_t kind = 0; kind < size_t(Kind::Count); kind++) {
