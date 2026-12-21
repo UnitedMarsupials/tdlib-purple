@@ -98,6 +98,8 @@ std::string getSenderDisplayName(const td::td_api::chat &chat, const TgMessageIn
 // front-end lets the plugin handle a scheme of its own, which Pidgin does; elsewhere, files are
 // linked to directly.
 constexpr const char *MESSAGE_LINK_SCHEME = "tdlib://";
+// The last part of a link to a live location's message, charting its way rather than opening a file
+constexpr const char *ROUTE_VARIANT = "route";
 // Whether a link a sender gave may be clicked: to the web, to Telegram, or to write or call;
 // not to a file, nor to a scheme of the plugin's own
 bool        isLinkSchemeAllowed(const std::string &url);

@@ -3046,3 +3046,7 @@ msgstr "Геопозиція {0} з повідомлення від {1} змін
 #. TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
 msgid "route"
 msgstr "маршрут"
+
+#. TRANSLATOR: Error dialog, primary content, after a live location's "route" link was clicked
+msgid "The route cannot be shown."
+msgstr "Маршрут не вдалося показати."

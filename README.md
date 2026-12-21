@@ -170,6 +170,8 @@ Building without localization: `-DNoTranslations=True`
 
 Building without voice call support: `-DNoVoip=True`
 
+libsoup, 3 or 2.4, whichever is found, serves the page charting a live location's route in the web browser, from 127.0.0.1 only. Without it, or with `-DNoLibsoup=True`, a live location's moves are still told, each with its coordinates, but no route is kept or charted.
+
 Building without Pidgin's headers: `-DNoPidgin=True`. The plugin is then built against libpurple alone, and features that need Pidgin's conversation window are left out.
 
 Building with voice call support: `-Dtgvoip_LIBRARIES="tgvoip;opus;<any other tgvoip dependencies>"`

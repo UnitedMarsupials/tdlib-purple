@@ -28,6 +28,8 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
 std::string escapeForDisplay(const std::string &text);
 // A file:// URI for the path
 std::string makeFileUri(const std::string &filePath);
+// The GPX file a live location's way is kept in, as it is charted
+std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId);
 void sendConversationReadReceipts(TdAccountData &account, PurpleConversation *conv);
 void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &message,
                      const char *text, const char *notification, uint32_t extraFlags = 0);

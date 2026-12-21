@@ -14,6 +14,7 @@
 #include "message-versions.h"
 #include "member-mute.h"
 #include "gpx-track.h"
+#include "live-route.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -164,7 +165,7 @@ static std::string makeLocationLink(const td::td_api::location &location)
 }
 
 // Where a live location's way is kept, beside what TDLib keeps of the account
-static std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId)
+std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId)
 {
     gchar *path = g_build_filename(purple_user_dir(), config::configSubdir, purple_account_get_username(account),
                                    "live-locations",
@@ -180,22 +181,27 @@ static std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId
 static void recordLivePoint(PurpleAccount *account, ChatId chatId, MessageId messageId,
                             const ShownLocation &location, time_t when)
 {
-    if ((location.livePeriod == 0) || !location.location)
+    // Kept only to be charted
+    if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes())
         return;
     std::string path = getTrackPath(account, chatId, messageId);
-    if (!appendTrackPoint(path, location.location->latitude_, location.location->longitude_, when))
+    if (appendTrackPoint(path, location.location->latitude_, location.location->longitude_, when))
+        liveRouteUpdated(path);
+    else
         purple_debug_warning(config::pluginId, "Cannot write the way of live location %" G_GINT64_FORMAT "\n",
                              messageId.value());
 }
 
-// " (route)", linking to the way kept, where there is one
+// " (route)", charting the way kept, where it can be: through a link of the plugin's own, as the
+// address it is served at changes with each start
 static std::string makeRouteLink(PurpleAccount *account, ChatId chatId, MessageId messageId)
 {
     std::string path = getTrackPath(account, chatId, messageId);
-    if (!g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
+    if (!canChartLiveRoutes() || !messageLinksEnabled() || !g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
         return std::string();
     // TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
-    return " (<a href=\"" + escapeForDisplay(makeFileLinkTarget(path)) + "\">" + std::string(_("route")) + "</a>)";
+    return " (<a href=\"" + escapeForDisplay(makeMessageLink(account, chatId, messageId, ROUTE_VARIANT)) + "\">" +
+           std::string(_("route")) + "</a>)";
 }
 
 static std::string makeLocationText(const ShownLocation &shown)

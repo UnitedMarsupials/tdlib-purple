@@ -18,6 +18,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     message-history-test.cpp
     message-edit-test.cpp
     location-test.cpp
+    live-route-test.cpp
     reaction-test.cpp
     message-link-test.cpp
     custom-emoji-test.cpp
@@ -57,6 +58,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../log-history.cpp
     ../message-versions.cpp
     ../gpx-track.cpp
+    ../live-route.cpp
     ../clipboard.cpp
     ../thumbnail.cpp
     ../rich-message.cpp
@@ -65,13 +67,14 @@ add_executable(tests EXCLUDE_FROM_ALL
 
 # C++17, not the plugin's C++14: GoogleTest requires it from 1.17 on.
 set_property(TARGET tests PROPERTY CXX_STANDARD 17)
-target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR} ${fmt_INCLUDE_DIRS} ${rlottie_INCLUDE_DIRS})
+target_include_directories(tests PRIVATE ${CMAKE_SOURCE_DIR} ${fmt_INCLUDE_DIRS} ${rlottie_INCLUDE_DIRS} ${Soup_INCLUDE_DIRS})
 # The plugin gets zlib and the thread library by way of the shared libraries it loads, but this
 # binary links TDLib statically and so has to name them itself.
 find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
 target_link_libraries(tests PRIVATE gtest ${fmt_LIBRARIES} Td::TdStatic ${GLIB_LIBRARIES}
-                      ${rlottie_LIBRARIES} ZLIB::ZLIB Threads::Threads ${GModule_LIBRARIES} ${GIO_LIBRARIES})
+                      ${rlottie_LIBRARIES} ZLIB::ZLIB Threads::Threads ${GModule_LIBRARIES} ${GIO_LIBRARIES}
+                      ${Soup_LIBRARIES})
 # The mock GdkPixbuf has to be found among the program's symbols, as Pidgin's would be
 set_property(TARGET tests PROPERTY ENABLE_EXPORTS ON)
 

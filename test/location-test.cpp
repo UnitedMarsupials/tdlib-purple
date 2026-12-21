@@ -3,6 +3,7 @@
 #include "buildopt.h"
 #include "config.h"
 #include "receiving.h"
+#include "client-utils.h"
 #include "gpx-track.h"
 #include <glib.h>
 #include <clocale>
@@ -94,7 +95,10 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
                               "/live-locations/" + std::to_string(chatIds[0]) + "-" + std::to_string(messageId) +
                               ".gpx";
-    const std::string route = " (<a href=\"file://" + makeFileUri(track) + "\">route</a>)";
+    // Charted through a link of the plugin's own, where Pidgin takes them
+    setMessageLinksEnabled(true);
+    const std::string route = " (<a href=\"tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                              std::to_string(messageId) + "/route\">route</a>)";
     remove(track.c_str());
     receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
             "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
@@ -153,6 +157,7 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200", "50.450400", "50.450300"}), points);
     EXPECT_NE(std::string::npos, gpx.find("</trkseg></trk>\n</gpx>\n"));
     remove(track.c_str());
+    setMessageLinksEnabled(false);
 }
 
 TEST_F(LocationTest, ReplyToLocation)

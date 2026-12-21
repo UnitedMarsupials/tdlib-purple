@@ -16,6 +16,7 @@ media-variants.cpp
 member-mute.cpp
 message-versions.cpp
 gpx-track.cpp
+live-route.cpp
 pidgin-member-menu.cpp
 pidgin-tray.cpp
 pidgin-ui.cpp
