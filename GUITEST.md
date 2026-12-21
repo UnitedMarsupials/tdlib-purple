@@ -800,7 +800,9 @@ minute or two.
 * Walk with the phone while the live location is shared: a notice says it moved, with the new
   coordinates, at most once a minute, and the message is written over in place with them and a
   new map, not logged again. Stopping it says so in a notice, with its last coordinates, whenever
-  it comes. A tab where the message has been trimmed away gets the notices only.
+  it comes. A tab where the message has been trimmed away gets the notices only. Each notice ends
+  with "(route)", opening the GPX file of every point so far with the desktop's GPX viewer (with
+  lively-track as its handler, the way on a map, which follows it as it grows).
 * With "Download media automatically" off for the group, in its menu, another location comes with
   no map, and no `Asking for a map` in the log.
 * Log: `Asking for a map for message <id>` for each.

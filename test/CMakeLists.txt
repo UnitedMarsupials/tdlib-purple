@@ -56,6 +56,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../invitee-chooser.cpp
     ../log-history.cpp
     ../message-versions.cpp
+    ../gpx-track.cpp
     ../clipboard.cpp
     ../thumbnail.cpp
     ../rich-message.cpp

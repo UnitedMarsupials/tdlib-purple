@@ -13,6 +13,7 @@
 #include "log-history.h"
 #include "message-versions.h"
 #include "member-mute.h"
+#include "gpx-track.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -160,6 +161,41 @@ static std::string makeLocationLink(const td::td_api::location &location)
     if (location.horizontal_accuracy_ > 0)
         uri += fmt::format(";u={:.0f}", location.horizontal_accuracy_);
     return "<a href=\"" + escapeForDisplay(makeLinkTarget(uri)) + "\">" + coordinates + "</a>";
+}
+
+// Where a live location's way is kept, beside what TDLib keeps of the account
+static std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    gchar *path = g_build_filename(purple_user_dir(), config::configSubdir, purple_account_get_username(account),
+                                   "live-locations",
+                                   (std::to_string(chatId.value()) + "-" + std::to_string(messageId.value()) +
+                                    ".gpx").c_str(),
+                                   nullptr);
+    std::string result = path;
+    g_free(path);
+    return result;
+}
+
+// Each point a live location is told to be at, moves let be by the minute included, for its way
+static void recordLivePoint(PurpleAccount *account, ChatId chatId, MessageId messageId,
+                            const ShownLocation &location, time_t when)
+{
+    if ((location.livePeriod == 0) || !location.location)
+        return;
+    std::string path = getTrackPath(account, chatId, messageId);
+    if (!appendTrackPoint(path, location.location->latitude_, location.location->longitude_, when))
+        purple_debug_warning(config::pluginId, "Cannot write the way of live location %" G_GINT64_FORMAT "\n",
+                             messageId.value());
+}
+
+// " (route)", linking to the way kept, where there is one
+static std::string makeRouteLink(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    std::string path = getTrackPath(account, chatId, messageId);
+    if (!g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
+        return std::string();
+    // TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
+    return " (<a href=\"" + escapeForDisplay(makeFileLinkTarget(path)) + "\">" + std::string(_("route")) + "</a>)";
 }
 
 static std::string makeLocationText(const ShownLocation &shown)
@@ -1978,6 +2014,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
         else
             // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
             notice = formatMessage(_("{0} moved the live location from {1}: {2}"), {sender, sentAt, link});
+        notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id);
     } else if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
         std::string link = makeLocationLink(*location.location);
         if (anonymous)
@@ -1987,6 +2024,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
             // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
             notice = formatMessage(_("{0} stopped sharing the live location from {1}: {2}"),
                                    {sender, sentAt, link});
+        notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id);
     } else if (fullMessage.captionOnly && fileInfo.caption.empty()) {
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
@@ -2548,6 +2586,8 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVenue::ID: {
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
+                // Where a live one was shared, its way's start
+                recordLivePoint(account.purpleAccount, getId(chat), messageInfo.id, location, message.date_);
                 // The map above the place's name and coordinates, as a photo is above its caption
                 std::string text = makeLocationText(location);
                 std::string map  = makePreviewImageText(fullMessage);
@@ -3855,9 +3895,11 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     // A live location may move every few seconds: shown once a minute at most, each move with a new
     // map. The one shown after is the latest; its stopping is shown whenever it comes.
     ShownLocation location;
-    bool moved = getShownLocation(*content, location) && (location.livePeriod != 0) &&
-                 !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
-    time_t now = time(nullptr);
+    bool   live = getShownLocation(*content, location) && (location.livePeriod != 0);
+    bool   moved = live && !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
+    time_t now  = time(nullptr);
+    if (live)
+        recordLivePoint(account.purpleAccount, chatId, messageId, location, now);
     if (moved && (now - shownMessage->moved < LIVE_LOCATION_MOVE_INTERVAL)) {
         purple_debug_misc(config::pluginId, "Live location %" G_GINT64_FORMAT " moved again within a minute\n",
                           messageId.value());

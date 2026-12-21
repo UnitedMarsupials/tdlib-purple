@@ -3042,3 +3042,7 @@ msgstr "Геопозиція з повідомлення від {0} змінил
 #. TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
 msgid "{0} moved the live location from {1}: {2}"
 msgstr "Геопозиція {0} з повідомлення від {1} змінилася: {2}"
+
+#. TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
+msgid "route"
+msgstr "маршрут"

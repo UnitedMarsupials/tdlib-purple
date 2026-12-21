@@ -1,6 +1,10 @@
 #include "fixture.h"
 #include "libpurple-mock.h"
 #include "buildopt.h"
+#include "config.h"
+#include "receiving.h"
+#include "gpx-track.h"
+#include <glib.h>
 #include <clocale>
 #include <ctime>
 
@@ -86,6 +90,12 @@ TEST_F(LocationTest, Venue)
 TEST_F(LocationTest, LiveLocationMovedAndStopped)
 {
     loginWithOneContact();
+    // Its way, each point it was told to be at
+    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
+                              "/live-locations/" + std::to_string(chatIds[0]) + "-" + std::to_string(messageId) +
+                              ".gpx";
+    const std::string route = " (<a href=\"file://" + makeFileUri(track) + "\">route</a>)";
+    remove(track.c_str());
     receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
             "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
             makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
@@ -104,7 +114,7 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " moved the live location from " + sentAt +
-        ": <a href=\"file://geo:50.450200,30.523500\">50.450200, 30.523500</a>",
+        ": <a href=\"file://geo:50.450200,30.523500\">50.450200, 30.523500</a>" + route,
         PURPLE_MESSAGE_SYSTEM, editDate - 50
     ));
     tgl.verifyNoRequests();
@@ -127,10 +137,22 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " stopped sharing the live location from " +
-        sentAt + ": <a href=\"file://geo:50.450300,30.523600\">50.450300, 30.523600</a>",
+        sentAt + ": <a href=\"file://geo:50.450300,30.523600\">50.450300, 30.523600</a>" + route,
         PURPLE_MESSAGE_SYSTEM, editDate
     ));
     tgl.verifyNoRequests();
+
+    // The move let be within the minute is in it too
+    gchar *data = nullptr;
+    ASSERT_TRUE(g_file_get_contents(track.c_str(), &data, nullptr, nullptr));
+    std::string gpx = data;
+    g_free(data);
+    std::vector<std::string> points;
+    for (size_t pos = gpx.find("<trkpt lat=\""); pos != std::string::npos; pos = gpx.find("<trkpt lat=\"", pos + 1))
+        points.push_back(gpx.substr(pos + 12, gpx.find('"', pos + 12) - pos - 12));
+    EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200", "50.450400", "50.450300"}), points);
+    EXPECT_NE(std::string::npos, gpx.find("</trkseg></trk>\n</gpx>\n"));
+    remove(track.c_str());
 }
 
 TEST_F(LocationTest, ReplyToLocation)
@@ -202,4 +224,29 @@ TEST_F(LocationTest, MapComing)
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, messageId), nullptr, true),
         make_object<downloadFile>(1234, 1, 0, 0, true)
     });
+}
+
+// A point already last is not added again, as a message shown again would give it
+TEST(GpxTrack, Append)
+{
+    gchar      *dir  = g_build_filename(g_get_tmp_dir(), "gpx-track-test-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, g_mkdtemp(dir));
+    std::string path = std::string(dir) + "/new/walk.gpx";
+    ASSERT_TRUE(appendTrackPoint(path, 50.45, 30.52, 1000));
+    ASSERT_TRUE(appendTrackPoint(path, 50.45, 30.52, 1060));
+    ASSERT_TRUE(appendTrackPoint(path, 50.46, 30.53, 1120));
+    gchar *data = nullptr;
+    ASSERT_TRUE(g_file_get_contents(path.c_str(), &data, nullptr, nullptr));
+    std::string gpx = data;
+    g_free(data);
+    EXPECT_EQ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+              "<gpx version=\"1.1\" creator=\"tdlib-purple\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
+              "<trk><trkseg>\n"
+              "<trkpt lat=\"50.450000\" lon=\"30.520000\"><time>1970-01-01T00:16:40Z</time></trkpt>\n"
+              "<trkpt lat=\"50.460000\" lon=\"30.530000\"><time>1970-01-01T00:18:40Z</time></trkpt>\n"
+              "</trkseg></trk>\n</gpx>\n", gpx);
+    remove(path.c_str());
+    rmdir((std::string(dir) + "/new").c_str());
+    rmdir(dir);
+    g_free(dir);
 }

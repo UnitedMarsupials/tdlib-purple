@@ -101,6 +101,7 @@ add_library(telegram-tdlib SHARED
     invitee-chooser.cpp
     log-history.cpp
     message-versions.cpp
+    gpx-track.cpp
     clipboard.cpp
     thumbnail.cpp
     rich-message.cpp
