@@ -2413,6 +2413,17 @@ static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPo
         return std::any_of(list.begin(), list.end(),
                            [](const TdAccountData::ShownPollMessage::Answer &answer) { return answer.chosen; });
     };
+    // Where voters are named, any of them but us changing is news, whatever the counts are
+    const std::string self = "u" + std::to_string(account.options.myUserId);
+    auto othersChanged = [&self](const std::vector<std::string> &now, const std::vector<std::string> &then) {
+        for (const std::string &voter: now)
+            if ((voter != self) && (std::find(then.begin(), then.end(), voter) == then.end()))
+                return true;
+        for (const std::string &voter: then)
+            if ((voter != self) && (std::find(now.begin(), now.end(), voter) == now.end()))
+                return true;
+        return false;
+    };
     bool ours = !closed || before.closed;
     ours      = ours && (total - before.total == int32_t(votedIn(answers)) - int32_t(votedIn(before.answers)));
     for (const auto &answer: answers) {
@@ -2420,7 +2431,10 @@ static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPo
                                 [&answer](const TdAccountData::ShownPollMessage::Answer &oldAnswer) {
                                     return oldAnswer.id == answer.id;
                                 });
-        if ((old == before.answers.end()) || (answer.votes < 0) || (old->votes < 0))
+        if (old == before.answers.end())
+            continue;
+        ours = ours && !othersChanged(answer.voters, old->voters);
+        if ((answer.votes < 0) || (old->votes < 0))
             continue;
         ours = ours && (answer.votes - old->votes == int32_t(answer.chosen) - int32_t(old->chosen));
     }

@@ -14,6 +14,7 @@ void setPollActionHandler(PollActionHandler handler)
 #include "config.h"
 #include "pidgin-ui.h"
 #include "translate.h"
+#include <gdk/gdkkeysyms.h>
 #include <gtk/gtk.h>
 #include <algorithm>
 #include <map>
@@ -292,9 +293,11 @@ static void connect(GtkWidget *widget, const char *signal, GCallback callback, g
 // A key typed into a field in the tab is the field's alone. Pidgin's tab, the field's parent, takes
 // a key it gets for a word to be typed into the input field below, and moves the focus there: the
 // release of a key the field typed went on to it, so that only the first letter reached the field.
-static gboolean keepKeyInField(GtkWidget *, GdkEventKey *, gpointer)
+static gboolean keepKeyInField(GtkWidget *, GdkEventKey *event, gpointer)
 {
-    return TRUE;
+    // Tab and Shift+Tab, which the field does not take, still move the focus on
+    return !((event->type == GDK_KEY_PRESS) && ((event->keyval == GDK_KEY_Tab) || (event->keyval == GDK_KEY_ISO_Left_Tab) ||
+                                                (event->keyval == GDK_KEY_KP_Tab)));
 }
 
 static void pack(GtkWidget *box, GtkWidget *widget, bool expand = false)

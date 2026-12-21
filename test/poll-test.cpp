@@ -596,6 +596,28 @@ TEST_F(PollVoteTest, OwnVoteNotTold)
     prpl.verifyNoEvents();
 }
 
+// One voter taking theirs back as another votes for the same answer leaves every count as it was, but
+// is news all the same, not our own vote
+TEST_F(PollVoteTest, VotersSwapped)
+{
+    loginWithOneContact();
+    auto received      = make_object<updateNewMessage>();
+    received->message_ = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                     makePublicPollContent({userIds[0]}, {selfId}));
+    tgl.update(std::move(received));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePublicPollContent({userIds[1]}, {selfId})));
+    // The one who votes is no contact, and has no name here
+    std::string from = " in the poll from " + messageTime(date);
+    prpl.verifyEvents(
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), " voted for \"Чай\"" + from, PURPLE_MESSAGE_NO_LOG, 0),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                               userFirstNames[0] + " " + userLastNames[0] + " took back the vote for \"Чай\"" + from,
+                               PURPLE_MESSAGE_NO_LOG, 0));
+}
+
 // Changed while no tab shows it: told once one does, the poll fetched again then
 TEST_F(PollVoteTest, ChangedWhileClosed)
 {
