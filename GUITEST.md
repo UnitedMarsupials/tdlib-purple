@@ -913,6 +913,15 @@ From the other account, send links inviting elsewhere: `https://t.me/addlist/<sl
   chat"), "click to review it in the browser"; the invitation's words are a link, to `https://t.me/`
   for the `tg:` one as well, which the web browser opens. Nothing follows the channel's link.
 
+Then send a message after them, close the tab, and open it again from the buddy list.
+
+* Each notice is under its own message again, with that message's date and time, after its
+  reactions, if any; not at the end of the tab, under the newest message. None is in the log.
+* Reacting to one of those messages puts the reactions between it and its notice.
+
+Since: an invitation in a message from the history was told of at the end of the tab, as if it came
+with the newest message.
+
 ### G8. Muting a member
 
 Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its

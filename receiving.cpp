@@ -1197,15 +1197,40 @@ void showDownloadedFileInline(ChatId chatId, TgMessageInfo &message,
     }
 }
 
+// The message with a link that invites somewhere, and who invites: its sender in a group, else the
+// person the chat is with; nobody named for our own
+struct InvitingMessage {
+    ChatId      chatId;
+    MessageId   messageId;
+    time_t      timestamp = 0;
+    std::string sender;
+};
+
+// Under the message, with its time, where the tab shows it, as it may be one from the history that
+// the link was looked into for only now; else at the end of the conversation
+static void showInvitationNotice(TdAccountData &account, const td::td_api::chat &chat,
+                                 const InvitingMessage &message, const std::string &link, const std::string &text)
+{
+    // By its id now, if it was sent meanwhile, and with the time of its header, not of an edit
+    PurpleConversation *conv      = findMessageConversation(account, chat);
+    MessageId           messageId = account.getSentMessageId(message.chatId, message.messageId);
+    const auto         *shown     = account.findShownMessage(message.chatId, messageId);
+    time_t              timestamp = shown ? shown->timestamp : message.timestamp;
+    if (conv && showMessageNotice(conv, messageId, timestamp, link, text))
+        return;
+    showChatNotification(account, chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
+}
+
 // An invitation to a chat, after the message with its link: who invites to what, which can be
 // seen first if Telegram lets it, and joined with a click
-static void showInvitation(TdAccountData &account, ChatId chatId, const std::string &sender,
+static void showInvitation(TdAccountData &account, const InvitingMessage &message,
                            const std::string &inviteLink, const td::td_api::chatInviteLinkInfo &info)
 {
     // Not after the conversation was closed, which the notice would open again
-    const td::td_api::chat *chat = account.getChat(chatId);
+    const td::td_api::chat *chat = account.getChat(message.chatId);
     if (!chat || !findMessageConversation(account, *chat))
         return;
+    const std::string &sender = message.sender;
     std::string group = "<b>" + escapeForDisplay(info.title_) + "</b>";
     // Only a chat Telegram gives already, as it does one public or open to look into first
     const td::td_api::chat *invitedTo = account.getChat(getChatId(info));
@@ -1242,17 +1267,18 @@ static void showInvitation(TdAccountData &account, ChatId chatId, const std::str
                 (info.creates_join_request_ ? _("Ask to join") :
                  // TRANSLATOR: In-chat link, after an invitation to a group or channel: clicked, it joins
                  _("Accept")) + "</a>";
-    showChatNotification(account, *chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
+    showInvitationNotice(account, *chat, message, inviteLink, text);
 }
 
 // An invitation of a kind not followed here, as to a chat folder or a call: told of, as the phone
 // app does, by what it invites to, with its link to review it in a web browser
-static void showOtherInvitation(TdAccountData &account, ChatId chatId, const std::string &sender,
-                                const std::string &link, const char *kind)
+static void showOtherInvitation(TdAccountData &account, const InvitingMessage &message, const std::string &link,
+                                const char *kind)
 {
-    const td::td_api::chat *chat = account.getChat(chatId);
+    const td::td_api::chat *chat = account.getChat(message.chatId);
     if (!chat || !findMessageConversation(account, *chat))
         return;
+    const std::string &sender = message.sender;
     std::string invitation = "<a href=\"" + escapeForDisplay(link) + "\">" + kind + "</a>";
     std::string text       = sender.empty() ?
                              // TRANSLATOR: In-chat notice, after one's own message with a link inviting to something, as a chat folder or a call. Argument is a link, its text from "an invitation to a chat folder" and the like.
@@ -1260,7 +1286,7 @@ static void showOtherInvitation(TdAccountData &account, ChatId chatId, const std
                              // TRANSLATOR: In-chat notice, after a message with a link inviting to something, as a chat folder or a call. Arguments are who sent it and a link, its text from "an invitation to a chat folder" and the like.
                              formatMessage(_("{} sent you {}; click to review it in the browser."),
                                            {escapeForDisplay(sender), invitation});
-    showChatNotification(account, *chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
+    showInvitationNotice(account, *chat, message, link, text);
 }
 
 // What the link invites to, as TDLib knows it; none for a link of another kind
@@ -1287,7 +1313,7 @@ static const char *getInvitationKind(const td::td_api::InternalLinkType &type)
 
 // A link of Telegram's, once TDLib says what kind it is: an invitation to a group or channel told of
 // with what Telegram says of it, another invitation by its kind
-static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::string &sender, const std::string &link,
+static void linkTypeKnown(TdAccountData &account, const InvitingMessage &message, const std::string &link,
                           td::td_api::object_ptr<td::td_api::Object> object)
 {
     if (!object || (object->get_id() == td::td_api::error::ID))
@@ -1297,9 +1323,9 @@ static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::stri
         auto request          = td::td_api::make_object<td::td_api::checkChatInviteLink>();
         request->invite_link_ = invite;
         account.transceiver.sendQuery(std::move(request),
-            [&account, chatId, sender, invite](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+            [&account, message, invite](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
                 if (object && (object->get_id() == td::td_api::chatInviteLinkInfo::ID))
-                    showInvitation(account, chatId, sender, invite,
+                    showInvitation(account, message, invite,
                                    static_cast<const td::td_api::chatInviteLinkInfo &>(*object));
                 else
                     purple_debug_misc(config::pluginId, "Invitation link not checked: %s\n",
@@ -1313,16 +1339,16 @@ static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::stri
         return;
     // A tg: link, which a web browser cannot open, as the web one TDLib makes of it
     if (g_ascii_strncasecmp(link.c_str(), "tg:", 3)) {
-        showOtherInvitation(account, chatId, sender, link, kind);
+        showOtherInvitation(account, message, link, kind);
         return;
     }
     auto request      = td::td_api::make_object<td::td_api::getInternalLink>();
     request->type_    = td::td_api::move_object_as<td::td_api::InternalLinkType>(object);
     request->is_http_ = true;
     account.transceiver.sendQuery(std::move(request),
-        [&account, chatId, sender, link, kind](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+        [&account, message, link, kind](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             bool web = object && (object->get_id() == td::td_api::httpUrl::ID);
-            showOtherInvitation(account, chatId, sender,
+            showOtherInvitation(account, message,
                                 web ? static_cast<const td::td_api::httpUrl &>(*object).url_ : link, kind);
         });
 }
@@ -1334,11 +1360,12 @@ static void expandInvitations(TdAccountData &account, const td::td_api::chat &ch
 {
     std::vector<std::string> links;
     getFormattedTextLinks(text, links);
-    // Who invites: the sender in a group, else the person the chat is with; nobody named for our own
-    std::string sender;
+    InvitingMessage inviting;
+    inviting.chatId    = getId(chat);
+    inviting.messageId = message.id;
+    inviting.timestamp = message.timestamp;
     if (!message.outgoing)
-        sender = isGroupChat(chat) ? message.incomingGroupchatSender : chat.title_;
-    ChatId chatId = getId(chat);
+        inviting.sender = isGroupChat(chat) ? message.incomingGroupchatSender : chat.title_;
     for (size_t i = 0; i < links.size(); i++) {
         const std::string &link = links[i];
         if (!isTelegramLink(link) || (std::find(links.begin(), links.begin() + i, link) != links.begin() + i))
@@ -1346,8 +1373,8 @@ static void expandInvitations(TdAccountData &account, const td::td_api::chat &ch
         auto request   = td::td_api::make_object<td::td_api::getInternalLinkType>();
         request->link_ = link;
         account.transceiver.sendQuery(std::move(request),
-            [&account, chatId, sender, link](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
-                linkTypeKnown(account, chatId, sender, link, std::move(object));
+            [&account, inviting, link](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+                linkTypeKnown(account, inviting, link, std::move(object));
             });
     }
 }
