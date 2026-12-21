@@ -238,6 +238,8 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
             m_data.renameShownMessage(getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                                       getId(*sendSucceeded.message_));
             renameMessageMarks(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
+            // What was ticked or typed in it, as it was being sent, goes with it
+            renamePollWidgets(getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
             pollSent(m_data, getOldMessageId(sendSucceeded), *sendSucceeded.message_);
             logSentMessage(m_data, getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                            getId(*sendSucceeded.message_));
@@ -4167,27 +4169,40 @@ void PurpleTdClient::pollAction(PurpleConversation *conv, [[maybe_unused]] Messa
     switch (action) {
     case PollAction::Vote:
     case PollAction::Retract: {
-        std::vector<int32_t> ids;
+        auto answer         = td::td_api::make_object<td::td_api::setPollAnswer>();
+        answer->chat_id_    = chatId.value();
+        answer->message_id_ = messageId.value();
         if (action == PollAction::Vote)
-            ids.assign(indices.begin(), indices.end());
-        request = td::td_api::make_object<td::td_api::setPollAnswer>(chatId.value(), messageId.value(),
-                                                                     std::move(ids));
+            answer->option_ids_.assign(indices.begin(), indices.end());
+        request = std::move(answer);
         break;
     }
-    case PollAction::Stop:
-        request = td::td_api::make_object<td::td_api::stopPoll>(chatId.value(), messageId.value(), nullptr);
+    case PollAction::Stop: {
+        auto stop         = td::td_api::make_object<td::td_api::stopPoll>();
+        stop->chat_id_    = chatId.value();
+        stop->message_id_ = messageId.value();
+        request           = std::move(stop);
         break;
+    }
     case PollAction::AddOption: {
-        auto option   = td::td_api::make_object<td::td_api::inputPollOption>();
-        option->text_ = td::td_api::make_object<td::td_api::formattedText>();
+        auto option          = td::td_api::make_object<td::td_api::inputPollOption>();
+        option->text_        = td::td_api::make_object<td::td_api::formattedText>();
         option->text_->text_ = text;
-        request = td::td_api::make_object<td::td_api::addPollOption>(chatId.value(), messageId.value(),
-                                                                     std::move(option));
+        auto add             = td::td_api::make_object<td::td_api::addPollOption>();
+        add->chat_id_        = chatId.value();
+        add->message_id_     = messageId.value();
+        add->option_         = std::move(option);
+        request              = std::move(add);
         break;
     }
-    case PollAction::DeleteOption:
-        request = td::td_api::make_object<td::td_api::deletePollOption>(chatId.value(), messageId.value(), text);
+    case PollAction::DeleteOption: {
+        auto remove         = td::td_api::make_object<td::td_api::deletePollOption>();
+        remove->chat_id_    = chatId.value();
+        remove->message_id_ = messageId.value();
+        remove->option_id_  = text;
+        request             = std::move(remove);
         break;
+    }
     }
     m_transceiver.sendQuery(std::move(request), [this, chatId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
         if (object && (object->get_id() == td::td_api::ok::ID))

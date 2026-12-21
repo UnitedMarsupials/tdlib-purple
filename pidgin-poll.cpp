@@ -203,6 +203,28 @@ static void deletePollWidgets(gpointer data)
     delete poll;
 }
 
+void renamePollWidgets(MessageId oldId, MessageId newId)
+{
+    std::vector<PollWidgets *> renamed;
+    for (auto it = g_shownPolls.begin(); it != g_shownPolls.end();) {
+        if (it->first.second == oldId.value()) {
+            renamed.push_back(it->second);
+            it = g_shownPolls.erase(it);
+        } else
+            ++it;
+    }
+    for (PollWidgets *poll: renamed) {
+        poll->messageId = newId;
+        g_shownPolls[{poll->conv, newId.value()}] = poll;
+    }
+}
+
+// An answer by its own id, or by where it is if it has none, as one not yet given its id
+static std::string getInputKey(const PollWidgets *poll, size_t i)
+{
+    return poll->ids[i].empty() ? ("#" + std::to_string(i)) : poll->ids[i];
+}
+
 // What was ticked and not yet voted, and the answer being typed, kept in the poll shown anew
 struct PendingInput {
     std::map<std::string, bool> ticked;
@@ -218,7 +240,7 @@ static PendingInput getPendingInput(PurpleConversation *conv, MessageId messageI
     PollWidgets *old = it->second;
     for (size_t i = 0; i < old->checks.size(); i++)
         if (isTicked(old, i) != old->chosen[i])
-            pending.ticked[old->ids[i]] = isTicked(old, i);
+            pending.ticked[getInputKey(old, i)] = isTicked(old, i);
     if (old->entry)
         pending.entry = p_gtk_entry_get_text(reinterpret_cast<GtkEntry *>(old->entry));
     return pending;
@@ -228,7 +250,7 @@ static void restorePendingInput(PollWidgets *poll, const PendingInput &pending)
 {
     // Ticked as the user left it, whatever the vote is now
     for (size_t i = 0; i < poll->checks.size(); i++) {
-        auto it = pending.ticked.find(poll->ids[i]);
+        auto it = pending.ticked.find(getInputKey(poll, i));
         if (it != pending.ticked.end())
             p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]), it->second);
     }
@@ -364,6 +386,10 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
 #else
 
 void pidginPollLoad()
+{
+}
+
+void renamePollWidgets(MessageId, MessageId)
 {
 }
 

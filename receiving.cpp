@@ -2395,13 +2395,16 @@ static std::string quotePollAnswers(const std::vector<std::string> &texts)
 
 // What changed in the poll since it was last shown, told in its tab, unlogged, as edits are: who
 // voted for what, if TDLib names all who voted, else how the counts changed
-static void tellPollChanges(TdAccountData &account, const TdAccountData::ShownPollMessage &before,
+// False if there is no conversation to tell of it in yet: the change is told once there is
+static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPollMessage &before,
                             const ShownPollAnswers &answers, bool closed, int32_t total)
 {
     const td::td_api::chat *chat  = account.getChat(before.chatId);
     ShownMessage           *shown = account.findShownMessage(before.chatId, before.messageId);
-    if (before.answers.empty() || !chat || !shown || !findMessageConversation(account, *chat))
-        return;
+    if (before.answers.empty() || !chat || !shown)
+        return true;
+    if (!findMessageConversation(account, *chat))
+        return false;
     std::string sentAt = linkToMessage(account.purpleAccount, before.chatId, before.messageId,
                                        formatMessageTime(shown->timestamp));
     std::vector<std::string> notices;
@@ -2471,14 +2474,17 @@ static void tellPollChanges(TdAccountData &account, const TdAccountData::ShownPo
 
     for (const std::string &notice: notices)
         showChatNotification(account, *chat, notice.c_str(), PURPLE_MESSAGE_NO_LOG);
+    return true;
 }
 
-// Its new state told of, and kept to tell the next change by
+// Its new state told of, and kept to tell the next change by; kept as it was while there is no
+// conversation to tell of it in, so that it is told once there is
 static void pollChanged(TdAccountData &account, TdAccountData::ShownPollMessage &shown,
                         const td::td_api::poll &poll)
 {
     ShownPollAnswers answers = getPollAnswers(poll, shown.outgoing);
-    tellPollChanges(account, shown, answers, poll.is_closed_, poll.total_voter_count_);
+    if (!tellPollChanges(account, shown, answers, poll.is_closed_, poll.total_voter_count_))
+        return;
     shown.answers = std::move(answers);
     shown.closed  = poll.is_closed_;
     shown.total   = poll.total_voter_count_;

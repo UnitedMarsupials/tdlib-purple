@@ -345,16 +345,34 @@ protected:
     PurpleTdClient *getClient() { return PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str()); }
 };
 
+// An answer added to a poll, or removed from it, as Telegram tells of it in a message
+static object_ptr<MessageContent> makeOptionChange(bool added, int64_t pollMessageId, const std::string &id,
+                                                   const std::string &text)
+{
+    if (added) {
+        auto content              = make_object<messagePollOptionAdded>();
+        content->poll_message_id_ = pollMessageId;
+        content->option_id_       = id;
+        content->text_            = makeFormattedText(text);
+        return content;
+    }
+    auto content              = make_object<messagePollOptionDeleted>();
+    content->poll_message_id_ = pollMessageId;
+    content->option_id_       = id;
+    content->text_            = makeFormattedText(text);
+    return content;
+}
+
 static object_ptr<poll> makeShownPollObject(bool chosen, bool closed)
 {
     auto result = make_object<poll>();
     result->id_       = 77;
-    result->question_ = make_object<formattedText>("Чай чи кава?", std::vector<object_ptr<textEntity>>());
+    result->question_ = makeFormattedText("Чай чи кава?");
     int index = 0;
     for (const char *text: {"Чай", "Кава"}) {
         auto option   = make_object<pollOption>();
         option->id_   = std::to_string(index);
-        option->text_ = make_object<formattedText>(text, std::vector<object_ptr<textEntity>>());
+        option->text_ = makeFormattedText(text);
         option->is_chosen_        = chosen && (index == 1);
         option->voter_count_      = index + 1;
         option->vote_percentage_  = (index + 1) * 100 / 3;
@@ -381,7 +399,7 @@ static object_ptr<MessageContent> makePollContent(bool chosen, bool closed)
 {
     auto content          = make_object<messagePoll>();
     content->poll_        = makeShownPollObject(chosen, closed);
-    content->description_ = make_object<formattedText>("Зранку", std::vector<object_ptr<textEntity>>());
+    content->description_ = makeFormattedText("Зранку");
     return content;
 }
 
@@ -407,7 +425,7 @@ TEST_F(PollVoteTest, Receive)
                                      "Closed · Votes: 3 · anonymous",
                                      PURPLE_MESSAGE_RECV, date + 1));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId + 1}, nullptr, true));
-    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePollContent(false, true)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePollContent(false, true)));
     tgl.verifyNoRequests();
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "The poll from " + messageTime(date) + " is closed",
                                              PURPLE_MESSAGE_NO_LOG, 0));
@@ -420,7 +438,7 @@ TEST_F(PollVoteTest, Receive)
     // An answer added to it, and one removed from a poll not shown
     tgl.update(make_object<updateNewMessage>(makeMessage(
         messageId + 2, userIds[0], chatIds[0], false, date + 2,
-        make_object<messagePollOptionAdded>(messageId, "2", make_object<formattedText>("Какао", std::vector<object_ptr<textEntity>>())))));
+        makeOptionChange(true, messageId, "2", "Какао"))));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId + 2}, nullptr, true));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
@@ -428,7 +446,7 @@ TEST_F(PollVoteTest, Receive)
         PURPLE_MESSAGE_SYSTEM, date + 2));
     tgl.update(make_object<updateNewMessage>(makeMessage(
         messageId + 3, userIds[0], chatIds[0], false, date + 3,
-        make_object<messagePollOptionDeleted>(messageId + 100, "2", make_object<formattedText>("Какао", std::vector<object_ptr<textEntity>>())))));
+        makeOptionChange(false, messageId + 100, "2", "Какао"))));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId + 3}, nullptr, true));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
@@ -465,7 +483,7 @@ TEST_F(PollVoteTest, Actions)
     client->pollAction(conv, id, PollAction::DeleteOption, {1}, "1");
     tgl.verifyRequest(deletePollOption(chatIds[0], messageId, "1"));
     // Refused: said in the conversation
-    tgl.reply(make_object<error>(400, "POLL_OPTION_INVALID <1>"));
+    tgl.reply(makeError(400, "POLL_OPTION_INVALID <1>"));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "The poll could not be changed: code 400 (POLL_OPTION_INVALID &lt;1&gt;)",
                                              PURPLE_MESSAGE_SYSTEM, 0));
@@ -510,17 +528,17 @@ TEST_F(PollVoteTest, VoteNotices)
     std::string        name  = userFirstNames[0] + " " + userLastNames[0];
     PurpleMessageFlags flags = PURPLE_MESSAGE_NO_LOG;
 
-    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePublicPollContent({userIds[0]}, {selfId})));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePublicPollContent({userIds[0]}, {selfId})));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), name + " voted for \"Чай\"" + from, flags, 0));
-    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId,
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
                                                  makePublicPollContent({}, {selfId, userIds[0]})));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0), name + " changed the vote" + from + ": for \"Кава\", not \"Чай\"", flags, 0));
-    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePublicPollContent({}, {selfId})));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePublicPollContent({}, {selfId})));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), name + " took back the vote for \"Кава\"" + from,
                                              flags, 0));
     // More voted than TDLib names
-    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePublicPollContent({}, {selfId}, 3)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePublicPollContent({}, {selfId}, 3)));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Votes" + from + ": \"Чай\": 0 → 3", flags, 0));
     tgl.verifyNoRequests();
 }
@@ -551,6 +569,40 @@ TEST_F(PollVoteTest, FetchedWhenOpened)
     prpl.verifyNoEvents();
 }
 
+// Changed while no tab shows it: told once one does, the poll fetched again then
+TEST_F(PollVoteTest, ChangedWhileClosed)
+{
+    loginWithOneContact();
+    tgl.update(make_object<updateNewMessage>(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                                         makePollContent(false, false))));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    PurpleTdClient     *client = getClient();
+    PurpleConversation *conv   = purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM,
+                                                                       purpleUserName(0).c_str(), account);
+    ASSERT_NE(nullptr, client);
+    ASSERT_NE(nullptr, conv);
+    purple_conversation_destroy(conv);
+    prpl.discardEvents();
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePollContent(false, true)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+
+    conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(0).c_str());
+    prpl.discardEvents();
+    client->conversationShown(conv, true);
+    tgl.verifyRequest(openChat(chatIds[0]));
+    tgl.reply(make_object<ok>());
+    tgl.verifyRequest(getMessages(chatIds[0], {messageId}));
+    std::vector<object_ptr<message>> messages;
+    messages.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date, makePollContent(false, true)));
+    tgl.reply(makeMessages(std::move(messages)));
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                                             "The poll from " + messageTime(date) + " is closed",
+                                             PURPLE_MESSAGE_NO_LOG, 0));
+}
+
 // Changed while waiting for the message it replies to: shown as it is by then
 TEST_F(PollVoteTest, ChangedWhileQueued)
 {
@@ -563,7 +615,7 @@ TEST_F(PollVoteTest, ChangedWhileQueued)
     poll->reply_to_ = makeReplyTo(repliedId);
     tgl.update(make_object<updateNewMessage>(std::move(poll)));
     tgl.verifyRequest(getMessage(chatIds[0], repliedId));
-    tgl.update(make_object<updateMessageContent>(chatIds[0], messageId, makePollContent(true, true)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePollContent(true, true)));
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 
