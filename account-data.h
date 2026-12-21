@@ -597,6 +597,25 @@ public:
     void                       removeActiveCall();
 
     PendingMessageQueue        pendingMessages;
+    // The polls shown, by their ids, as their votes are told of by: which message each is, and
+    // what of it the update leaves out
+    struct ShownPollMessage {
+        ChatId    chatId;
+        MessageId messageId;
+        bool      outgoing;
+        bool      canAddOption;
+        // Its answers as last shown, for what changed to be told in the tab
+        struct Answer {
+            std::string              id;
+            std::string              text;
+            int32_t                  votes = -1; // if they can be seen
+            std::vector<std::string> voters;     // the recent ones TDLib gives, by sender key
+        };
+        std::vector<Answer> answers;
+        bool                closed = false;
+        int32_t             total  = 0;
+    };
+    std::multimap<int64_t, ShownPollMessage> shownPolls;
     // Reactions to our messages not seen yet, by chat
     std::map<ChatId, int32_t>  unreadReactionCounts;
     // What /paste and pasting in Pidgin gave placeholders for, kept as long as the account is
@@ -615,6 +634,8 @@ public:
     // The id a message sent goes by once it is, where it went by another while being sent, as the
     // links in its showing do
     MessageId                  getSentMessageId(ChatId chatId, MessageId messageId) const;
+    // Whether the message is one of ours that Telegram has confirmed as sent, by the id it got then
+    bool                       isConfirmedSent(ChatId chatId, MessageId messageId) const;
     void                       addPendingEdit(const PendingEdit &edit);
     bool                       extractPendingEdit(ChatId chatId, MessageId messageId, PendingEdit &edit);
     void                       addUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &&sent);
