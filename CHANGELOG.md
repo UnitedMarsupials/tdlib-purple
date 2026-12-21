@@ -8,6 +8,8 @@
 
 ### Fixes
 
+- **A blocked sender's messages, such as a spammer's before they were blocked, are shown when their chat is opened, pictures and stickers included.** Pidgin drops whatever comes from someone on the account's block list, which the plugin's messages went through: Telegram sends nothing of theirs once blocked, so all that comes is from before, and was dropped too. An animated sticker among them stayed an empty space, and was logged so.
+- **Clicking an animated sticker opens its picture, as dragging it drops it.** Its own file, Telegram's gzipped Lottie animation, was opened, which nothing on the desktop opens: `xdg-open` failed with exit code 4.
 - **A message of several lines, such as one with a picture or a forwarded one, comes back whole when a tab is filled from the log, deleted ones struck out with their pictures.** Pidgin logs such a message on several lines, only the first of them with its time, and the plugin's marker saying which message it is on the last; the lines after the first were taken for the document's own and dropped, so only the first line came back, not known as any message.
 - **In Pidgin, a message whose caption was edited keeps its "edited" after its picture is fetched again.** An edit of a picture's caption may give it a new file, which the message is shown again with once fetched, over itself; that was taken for a message only now getting its picture, and lost its "edited", now the way to its versions too.
 

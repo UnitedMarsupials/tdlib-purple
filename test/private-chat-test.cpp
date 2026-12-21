@@ -1582,6 +1582,24 @@ TEST_F(PrivateChatTest, DeleteContact)
     tgl.update(makeUpdateRemoveFromChatList(chatIds[0], make_object<chatListArchive>()));
 }
 
+// A blocked sender's messages are shown, which libpurple would drop: Telegram sends none of theirs
+// once they are blocked, so these were sent before, as when their chat's history is fetched
+TEST_F(PrivateChatTest, BlockedSender)
+{
+    loginWithOneContact();
+    account->perm_deny = PURPLE_PRIVACY_DENY_USERS;
+    purple_privacy_deny_add(account, purpleUserName(0).c_str(), TRUE);
+    prpl.discardEvents();
+
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, 10001,
+                                                         makeTextMessage("Buy now"))));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Buy now", PURPLE_MESSAGE_RECV, 10001)
+    );
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+}
+
 // TODO: test moving from main to archive or vice versa now that it's not atomic
 
 // A contact written to by their username, in any case, with or without the "@"; a name that could be
