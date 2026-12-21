@@ -340,7 +340,7 @@ jobs:
             prefix: /usr/local
             options: -DNoLottie=1 -DNoPidgin=1
             install: >-
-              sudo pkg_add -I cmake ninja gettext-tools libpurple tdlib fmt
+              sudo pkg_add -I cmake ninja gettext-tools libpurple tdlib fmt libsoup3
               gtest shared-mime-info
     defaults:
       run:
