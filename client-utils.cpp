@@ -2418,7 +2418,9 @@ std::string getDownloadXferPeerName(ChatId chatId,
 void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdAccountData &account)
 {
     if (sendFailed.message_ && sendFailed.error_) {
-        const td::td_api::chat *chat = account.getChat(getChatId(*sendFailed.message_));
+        // Not one deleted here meanwhile, whose tab shows nothing more
+        ChatId                  chatId = getChatId(*sendFailed.message_);
+        const td::td_api::chat *chat   = account.isChatDeleted(chatId) ? nullptr : account.getChat(chatId);
         std::string errorMessage = formatMessage(errorCodeMessage(), {std::to_string(sendFailed.error_->code_),
                                                  sendFailed.error_->message_});
         // TRANSLATOR: In-chat error message, argument will be text.

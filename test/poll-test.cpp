@@ -291,4 +291,46 @@ TEST_F(PollTest, Send)
                                              PURPLE_MESSAGE_SYSTEM, 0));
 }
 
+// A group deleted here while its poll is being made: the poll is kept, and a refusal of one sent
+// before is told in a notice, the tab showing nothing more
+TEST_F(PollTest, SendToDeletedChat)
+{
+    loginWithBasicGroup(make_object<chatMemberStatusMember>());
+    PurpleTdClient *client = getClient();
+    ASSERT_NE(nullptr, client);
+    ChatId chat = ChatId::fromString(std::to_string(groupChatId).c_str());
+    EXPECT_EQ("", client->sendPoll(chat, makeDraft()));
+    auto poll       = make_object<inputMessagePoll>();
+    poll->question_ = makeFormattedText("Чай чи кава?");
+    for (const char *text: {"Чай", "Кава"}) {
+        auto option   = make_object<inputPollOption>();
+        option->text_ = makeFormattedText(text);
+        poll->options_.push_back(std::move(option));
+    }
+    poll->is_anonymous_    = true;
+    poll->allows_revoting_ = true;
+    poll->type_            = make_object<inputPollTypeRegular>();
+    auto request                    = make_object<sendMessage>();
+    request->chat_id_               = groupChatId;
+    request->input_message_content_ = std::move(poll);
+    uint64_t sendId = tgl.verifyRequest(*request);
+
+    takeLastNotifyMessage();
+    client->deleteLocalChat(chat);
+    auto history                    = make_object<deleteChatHistory>();
+    history->chat_id_               = groupChatId;
+    history->remove_from_chat_list_ = true;
+    auto files       = make_object<optimizeStorage>();
+    files->chat_ids_ = {groupChatId};
+    tgl.verifyRequests({std::move(history), std::move(files)});
+    prpl.discardEvents();
+    EXPECT_EQ("This chat is no longer in the account's list.", client->sendPoll(chat, makeDraft()));
+    tgl.verifyNoRequests();
+
+    tgl.reply(sendId, makeError(400, "POLL_ANSWERS_INVALID"));
+    EXPECT_EQ("Failed to send message\nFailed to send message: code 400 (POLL_ANSWERS_INVALID)\n",
+              takeLastNotifyMessage());
+    prpl.verifyNoEvents();
+}
+
 #endif

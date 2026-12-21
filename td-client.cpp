@@ -4529,7 +4529,9 @@ void PurpleTdClient::sendMessageResponse(uint64_t requestId, td::td_api::object_
             endUnsentUpload(request->upload);
         // TRANSLATOR: In-chat error message, argument will be a user-sent message
         std::string errorMessage = formatMessage(_("Failed to send message: {}"), getDisplayedError(object));
-        const td::td_api::chat *chat = m_data.getChat(request->chatId);
+        // Not one deleted here meanwhile, whose tab shows nothing more
+        const td::td_api::chat *chat = m_data.isChatDeleted(request->chatId) ? nullptr
+                                                                              : m_data.getChat(request->chatId);
         if (chat)
             showChatNotification(m_data, *chat, errorMessage.c_str());
         else
@@ -6667,8 +6669,9 @@ static td::td_api::object_ptr<td::td_api::formattedText> makePlainText(const std
 std::string PurpleTdClient::sendPoll([[maybe_unused]] ChatId chatId, [[maybe_unused]] const PollDraft &draft)
 {
 #if TDLIB_API_POLL_MEDIA
-    // Removed while the poll was being made: a refusal would then have no chat to be told in
-    if (!m_data.getChat(chatId))
+    // Removed, or deleted here, while the poll was being made: a refusal would then have no chat to
+    // be told in
+    if (!m_data.getChat(chatId) || m_data.isChatDeleted(chatId))
         // TRANSLATOR: Poll window, error: the chat the poll was being made for was removed meanwhile
         return _("This chat is no longer in the account's list.");
     auto poll = td::td_api::make_object<td::td_api::inputMessagePoll>();
