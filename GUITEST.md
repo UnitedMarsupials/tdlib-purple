@@ -397,9 +397,11 @@ one of ours, then a picture without a caption; then a message in a private chat.
 ### M9. An edited message's versions
 
 Edit a message of ours twice, then edit a picture's caption of ours and remove it, or have the
-other account do so. Click "edited" after each.
+other account do so. Click "edited" after each, once, with the conversation's window not the active
+one; then choose "View revision history" in the message's menu.
 
-* A window opens with the message's versions, oldest first: "Sent", then each "Edited", each with
+* A window opens at the first click, in front of the others, with the message's versions, oldest
+  first: "Sent", then each "Edited", each with
   its date and time, and the words added and removed marked as in the tab. The picture is shown
   with each version of its caption, right under the version's header, and once the caption is
   removed, with the caption after it, marked as removed.
@@ -409,7 +411,9 @@ Leave the window open, edit the message once more, and click "edited" again.
 * The same window comes up, with the new version too.
 
 Since: a picture fetched again after its caption was edited was shown over the message without its
-"edited", so there was nothing to click; a removed caption was put before the picture.
+"edited", so there was nothing to click; a removed caption was put before the picture. The window
+opened behind the others, so that it seemed to open only at a second click, which brought it up;
+the message's menu had no way to it.
 
 ## History
 

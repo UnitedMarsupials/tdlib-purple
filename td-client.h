@@ -495,6 +495,7 @@ private:
         SentMedia                  media;
         bool                       hasFile          = false;
         bool                       picture          = false; // the file is
+        bool                       edited           = false;
     };
     void requestMessageReactions(ChatId chatId, MessageId messageId, const MessageMenu &menu,
                                  const OpenMenuRef &openMenu);

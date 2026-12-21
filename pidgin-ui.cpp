@@ -271,6 +271,8 @@ FRONT_END_FUNCTION(pidgin_conv_window_switch_gtkconv);
 FRONT_END_FUNCTION(gdk_window_get_state);
 FRONT_END_FUNCTION(gtk_text_view_get_visible_rect);
 FRONT_END_FUNCTION(gtk_window_is_active);
+FRONT_END_FUNCTION(gtk_window_present_with_time);
+FRONT_END_FUNCTION(gtk_get_current_event_time);
 
 static bool g_pidginUi = false;
 
@@ -5202,13 +5204,23 @@ static void infoTabSwitched(GtkNotebook *, gpointer, guint page, gpointer data)
         fillInfoTab(found->second, page);
 }
 
+// Brought up, as asked for by the click or key handled now, if it is: the window manager otherwise
+// takes a window that appears unasked for one stealing the focus, and leaves it under the others
+static void presentWindow(GtkWidget *window)
+{
+    if (LOOK_UP(gtk_window_present_with_time) && LOOK_UP(gtk_get_current_event_time))
+        p_gtk_window_present_with_time(reinterpret_cast<GtkWindow *>(window), p_gtk_get_current_event_time());
+    else
+        p_gtk_window_present(reinterpret_cast<GtkWindow *>(window));
+}
+
 InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, const std::vector<std::string> &tabs,
                              InfoTabChosen chosen, const std::string &iconPath)
 {
     auto open = g_infoWindows.find(key);
     if (open != g_infoWindows.end()) {
         if (open->second->window)
-            p_gtk_window_present(reinterpret_cast<GtkWindow *>(open->second->window));
+            presentWindow(open->second->window);
         return nullptr;
     }
     if (!canShowInfoWindows() || tabs.empty())
@@ -5259,6 +5271,7 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
     p_g_signal_connect_data(window->notebook, "switch-page", G_CALLBACK(infoTabSwitched), new std::string(key),
                             deleteInfoWindowKey, GConnectFlags(0));
     p_gtk_widget_show_all(window->window);
+    presentWindow(window->window);
     fillInfoTab(window, 0);
     return window;
 }
