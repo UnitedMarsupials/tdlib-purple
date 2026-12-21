@@ -239,7 +239,7 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                                       getId(*sendSucceeded.message_));
             renameMessageMarks(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
             // What was ticked or typed in it, as it was being sent, goes with it
-            renamePollWidgets(getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
+            renamePollWidgets(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
             pollSent(m_data, getOldMessageId(sendSucceeded), *sendSucceeded.message_);
             logSentMessage(m_data, getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                            getId(*sendSucceeded.message_));

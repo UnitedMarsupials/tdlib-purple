@@ -984,11 +984,13 @@ in the group's menu.
 * The poll of several answers is voted by ticking two, then "Vote", greyed out while nothing is
   ticked. Voted, the button says "Change vote", greyed out until the boxes differ from the vote,
   and "Retract vote" once all are unticked; clicked, the vote is what the boxes show. An answer
-  typed in its field and "Add an answer" appears in it, with a ✕ that removes it again; a line
+  typed in its field and "Add an answer" appears in it, and leaves the field, with a ✕ that
+  removes it again; one Telegram refuses (as one already there) stays in the field; a line
   says who added the answer, and one who removed it, each with the poll's time as a link to it.
 * The quiz, answered, marks its correct answer with ✓, and shows the explanation under it.
-* Your own poll, sent from "New poll…", can be voted in at once, with no line of your name alone
-  under it, and after Pidgin is restarted, too. It has "Stop poll", after which it says "Closed",
+* Your own poll, sent from "New poll…", is greyed out while it is being sent, and can be voted in
+  as soon as Telegram has it, with no line of your name alone under it, and after Pidgin is
+  restarted, too. One that fails to be sent (as with the network off) stays greyed out. It has "Stop poll", after which it says "Closed",
   and nothing can be chosen; it is not said to be edited.
 * Votes from the phone change the counts in place, nothing written again in the tab, and a tab at
   its end stays there as a poll is drawn again. A line, with no time and not in the log, says who

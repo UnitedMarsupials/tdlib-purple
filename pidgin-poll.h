@@ -51,8 +51,8 @@ void setPollActionHandler(PollActionHandler handler);
 bool canShowPolls();
 // False if it cannot be shown: no GTK, or the message not in the tab
 bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &shown);
-// A poll of ours sent, and known by its new id from then on: its widgets, and what was ticked or typed
-// in them, with it
-void renamePollWidgets(MessageId oldId, MessageId newId);
+// A poll of ours sent, and known by its new id from then on: the account's widgets for it, and what
+// was ticked or typed in them, with it
+void renamePollWidgets(PurpleAccount *account, MessageId oldId, MessageId newId);
 
 #endif

@@ -15,6 +15,7 @@ void setPollActionHandler(PollActionHandler handler)
 #include "pidgin-ui.h"
 #include "translate.h"
 #include <gtk/gtk.h>
+#include <algorithm>
 #include <map>
 #include <utility>
 
@@ -176,8 +177,8 @@ static void addClicked(GtkWidget *, gpointer data)
     std::string  text = p_gtk_entry_get_text(reinterpret_cast<GtkEntry *>(poll->entry));
     if (text.find_first_not_of(" \t") == std::string::npos)
         return;
+    // Left in its field until the poll comes back with it, so that one refused need not be typed again
     act(poll, PollAction::AddOption, {}, text);
-    p_gtk_entry_set_text(reinterpret_cast<GtkEntry *>(poll->entry), "");
 }
 
 static void deleteClicked(GtkWidget *, gpointer data)
@@ -203,11 +204,12 @@ static void deletePollWidgets(gpointer data)
     delete poll;
 }
 
-void renamePollWidgets(MessageId oldId, MessageId newId)
+void renamePollWidgets(PurpleAccount *account, MessageId oldId, MessageId newId)
 {
+    // Only the account's own: another's may have a message of the same id
     std::vector<PollWidgets *> renamed;
     for (auto it = g_shownPolls.begin(); it != g_shownPolls.end();) {
-        if (it->first.second == oldId.value()) {
+        if ((it->first.second == oldId.value()) && (purple_conversation_get_account(it->first.first) == account)) {
             renamed.push_back(it->second);
             it = g_shownPolls.erase(it);
         } else
@@ -246,7 +248,7 @@ static PendingInput getPendingInput(PurpleConversation *conv, MessageId messageI
     return pending;
 }
 
-static void restorePendingInput(PollWidgets *poll, const PendingInput &pending)
+static void restorePendingInput(PollWidgets *poll, const PendingInput &pending, const ShownPoll &shown)
 {
     // Ticked as the user left it, whatever the vote is now
     for (size_t i = 0; i < poll->checks.size(); i++) {
@@ -254,7 +256,10 @@ static void restorePendingInput(PollWidgets *poll, const PendingInput &pending)
         if (it != pending.ticked.end())
             p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]), it->second);
     }
-    if (poll->entry && !pending.entry.empty())
+    // An answer typed and added is in the poll now, and gone from its field
+    bool added = std::any_of(shown.options.begin(), shown.options.end(),
+                             [&pending](const ShownPollOption &option) { return option.text == pending.entry; });
+    if (poll->entry && !pending.entry.empty() && !added)
         p_gtk_entry_set_text(reinterpret_cast<GtkEntry *>(poll->entry), pending.entry.c_str());
     updateVoteButton(poll);
 }
@@ -378,7 +383,7 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
         pack(row, add);
         pack(box, row);
     }
-    restorePendingInput(poll, pending);
+    restorePendingInput(poll, pending, shown);
     g_shownPolls[{conv, messageId.value()}] = poll;
     return showMessageWidgets(conv, messageId, {box});
 }
@@ -389,7 +394,7 @@ void pidginPollLoad()
 {
 }
 
-void renamePollWidgets(MessageId, MessageId)
+void renamePollWidgets(PurpleAccount *, MessageId, MessageId)
 {
 }
 

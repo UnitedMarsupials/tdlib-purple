@@ -2516,6 +2516,12 @@ static void showPollMessage(TdAccountData &account, const td::td_api::chat &chat
         return;
     }
     ShownPoll   shown = makeShownPoll(*content.poll_, messageInfo.outgoing, content.can_add_option_, account);
+    // Not to be voted in, stopped or added to until it is sent, if ever: it is shown again then
+    if (messageInfo.sentLocally) {
+        shown.canVote = shown.canRetract = shown.canStop = shown.canAddOption = false;
+        for (ShownPollOption &option: shown.options)
+            option.canDelete = false;
+    }
     std::string text  = makePollText(content, shown);
     showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
     rememberPoll(account, getId(chat), messageInfo.id, *content.poll_, messageInfo.outgoing,
