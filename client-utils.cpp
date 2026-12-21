@@ -2419,14 +2419,17 @@ void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdA
 {
     if (sendFailed.message_ && sendFailed.error_) {
         const td::td_api::chat *chat = account.getChat(getChatId(*sendFailed.message_));
-        if (chat) {
-            std::string errorMessage = formatMessage(errorCodeMessage(), {std::to_string(sendFailed.error_->code_),
-                                                     sendFailed.error_->message_});
-            // TRANSLATOR: In-chat error message, argument will be text.
-            errorMessage = formatMessage(_("Failed to send message: {}"), errorMessage);
+        std::string errorMessage = formatMessage(errorCodeMessage(), {std::to_string(sendFailed.error_->code_),
+                                                 sendFailed.error_->message_});
+        // TRANSLATOR: In-chat error message, argument will be text.
+        errorMessage = formatMessage(_("Failed to send message: {}"), errorMessage);
+        if (chat)
             showChatNotification(account, *chat, errorMessage.c_str(), sendFailed.message_->date_,
                                  (PurpleMessageFlags)0);
-        }
+        else
+            // Removed while it was being sent, as a buddy deleted meanwhile: said all the same
+            purple_notify_error(purple_account_get_connection(account.purpleAccount), _("Failed to send message"),
+                                errorMessage.c_str(), nullptr);
     }
 }
 
