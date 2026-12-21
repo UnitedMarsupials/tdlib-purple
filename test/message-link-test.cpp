@@ -117,6 +117,26 @@ TEST_F(MessageLinkTest, OpenDownloaded)
     prpl.verifyNoEvents();
 }
 
+// An animated sticker's own file, gzipped Lottie, is nothing a desktop program opens: its picture is
+// opened instead, as Telegram's thumbnail of it
+TEST_F(MessageLinkTest, OpenAnimatedSticker)
+{
+    loginWithOneContact();
+    auto makeStickerMessage = [&]() {
+        auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000, "/path/sticker.tgs"),
+                                         makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                       ::makeFile(fileId + 1, 1000, "/path/thumb.webp")));
+        stickerObject->format_ = make_object<stickerFormatTgs>();
+        return makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                           make_object<messageSticker>(std::move(stickerObject), false));
+    };
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeStickerMessage());
+    prpl.verifyEvents(NotifyUriEvent("file:///path/thumb.webp"));
+}
+
 // The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where
 // the link was clicked, with what it said; another click tries again
 TEST_F(MessageLinkTest, OpenerFailed)

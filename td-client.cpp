@@ -3231,6 +3231,22 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         if (biggest)
             fileInfo.file = biggest;
     }
+    // An animated sticker's own file is Telegram's gzipped Lottie, which no desktop program opens:
+    // its picture instead, as the thumbnail Telegram makes of it
+    bool stickerPicture = false;
+    if (variant.empty() && fullMessage.message->content_ &&
+        (fullMessage.message->content_->get_id() == td::td_api::messageSticker::ID)) {
+        const auto &message = static_cast<const td::td_api::messageSticker &>(*fullMessage.message->content_);
+        const td::td_api::sticker *sticker = message.sticker_.get();
+        // Taken out of the sticker into the message's own, as it was made
+        if (sticker && sticker->format_ && (sticker->format_->get_id() == td::td_api::stickerFormatTgs::ID) &&
+            sticker->thumbnail_ && sticker->thumbnail_->format_ &&
+            (sticker->thumbnail_->format_->get_id() != td::td_api::thumbnailFormatTgs::ID) &&
+            fullMessage.thumbnail) {
+            fileInfo.file  = fullMessage.thumbnail.get();
+            stickerPicture = true;
+        }
+    }
     if (!fileInfo.file) {
         // Unlikely error message not worth translating
         // TRANSLATOR: In-chat error message, the reason in "Could not open {0}: {1}".
@@ -3239,6 +3255,7 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     }
     bool hasFile, picture;
     getMessageFileKind(*fullMessage.message->content_, hasFile, picture);
+    picture = picture || stickerPicture;
 
     // What the message says of the file, to check it against: a photo's sizes are JPEG, and of a
     // video's other sizes nothing is said
@@ -3246,7 +3263,8 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     std::string  statedType;
     if (fullMessage.message->content_->get_id() == td::td_api::messagePhoto::ID)
         statedType = "image/jpeg";
-    else if (variant.empty() && getContentParts(*fullMessage.message->content_, parts) && parts.mimeType)
+    else if (variant.empty() && !stickerPicture && getContentParts(*fullMessage.message->content_, parts) &&
+             parts.mimeType)
         statedType = *parts.mimeType;
     MessageId   messageId    = fullMessage.messageInfo.id;
     int64_t     size         = getFileSize64(*fileInfo.file);
