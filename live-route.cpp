@@ -3,6 +3,7 @@
 #include "gpx-track.h"
 #include <fmt/format.h>
 #include <glib.h>
+#include <algorithm>
 #include <map>
 #include <utility>
 #include <vector>
@@ -25,13 +26,16 @@ static bool hasFile(const std::string &path)
 
 bool getLiveRouteEnd(const std::string &gpxPath, time_t &when)
 {
-    if (hasFile(gpxPath))
-        return getLastTrackPointTime(gpxPath, when);
+    // The later of the file's last point and memory's
+    time_t file  = 0;
+    bool   found = hasFile(gpxPath) && getLastTrackPointTime(gpxPath, file);
+    when         = file;
     auto it = g_memoryRoutes.find(gpxPath);
-    if ((it == g_memoryRoutes.end()) || it->second.empty())
-        return false;
-    when = it->second.back().when;
-    return true;
+    if ((it != g_memoryRoutes.end()) && !it->second.empty()) {
+        when  = std::max(when, it->second.back().when);
+        found = true;
+    }
+    return found;
 }
 
 #ifndef NoLibsoup
@@ -140,36 +144,39 @@ static std::string              g_base;   // http://127.0.0.1:<port>/
 static std::vector<Route>       g_routes;
 static std::vector<Waiting *>   g_waiting;
 
-// The way's points, as GPX has them: in the order they came, from its file, or else from memory
+// The way's points, as GPX has them, in the order they came: those written to its file, while the
+// conversation was logged, and those kept in memory, while it was not, together
 static std::vector<std::pair<std::string, std::string>> readPoints(const std::string &path)
 {
-    std::vector<std::pair<std::string, std::string>> points;
-    if (!hasFile(path)) {
-        auto it = g_memoryRoutes.find(path);
-        if (it != g_memoryRoutes.end())
-            for (const MemoryPoint &point: it->second)
-                points.emplace_back(point.latitude, point.longitude);
-        return points;
-    }
+    std::vector<MemoryPoint> all;
+    auto it = g_memoryRoutes.find(path);
+    if (it != g_memoryRoutes.end())
+        all = it->second;
     gchar *data = nullptr;
-    if (!g_file_get_contents(path.c_str(), &data, nullptr, nullptr))
-        return points;
-    for (const char *p = strstr(data, "<trkpt lat=\""); p; p = strstr(p + 1, "<trkpt lat=\"")) {
-        const char *lat    = p + strlen("<trkpt lat=\"");
-        const char *latEnd = strchr(lat, '"');
-        const char *lon    = latEnd ? strstr(latEnd, "lon=\"") : nullptr;
-        const char *lonEnd = lon ? strchr(lon + 5, '"') : nullptr;
-        if (!lonEnd)
-            break;
-        std::string latitude(lat, latEnd), longitude(lon + 5, lonEnd);
-        // Numbers only: what goes into the page as JSON
-        auto isNumber = [](const std::string &s) {
-            return !s.empty() && (s.find_first_not_of("-.0123456789") == std::string::npos);
-        };
-        if (isNumber(latitude) && isNumber(longitude))
-            points.emplace_back(latitude, longitude);
+    if (g_file_get_contents(path.c_str(), &data, nullptr, nullptr)) {
+        for (const char *p = strstr(data, "<trkpt lat=\""); p; p = strstr(p + 1, "<trkpt lat=\"")) {
+            const char *lat    = p + strlen("<trkpt lat=\"");
+            const char *latEnd = strchr(lat, '"');
+            const char *lon    = latEnd ? strstr(latEnd, "lon=\"") : nullptr;
+            const char *lonEnd = lon ? strchr(lon + 5, '"') : nullptr;
+            if (!lonEnd)
+                break;
+            const char *time  = strstr(lonEnd, "<time>");
+            struct tm   utc   = {};
+            time_t      when  = (time && strptime(time + 6, "%Y-%m-%dT%H:%M:%SZ", &utc)) ? timegm(&utc) : 0;
+            all.push_back({std::string(lat, latEnd), std::string(lon + 5, lonEnd), when});
+        }
+        g_free(data);
     }
-    g_free(data);
+    std::stable_sort(all.begin(), all.end(), [](const MemoryPoint &a, const MemoryPoint &b) { return a.when < b.when; });
+    std::vector<std::pair<std::string, std::string>> points;
+    // Numbers only: what goes into the page as JSON
+    auto isNumber = [](const std::string &s) {
+        return !s.empty() && (s.find_first_not_of("-.0123456789") == std::string::npos);
+    };
+    for (const MemoryPoint &point: all)
+        if (isNumber(point.latitude) && isNumber(point.longitude))
+            points.emplace_back(point.latitude, point.longitude);
     return points;
 }
 

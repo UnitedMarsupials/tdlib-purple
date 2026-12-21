@@ -16,6 +16,7 @@
 #include "gpx-track.h"
 #include "live-route.h"
 #include <algorithm>
+#include <cerrno>
 #include <map>
 #include <glib/gstdio.h>
 #include <cmath>
@@ -189,6 +190,14 @@ struct TrackPoint {
 // Points that could not be written, by their file, to be tried again with the next one: a way left
 // short would be drawn straight across what is missing
 static std::map<std::string, std::vector<TrackPoint>> g_unwrittenPoints;
+// When each way was last told where it is, written or not, as a point the same as the last is not
+static std::map<std::string, time_t> g_lastObserved;
+
+template <typename Map> static void eraseByPrefix(Map &map, const std::string &prefix)
+{
+    for (auto it = map.begin(); it != map.end();)
+        it = it->first.compare(0, prefix.size(), prefix) ? std::next(it) : map.erase(it);
+}
 
 // Whether what is said in the chat is logged: by its conversation's own switch, or by Pidgin's for a
 // conversation opened now
@@ -210,15 +219,24 @@ static bool logsChat(TdAccountData &account, const td::td_api::chat &chat)
 static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId messageId,
                             const ShownLocation &location, time_t when, bool shown = false)
 {
+    // Not for a chat deleted here, whose traces are wiped
     const td::td_api::chat *chat = account.getChat(chatId);
     if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes() || !chat ||
-        !downloadsChatMedia(account, *chat))
+        account.isChatDeleted(chatId) || !downloadsChatMedia(account, *chat))
         return;
     std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
     time_t      last = 0;
-    if (shown && getLiveRouteEnd(path, last) && (when <= last))
+    if (!getLiveRouteEnd(path, last))
+        last = 0;
+    auto observed = g_lastObserved.find(path);
+    if (observed != g_lastObserved.end())
+        last = std::max(last, observed->second);
+    if (shown && last && (when <= last))
         return;
-    if (!logsChat(account, *chat) && !g_file_test(path.c_str(), G_FILE_TEST_EXISTS)) {
+    g_lastObserved[path] = std::max(last, when);
+    // Written only while the conversation is logged; kept in memory while it is not, even where its
+    // file is there from before
+    if (!logsChat(account, *chat)) {
         addLiveRoutePoint(path, location.location->latitude_, location.location->longitude_, when);
         return;
     }
@@ -235,13 +253,24 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
                              ": %u points waiting\n", messageId.value(), (unsigned)unwritten.size());
 }
 
+void forgetLiveTracks(const std::string &pathPrefix)
+{
+    eraseByPrefix(g_unwrittenPoints, pathPrefix);
+    eraseByPrefix(g_lastObserved, pathPrefix);
+    forgetLiveRoutes(pathPrefix);
+}
+
+static void removeTrackFile(const char *path)
+{
+    if ((g_remove(path) != 0) && (errno != ENOENT))
+        purple_debug_warning(config::pluginId, "Cannot remove the route %s: %s\n", path, g_strerror(errno));
+}
+
 void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId)
 {
     std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
-    g_unwrittenPoints.erase(path);
-    forgetLiveRoutes(path);
-    if (g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
-        g_remove(path.c_str());
+    forgetLiveTracks(path);
+    removeTrackFile(path.c_str());
 }
 
 void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId)
@@ -249,15 +278,13 @@ void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId)
     gchar      *dir    = g_path_get_dirname(getTrackPath(account, chatId, MessageId::invalid).c_str());
     std::string prefix = std::to_string(chatId.value()) + "-";
     std::string start  = std::string(dir) + G_DIR_SEPARATOR_S + prefix;
-    for (auto it = g_unwrittenPoints.begin(); it != g_unwrittenPoints.end();)
-        it = it->first.compare(0, start.size(), start) ? std::next(it) : g_unwrittenPoints.erase(it);
-    forgetLiveRoutes(start);
+    forgetLiveTracks(start);
     GDir       *files = g_dir_open(dir, 0, nullptr);
     const char *name;
     while (files && (name = g_dir_read_name(files)))
         if (g_str_has_prefix(name, prefix.c_str())) {
             gchar *path = g_build_filename(dir, name, nullptr);
-            g_remove(path);
+            removeTrackFile(path);
             g_free(path);
         }
     if (files)

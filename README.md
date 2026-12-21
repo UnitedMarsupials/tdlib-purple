@@ -172,7 +172,7 @@ Building without voice call support: `-DNoVoip=True`
 
 libsoup, 3 or 2.4, whichever is found, serves the page charting a live location's route in the web browser, from 127.0.0.1 only, each route at an address of its own. Without it, or with `-DNoLibsoup=True`, a live location's moves are still told, each with its coordinates, but no route is kept or charted.
 
-A route is kept only where the chat's media are downloaded automatically, and as the conversation is: where it is logged, as a GPX file in the account's folder (`live-locations/` beside TDLib's database), readable by the user alone, surviving a restart as the log does; where it is not, in memory only, gone with the plugin. It goes as the conversation's history does: with the chat's traces, and with the account's data.
+A route is kept only where the chat's media are downloaded automatically, and as the conversation is: where it is logged, as a GPX file in the account's folder (`live-locations/` beside TDLib's database), readable by the user alone, surviving a restart as the log does; where it is not, in memory only, gone with the plugin. It goes as the conversation's history does: with the chat's traces, and with the account's data. The page charting it loads Leaflet from cdnjs.cloudflare.com, checked against the release's hashes, and OpenStreetMap's tiles from tile.openstreetmap.org, which thereby learns what part of the world is looked at, though not the route itself.
 
 Building without Pidgin's headers: `-DNoPidgin=True`. The plugin is then built against libpurple alone, and features that need Pidgin's conversation window are left out.
 

@@ -20,6 +20,14 @@ protected:
                  object_ptr<getMapThumbnailFile> mapRequest);
 };
 
+// A message come, its update made by field name
+static object_ptr<updateNewMessage> newMessageUpdate(object_ptr<message> &&message)
+{
+    auto update      = make_object<updateNewMessage>();
+    update->message_ = std::move(message);
+    return update;
+}
+
 // Telegram's map of the place: outside Pidgin's tab, as big as its thumbnails
 static object_ptr<getMapThumbnailFile> makeMapRequest(double latitude, double longitude, int32_t zoom, int64_t chatId)
 {
@@ -45,7 +53,7 @@ static object_ptr<MessageContent> makeLocation(double latitude, double longitude
 void LocationTest::receive(object_ptr<MessageContent> content, const std::string &expectedText,
                            object_ptr<getMapThumbnailFile> mapRequest)
 {
-    tgl.update(make_object<updateNewMessage>(makeMessage(
+    tgl.update(newMessageUpdate(makeMessage(
         messageId, userIds[0], chatIds[0], false, date, std::move(content)
     )));
     tgl.verifyRequest(*mapRequest);
@@ -201,7 +209,7 @@ TEST_F(LocationTest, ReplyToLocation)
 TEST_F(LocationTest, Map)
 {
     loginWithOneContact();
-    tgl.update(make_object<updateNewMessage>(makeMessage(
+    tgl.update(newMessageUpdate(makeMessage(
         messageId, userIds[0], chatIds[0], false, date, makeLocation(50.4501, 30.5234, 0)
     )));
     tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
@@ -218,7 +226,7 @@ TEST_F(LocationTest, NoMapWithoutDownloads)
 {
     purple_account_set_bool(account, "download-media", FALSE);
     loginWithOneContact();
-    tgl.update(make_object<updateNewMessage>(makeMessage(
+    tgl.update(newMessageUpdate(makeMessage(
         messageId, userIds[0], chatIds[0], false, date, makeLocation(50.4501, 30.5234, 0)
     )));
     prpl.verifyEvents(ServGotImEvent(
@@ -232,7 +240,7 @@ TEST_F(LocationTest, NoMapWithoutDownloads)
 TEST_F(LocationTest, MapComing)
 {
     loginWithOneContact();
-    tgl.update(make_object<updateNewMessage>(makeMessage(
+    tgl.update(newMessageUpdate(makeMessage(
         messageId, userIds[0], chatIds[0], false, date, makeLocation(50.4501, 30.5234, 0)
     )));
     tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
@@ -336,7 +344,7 @@ TEST_F(LocationTest, LiveRouteKept)
     ASSERT_TRUE(getLastTrackPointTime(track, last));
 
     // The message as it was first, from the chat's history
-    tgl.update(make_object<updateNewMessage>(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+    tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, date,
                                                          makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF,
                                                                       0x7FFFFFFF))));
     tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
@@ -394,4 +402,25 @@ TEST_F(LocationTest, LiveRouteNotLogged)
     wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
     EXPECT_FALSE(getLiveRouteEnd(track, end));
     setLoggingPreferred(true);
+}
+
+// Logging turned on in the middle of a live location's way: what was kept in memory before is
+// charted with what is written to its file since, in the order it came
+TEST_F(LocationTest, LiveRouteLoggingTurnedOn)
+{
+    setLoggingPreferred(false);
+    loginWithOneContact();
+    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
+                              "/live-locations/" + std::to_string(chatIds[0]) + "-11.gpx";
+    remove(track.c_str());
+    tgl.update(makeUpdateMessageContent(chatIds[0], 11, makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    setLoggingPreferred(true);
+    tgl.update(makeUpdateMessageContent(chatIds[0], 11, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    if (!canChartLiveRoutes())
+        return;
+    EXPECT_TRUE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    std::string url = serveLiveRoute(track);
+    ASSERT_FALSE(url.empty());
+    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
 }

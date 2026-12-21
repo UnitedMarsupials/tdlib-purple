@@ -24,10 +24,16 @@ bool appendTrackPoint(const std::string &path, double latitude, double longitude
     gchar *data = nullptr;
     gsize  size = 0;
     std::string track;
-    // One there but not to be read is not written over, its points lost with it
-    bool        exists = g_file_test(path.c_str(), G_FILE_TEST_EXISTS);
-    if (exists && !g_file_get_contents(path.c_str(), &data, &size, nullptr))
-        return false;
+    // One there but not to be read is not written over, its points lost with it: only one that is not
+    // there at all is begun anew
+    GError *error  = nullptr;
+    bool    exists = true;
+    if (!g_file_get_contents(path.c_str(), &data, &size, &error)) {
+        exists = !g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT);
+        g_error_free(error);
+        if (exists)
+            return false;
+    }
     if (data) {
         track.assign(data, size);
         g_free(data);
@@ -56,10 +62,12 @@ bool appendTrackPoint(const std::string &path, double latitude, double longitude
     track.insert(end, point);
     // Written whole, and put in place at once, so that a viewer never reads it half written; someone's
     // movements, for the user's eyes only
-    if (!g_file_set_contents(path.c_str(), track.c_str(), track.size(), nullptr))
-        return false;
-    g_chmod(path.c_str(), 0600);
-    return true;
+#if GLIB_CHECK_VERSION(2, 66, 0)
+    return g_file_set_contents_full(path.c_str(), track.c_str(), track.size(), G_FILE_SET_CONTENTS_CONSISTENT,
+                                    0600, nullptr);
+#else
+    return g_file_set_contents(path.c_str(), track.c_str(), track.size(), nullptr) && !g_chmod(path.c_str(), 0600);
+#endif
 }
 
 bool getLastTrackPointTime(const std::string &path, time_t &when)

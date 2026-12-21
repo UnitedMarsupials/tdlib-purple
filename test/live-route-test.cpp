@@ -130,6 +130,20 @@ TEST(LiveRoute, Served)
     EXPECT_EQ("[[50.450000,30.520000],[50.460000,30.530000]]", body(get(url + "points?after=0")));
     g_remove(other.c_str());
 
+    // A route kept in memory while its conversation was not logged, and in its file since: one route,
+    // in the order its points came
+    std::string mixed = std::string(dir) + "/mixed.gpx";
+    addLiveRoutePoint(mixed, 40.70, -74.00, 900);
+    ASSERT_TRUE(appendTrackPoint(mixed, 40.71, -74.01, 1000));
+    addLiveRoutePoint(mixed, 40.72, -74.02, 1100);
+    EXPECT_EQ("[[40.700000,-74.000000],[40.710000,-74.010000],[40.720000,-74.020000]]",
+              body(get(serveLiveRoute(mixed) + "points?after=0")));
+    time_t end = 0;
+    EXPECT_TRUE(getLiveRouteEnd(mixed, end));
+    EXPECT_EQ(1100, end);
+    forgetLiveRoutes(mixed);
+    g_remove(mixed.c_str());
+
     stopLiveRoutes();
     g_remove(gpx.c_str());
     g_rmdir(dir);

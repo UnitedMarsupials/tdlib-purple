@@ -1,5 +1,6 @@
 #include "account-removal.h"
 #include "live-route.h"
+#include "receiving.h"
 #include "format.h"
 #include "translate.h"
 #include <glib/gstdio.h>
@@ -80,7 +81,10 @@ void findData(RemovalPlan &plan)
     while (const char *name = g_dir_read_name(dir)) {
         std::string path = plan.databaseDirectory + G_DIR_SEPARATOR_S + name;
         Kind        kind = Kind::Database;
-        if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) && !g_file_test(path.c_str(), G_FILE_TEST_IS_SYMLINK))
+        // Live locations' routes, kept where the conversation's history is: with the chat logs
+        if (!strcmp(name, "live-locations"))
+            kind = Kind::Logs;
+        else if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) && !g_file_test(path.c_str(), G_FILE_TEST_IS_SYMLINK))
             kind = (std::find_if(std::begin(MediaFolders), std::end(MediaFolders), [name](const char *media) {
                        return !strcmp(media, name);
                    }) != std::end(MediaFolders))
@@ -129,8 +133,9 @@ void deleteData(void *data, PurpleRequestFields *fields)
 {
     std::unique_ptr<RemovalPlan> plan(static_cast<RemovalPlan *>(data));
     std::vector<std::string>     failures;
-    // The ways of live locations kept there are charted no more, whatever is kept there anew
-    forgetLiveRoutes(plan->databaseDirectory);
+    // The ways of live locations kept there are charted no more, whatever is kept there anew; the
+    // account's alone, not another's whose folder's name begins the same
+    forgetLiveTracks(plan->databaseDirectory + G_DIR_SEPARATOR_S);
     guint64                      freed = 0;
     bool                         any   = false;
     for (size_t kind = 0; kind < size_t(Kind::Count); kind++) {
