@@ -5,6 +5,7 @@
 #include "receiving.h"
 #include "client-utils.h"
 #include "gpx-track.h"
+#include "live-route.h"
 #include <glib.h>
 #include <clocale>
 #include <ctime>
@@ -99,8 +100,11 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     // program for GPS tracks, whatever the one the tests run on has
     setMessageLinksEnabled(true);
     overrideGpxProgramName("");
-    const std::string route = " (<a href=\"tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
-                              std::to_string(messageId) + "/route\">route</a>)";
+    // Built without libsoup, no route is kept, nor linked to: the moves are told by their coordinates
+    const bool        charted = canChartLiveRoutes();
+    const std::string route   = !charted ? std::string() :
+                                " (<a href=\"tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                                std::to_string(messageId) + "/route\">route</a>)";
     remove(track.c_str());
     receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
             "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
@@ -146,11 +150,19 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " stopped sharing the live location from " +
         sentAt + ": <a href=\"file://geo:50.450300,30.523600\">50.450300, 30.523600</a>" +
-        route.substr(0, route.size() - 1) + ", <a href=\"file://" + makeFileUri(track) + "\">in GpsPrune</a>)",
+        (charted ? route.substr(0, route.size() - 1) + ", <a href=\"file://" + makeFileUri(track) +
+                   "\">in GpsPrune</a>)"
+                 : std::string()),
         PURPLE_MESSAGE_SYSTEM, editDate
     ));
     tgl.verifyNoRequests();
 
+    setMessageLinksEnabled(false);
+    overrideGpxProgramName(nullptr);
+    if (!charted) {
+        EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+        return;
+    }
     // The move let be within the minute is in it too
     gchar *data = nullptr;
     ASSERT_TRUE(g_file_get_contents(track.c_str(), &data, nullptr, nullptr));
@@ -162,8 +174,6 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200", "50.450400", "50.450300"}), points);
     EXPECT_NE(std::string::npos, gpx.find("</trkseg></trk>\n</gpx>\n"));
     remove(track.c_str());
-    setMessageLinksEnabled(false);
-    overrideGpxProgramName(nullptr);
 }
 
 TEST_F(LocationTest, ReplyToLocation)

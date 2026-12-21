@@ -39,7 +39,10 @@ static void startRequest(Request &request, const std::string &url)
     std::string rest = url.substr(strlen("http://127.0.0.1:"));
     guint16     port = atoi(rest.c_str());
     std::string path = rest.substr(rest.find('/'));
+    // Straight to 127.0.0.1: GLib's proxy resolver, libproxy's, is not to be asked, as its JavaScript
+    // engine, duktape, trips valgrind
     GSocketClient *client = g_socket_client_new();
+    g_socket_client_set_enable_proxy(client, FALSE);
     request.connection = g_socket_client_connect_to_host(client, "127.0.0.1", port, nullptr, nullptr);
     g_object_unref(client);
     ASSERT_NE(nullptr, request.connection);
