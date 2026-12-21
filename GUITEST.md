@@ -797,8 +797,10 @@ minute or two.
   closer than the location's.
 * The coordinates still open the desktop's map, through the `file://geo:` link; the map itself is
   only a picture.
-* Stopping the live location says so in a notice, with its last coordinates and no new map: the
-  map stays at where it was first shared, as moving is not shown.
+* Walk with the phone while the live location is shared: a notice says it moved, with the new
+  coordinates, at most once a minute, and the message is written over in place with them and a
+  new map, not logged again. Stopping it says so in a notice, with its last coordinates, whenever
+  it comes. A tab where the message has been trimmed away gets the notices only.
 * With "Download media automatically" off for the group, in its menu, another location comes with
   no map, and no `Asking for a map` in the log.
 * Log: `Asking for a map for message <id>` for each.

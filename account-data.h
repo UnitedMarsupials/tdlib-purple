@@ -384,6 +384,7 @@ struct ShownMessage {
     bool        outgoing    = false;
     bool        deletedHere = false; // asked to be, from this client: by us, then
     time_t      timestamp = 0;
+    time_t      moved     = 0; // when a live location's move was last shown, if it was
     // Who gave which reaction, as far as anyone has been named, and whether it was us
     std::map<std::string, bool> reactions;
     // Those giving each reaction now, by its key: as many as are named, the latest first, all once

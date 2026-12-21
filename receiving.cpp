@@ -282,7 +282,7 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
         case td::td_api::messageLiveLocation::ID:
 #endif
         {
-            // A live location moves all the time, which is no edit; that it no longer does is shown
+            // A live location's moves are shown as edits, as is its stopping
             ShownLocation location;
             // TRANSLATOR: What a message is, as in "reacted with 👍 to location from 12:00".
             result.kind = _("location");
@@ -291,6 +291,8 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
                     result.content = makeLocationText(location);
                 else if (isStoppedLiveLocation(location))
                     result.content = "stopped";
+                else
+                    result.content = makeLocationLink(*location.location);
             }
             break;
         }
@@ -1968,7 +1970,15 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
     ShownLocation location;
     std::string   notice;
     bool          complete = true;
-    if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
+    if (getShownLocation(content, location) && (location.livePeriod != 0) && !isStoppedLiveLocation(location)) {
+        std::string link = makeLocationLink(*location.location);
+        if (anonymous)
+            // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+            notice = formatMessage(_("The live location from {0} moved: {1}"), {sentAt, link});
+        else
+            // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+            notice = formatMessage(_("{0} moved the live location from {1}: {2}"), {sender, sentAt, link});
+    } else if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
         std::string link = makeLocationLink(*location.location);
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
@@ -3801,8 +3811,9 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
     IncomingMessage fullMessage;
     makeFullMessage(*chat, std::move(message), fullMessage, account);
     fullMessage.editedMessageTime     = edit.messageTime;
-    // A live location stopped, the one edit of a place, is said in a notice, with no map
-    fullMessage.mapWaited             = false;
+    // A live location moved or stopped, the one edit of a place, is said in a notice; its map is
+    // drawn anew only where the message is written over
+    fullMessage.mapWaited             = fullMessage.mapWaited && replacing;
     fullMessage.captionOnly           = edit.captionOnly;
     fullMessage.replacing             = replacing;
     fullMessage.formattingOnly        = edit.formattingOnly;
@@ -3829,6 +3840,8 @@ static void showPendingEdit(TdAccountData &account, ChatId chatId, MessageId mes
         requestEditedMessage(account, edit);
 }
 
+enum { LIVE_LOCATION_MOVE_INTERVAL = 60 }; // seconds
+
 void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::MessageContent> content)
 {
@@ -3839,6 +3852,17 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
 
     ShownMessage editedMessage;
     getShownContent(*content, editedMessage);
+    // A live location may move every few seconds: shown once a minute at most, each move with a new
+    // map. The one shown after is the latest; its stopping is shown whenever it comes.
+    ShownLocation location;
+    bool moved = getShownLocation(*content, location) && (location.livePeriod != 0) &&
+                 !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
+    time_t now = time(nullptr);
+    if (moved && (now - shownMessage->moved < LIVE_LOCATION_MOVE_INTERVAL)) {
+        purple_debug_misc(config::pluginId, "Live location %" G_GINT64_FORMAT " moved again within a minute\n",
+                          messageId.value());
+        return;
+    }
     // A file of ours, uploaded as the message is sent, is the same, only known by its remote
     // identifier from then on
     bool uploaded = g_str_has_prefix(shownMessage->file.c_str(), LOCAL_FILE_KEY) && !editedMessage.file.empty();
@@ -3866,6 +3890,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
     editedMessage.deletedHere = shownMessage->deletedHere;
+    editedMessage.moved       = moved ? now : shownMessage->moved;
     // Edits leave reactions be
     editedMessage.reactions = shownMessage->reactions;
     editedMessage.givers    = shownMessage->givers;

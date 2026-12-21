@@ -3034,3 +3034,11 @@ msgstr "Внутрішній ідентифікатор"
 #~ "Telegram і в журналі Pidgin, теж буде видалено. Групу чи канал, що "
 #~ "належить комусь іншому, буде покинуто, а не приєднану — лише прибрано зі "
 #~ "списку контактів."
+
+#. TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+msgid "The live location from {0} moved: {1}"
+msgstr "Геопозиція з повідомлення від {0} змінилася: {1}"
+
+#. TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+msgid "{0} moved the live location from {1}: {2}"
+msgstr "Геопозиція {0} з повідомлення від {1} змінилася: {2}"

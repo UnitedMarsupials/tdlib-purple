@@ -83,20 +83,39 @@ TEST_F(LocationTest, Venue)
             makeMapRequest(50.4501, 30.5234, 16, chatIds[0]));
 }
 
-TEST_F(LocationTest, LiveLocationStopped)
+TEST_F(LocationTest, LiveLocationMovedAndStopped)
 {
     loginWithOneContact();
     receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
             "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
             makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
 
-    // Moving is no edit
+    // Moving is said, as of the message fetched again
     tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
                                                  makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    object_ptr<message> moved = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                            makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF));
+    moved->edit_date_ = editDate - 50;
+    tgl.reply(std::move(moved));
+    char sentAt[80];
+    time_t timestamp = date;
+    strftime(sentAt, sizeof(sentAt), "%x %X", localtime(&timestamp));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0),
+        userFirstNames[0] + " " + userLastNames[0] + " moved the live location from " + sentAt +
+        ": <a href=\"file://geo:50.450200,30.523500\">50.450200, 30.523500</a>",
+        PURPLE_MESSAGE_SYSTEM, editDate - 50
+    ));
+    tgl.verifyNoRequests();
+
+    // ...but not again within a minute
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                                 makeLocation(50.4504, 30.5237, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 
-    // ...but stopping is
+    // Stopping is said whenever it comes
     tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
                                                  makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0)));
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
@@ -105,9 +124,6 @@ TEST_F(LocationTest, LiveLocationStopped)
     stopped->edit_date_ = editDate;
     tgl.reply(std::move(stopped));
 
-    char sentAt[80];
-    time_t timestamp = date;
-    strftime(sentAt, sizeof(sentAt), "%x %X", localtime(&timestamp));
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " stopped sharing the live location from " +
