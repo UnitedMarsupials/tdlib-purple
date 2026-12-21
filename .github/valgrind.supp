@@ -33,3 +33,70 @@
    ...
    fun:_Z13guessMimeType*
 }
+
+# GObject keeps for good what a class makes as it is first used, as GIO's socket classes are by
+# the route server's test: their properties' specs, and GIO's table of connection types. Made once
+# per process, however often the test runs, and reachable only through tables valgrind cannot follow
+{
+   gobject-class-init
+   Memcheck:Leak
+   match-leak-kinds: definite,possible
+   fun:*alloc
+   ...
+   fun:g_type_class_get
+}
+{
+   gio-connection-factory-types
+   Memcheck:Leak
+   match-leak-kinds: definite,possible
+   fun:*alloc
+   ...
+   fun:g_socket_connection_factory_register_type
+}
+{
+   gio-default-resolver-possible
+   Memcheck:Leak
+   match-leak-kinds: possible
+   fun:*alloc
+   ...
+   fun:g_resolver_get_default
+}
+
+# FreeBSD's struct sockaddr has sa_len, which GIO leaves unset, the kernel taking the length given
+# instead
+{
+   gio-bind-sa_len
+   Memcheck:Param
+   socketcall.bind(my_addr.sa_len)
+   fun:bind
+   ...
+   fun:g_socket_bind
+}
+{
+   gio-connect-sa_len
+   Memcheck:Param
+   socketcall.connect(serv_addr.sa_len)
+   fun:*connect
+   ...
+   fun:g_socket_connect
+}
+# Its types registered as they are first used, and its own setup as the library is loaded: once per
+# process too
+{
+   gobject-type-registration
+   Memcheck:Leak
+   match-leak-kinds: definite,possible
+   fun:*alloc
+   ...
+   fun:g_type_register_*
+}
+{
+   gobject-load-time-init
+   Memcheck:Leak
+   match-leak-kinds: possible
+   fun:*alloc
+   ...
+   obj:*/libgobject-2.0.so*
+   ...
+   obj:*/ld-elf.so*
+}
