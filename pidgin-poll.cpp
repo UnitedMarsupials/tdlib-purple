@@ -87,6 +87,10 @@ struct PollWidgets {
     bool                     voted = false; // for any of them
     GtkWidget               *vote  = nullptr;
     GtkWidget               *entry = nullptr;
+    std::vector<std::string> texts;     // of the answers, as shown
+    // An answer added, and the answers there were then, until the poll comes back with it
+    std::string              submitted;
+    std::vector<std::string> textsThen;
 };
 
 // Which answer a widget is for
@@ -178,6 +182,8 @@ static void addClicked(GtkWidget *, gpointer data)
     if (text.find_first_not_of(" \t") == std::string::npos)
         return;
     // Left in its field until the poll comes back with it, so that one refused need not be typed again
+    poll->submitted = text;
+    poll->textsThen = poll->texts;
     act(poll, PollAction::AddOption, {}, text);
 }
 
@@ -231,6 +237,8 @@ static std::string getInputKey(const PollWidgets *poll, size_t i)
 struct PendingInput {
     std::map<std::string, bool> ticked;
     std::string                 entry;
+    std::string                 submitted;
+    std::vector<std::string>    textsThen;
 };
 
 static PendingInput getPendingInput(PurpleConversation *conv, MessageId messageId)
@@ -245,6 +253,8 @@ static PendingInput getPendingInput(PurpleConversation *conv, MessageId messageI
             pending.ticked[getInputKey(old, i)] = isTicked(old, i);
     if (old->entry)
         pending.entry = p_gtk_entry_get_text(reinterpret_cast<GtkEntry *>(old->entry));
+    pending.submitted = old->submitted;
+    pending.textsThen = old->textsThen;
     return pending;
 }
 
@@ -256,11 +266,20 @@ static void restorePendingInput(PollWidgets *poll, const PendingInput &pending, 
         if (it != pending.ticked.end())
             p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(poll->checks[i]), it->second);
     }
-    // An answer typed and added is in the poll now, and gone from its field
-    bool added = std::any_of(shown.options.begin(), shown.options.end(),
-                             [&pending](const ShownPollOption &option) { return option.text == pending.entry; });
+    // The answer added, still in its field, is in the poll now, as it was not before: gone from the field.
+    // Text that happens to be an answer's already is left be.
+    bool added = !pending.submitted.empty() && (pending.entry == pending.submitted) &&
+                 std::any_of(shown.options.begin(), shown.options.end(),
+                             [&pending](const ShownPollOption &option) { return option.text == pending.submitted; }) &&
+                 (std::find(pending.textsThen.begin(), pending.textsThen.end(), pending.submitted) ==
+                  pending.textsThen.end());
     if (poll->entry && !pending.entry.empty() && !added)
         p_gtk_entry_set_text(reinterpret_cast<GtkEntry *>(poll->entry), pending.entry.c_str());
+    // Still waited for, as the poll is drawn again before Telegram answers
+    if (!added) {
+        poll->submitted = pending.submitted;
+        poll->textsThen = pending.textsThen;
+    }
     updateVoteButton(poll);
 }
 
@@ -351,6 +370,8 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
     // All in one box, at one place in the tab, which keeps what the poll's widgets share
     GtkWidget   *box  = p_gtk_vbox_new(FALSE, 2);
     PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, {}, false, nullptr, nullptr};
+    for (const ShownPollOption &option: shown.options)
+        poll->texts.push_back(option.text);
     p_g_object_set_data_full(reinterpret_cast<GObject *>(box), "tdlib-purple-poll", poll, deletePollWidgets);
     GtkWidget *group = nullptr;
     for (const ShownPollOption &option: shown.options)

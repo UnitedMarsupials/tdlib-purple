@@ -634,6 +634,8 @@ public:
     // The id a message sent goes by once it is, where it went by another while being sent, as the
     // links in its showing do
     MessageId                  getSentMessageId(ChatId chatId, MessageId messageId) const;
+    // Whether the message is one of ours that Telegram has confirmed as sent, by the id it got then
+    bool                       isConfirmedSent(ChatId chatId, MessageId messageId) const;
     void                       addPendingEdit(const PendingEdit &edit);
     bool                       extractPendingEdit(ChatId chatId, MessageId messageId, PendingEdit &edit);
     void                       addUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &&sent);

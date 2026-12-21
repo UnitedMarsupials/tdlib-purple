@@ -1237,6 +1237,14 @@ MessageId TdAccountData::getSentMessageId(ChatId chatId, MessageId messageId) co
     return (it != m_sentMessageIds.end()) ? it->second : messageId;
 }
 
+bool TdAccountData::isConfirmedSent(ChatId chatId, MessageId messageId) const
+{
+    for (const auto &sent: m_sentMessageIds)
+        if ((sent.first.first == chatId) && (sent.second == messageId))
+            return true;
+    return false;
+}
+
 void TdAccountData::renameShownMessage(ChatId chatId, MessageId oldId, MessageId newId)
 {
     m_sentMessageIds[ShownMessageKey(chatId, oldId)] = newId;

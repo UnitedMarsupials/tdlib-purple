@@ -2516,8 +2516,11 @@ static void showPollMessage(TdAccountData &account, const td::td_api::chat &chat
         return;
     }
     ShownPoll   shown = makeShownPoll(*content.poll_, messageInfo.outgoing, content.can_add_option_, account);
-    // Not to be voted in, stopped or added to until it is sent, if ever: it is shown again then
-    if (messageInfo.sentLocally) {
+    // Not to be voted in, stopped or added to until it is sent, if ever: it is shown again then. A copy
+    // taken before Telegram confirmed it still says it is being sent; the id it got then says it was.
+    ChatId chatId = getId(chat);
+    if (messageInfo.sentLocally &&
+        !account.isConfirmedSent(chatId, account.getSentMessageId(chatId, messageInfo.id))) {
         shown.canVote = shown.canRetract = shown.canStop = shown.canAddOption = false;
         for (ShownPollOption &option: shown.options)
             option.canDelete = false;
@@ -2589,10 +2592,17 @@ std::vector<MessageId> getShownPollMessages(const TdAccountData &account, ChatId
 
 void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &messages)
 {
-    for (const auto &message: messages.messages_)
-        if (message && message->content_ && (message->content_->get_id() == td::td_api::messagePoll::ID))
-            updatePollMessage(account, getChatId(*message), getId(*message),
-                              static_cast<const td::td_api::messagePoll &>(*message->content_));
+    for (const auto &message: messages.messages_) {
+        if (!message || !message->content_ || (message->content_->get_id() != td::td_api::messagePoll::ID))
+            continue;
+        ChatId chatId = getChatId(*message);
+        // Still being sent, or failed to be: left as shown, its controls off
+        if (message->sending_state_ &&
+            !account.isConfirmedSent(chatId, account.getSentMessageId(chatId, getId(*message))))
+            continue;
+        updatePollMessage(account, chatId, getId(*message),
+                          static_cast<const td::td_api::messagePoll &>(*message->content_));
+    }
 }
 #else
 void updatePoll(TdAccountData &, const td::td_api::poll &)
