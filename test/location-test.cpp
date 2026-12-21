@@ -358,9 +358,11 @@ TEST_F(LocationTest, LiveRouteKept)
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 
-    // Deleted, its way goes too
+    // Deleted, its way stays, as its lines in the log do, unless they are wiped
     tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
     prpl.discardEvents();
+    EXPECT_TRUE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
     EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
 }
 
@@ -374,4 +376,22 @@ TEST_F(LocationTest, NoRouteWithoutDownloads)
     remove(track.c_str());
     tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
     EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+}
+
+// In a conversation not logged, a live location's way is kept in memory only, as the rest of the
+// conversation is: charted all the same, written nowhere, gone with the plugin
+TEST_F(LocationTest, LiveRouteNotLogged)
+{
+    setLoggingPreferred(false);
+    loginWithOneContact();
+    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
+                              "/live-locations/" + std::to_string(chatIds[0]) + "-9.gpx";
+    remove(track.c_str());
+    tgl.update(makeUpdateMessageContent(chatIds[0], 9, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    time_t end = 0;
+    EXPECT_EQ(canChartLiveRoutes(), getLiveRouteEnd(track, end));
+    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
+    EXPECT_FALSE(getLiveRouteEnd(track, end));
+    setLoggingPreferred(true);
 }

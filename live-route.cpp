@@ -1,5 +1,38 @@
 #include "live-route.h"
 #include "buildopt.h"
+#include "gpx-track.h"
+#include <fmt/format.h>
+#include <glib.h>
+#include <map>
+#include <utility>
+#include <vector>
+
+namespace {
+// A point as charted: its coordinates as GPX writes them, and when it was
+struct MemoryPoint {
+    std::string latitude, longitude;
+    time_t      when;
+};
+}
+
+// The ways not written to a file, by the name it would have
+static std::map<std::string, std::vector<MemoryPoint>> g_memoryRoutes;
+
+static bool hasFile(const std::string &path)
+{
+    return g_file_test(path.c_str(), G_FILE_TEST_EXISTS);
+}
+
+bool getLiveRouteEnd(const std::string &gpxPath, time_t &when)
+{
+    if (hasFile(gpxPath))
+        return getLastTrackPointTime(gpxPath, when);
+    auto it = g_memoryRoutes.find(gpxPath);
+    if ((it == g_memoryRoutes.end()) || it->second.empty())
+        return false;
+    when = it->second.back().when;
+    return true;
+}
 
 #ifndef NoLibsoup
 
@@ -107,10 +140,17 @@ static std::string              g_base;   // http://127.0.0.1:<port>/
 static std::vector<Route>       g_routes;
 static std::vector<Waiting *>   g_waiting;
 
-// The way's points, as GPX has them: in the order they came
+// The way's points, as GPX has them: in the order they came, from its file, or else from memory
 static std::vector<std::pair<std::string, std::string>> readPoints(const std::string &path)
 {
     std::vector<std::pair<std::string, std::string>> points;
+    if (!hasFile(path)) {
+        auto it = g_memoryRoutes.find(path);
+        if (it != g_memoryRoutes.end())
+            for (const MemoryPoint &point: it->second)
+                points.emplace_back(point.latitude, point.longitude);
+        return points;
+    }
     gchar *data = nullptr;
     if (!g_file_get_contents(path.c_str(), &data, nullptr, nullptr))
         return points;
@@ -368,8 +408,16 @@ void liveRouteUpdated(const std::string &gpxPath)
         answer(waiting);
 }
 
+void addLiveRoutePoint(const std::string &gpxPath, double latitude, double longitude, time_t when)
+{
+    g_memoryRoutes[gpxPath].push_back({fmt::format("{:.6f}", latitude), fmt::format("{:.6f}", longitude), when});
+    liveRouteUpdated(gpxPath);
+}
+
 void forgetLiveRoutes(const std::string &pathPrefix)
 {
+    for (auto it = g_memoryRoutes.begin(); it != g_memoryRoutes.end();)
+        it = it->first.compare(0, pathPrefix.size(), pathPrefix) ? std::next(it) : g_memoryRoutes.erase(it);
     // Pages waiting for points of a way that is no more are let go, with nothing
     std::vector<Waiting *> gone;
     for (Waiting *waiting: g_waiting)
@@ -399,6 +447,7 @@ void stopLiveRoutes()
     }
     g_server = nullptr;
     g_routes.clear();
+    g_memoryRoutes.clear();
 }
 
 #else
@@ -417,8 +466,14 @@ void liveRouteUpdated(const std::string &)
 {
 }
 
-void forgetLiveRoutes(const std::string &)
+void addLiveRoutePoint(const std::string &, double, double, time_t)
 {
+}
+
+void forgetLiveRoutes(const std::string &pathPrefix)
+{
+    for (auto it = g_memoryRoutes.begin(); it != g_memoryRoutes.end();)
+        it = it->first.compare(0, pathPrefix.size(), pathPrefix) ? std::next(it) : g_memoryRoutes.erase(it);
 }
 
 void stopLiveRoutes()

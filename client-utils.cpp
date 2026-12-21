@@ -904,6 +904,8 @@ void wipeChatTraces(PurpleAccount *purpleAccount, ChatId chatId, const std::stri
     if (chatId.valid()) {
         std::string setting = lastMessageSetting(chatId);
         purple_account_remove_setting(purpleAccount, setting.c_str());
+        // Its live locations' ways, as its log
+        wipeChatLiveTracks(purpleAccount, chatId);
     }
 
     gchar      *logDir = purple_log_get_log_dir((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM,

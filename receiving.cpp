@@ -190,10 +190,23 @@ struct TrackPoint {
 // short would be drawn straight across what is missing
 static std::map<std::string, std::vector<TrackPoint>> g_unwrittenPoints;
 
+// Whether what is said in the chat is logged: by its conversation's own switch, or by Pidgin's for a
+// conversation opened now
+static bool logsChat(TdAccountData &account, const td::td_api::chat &chat)
+{
+    PurpleConversation *conv = findMessageConversation(account, chat);
+    if (conv)
+        return purple_conversation_is_logging(conv);
+    bool im = chat.type_ && ((chat.type_->get_id() == td::td_api::chatTypePrivate::ID) ||
+                             (chat.type_->get_id() == td::td_api::chatTypeSecret::ID));
+    return purple_prefs_get_bool(im ? "/purple/logging/log_ims" : "/purple/logging/log_chats");
+}
+
 // Each point a live location is told to be at, moves let be by the minute included, for its way. As
 // a message is shown, its place only if it is newer than the way's end: an older one shown again,
 // after the moves since, is not. Someone's movements are kept only where the chat's media are fetched
-// unasked, as its map is, and only to be charted.
+// unasked, as its map is, and only to be charted: in a file where the chat is logged, its history kept,
+// and in memory only otherwise, gone with the rest of the conversation.
 static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId messageId,
                             const ShownLocation &location, time_t when, bool shown = false)
 {
@@ -203,8 +216,12 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
         return;
     std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
     time_t      last = 0;
-    if (shown && getLastTrackPointTime(path, last) && (when <= last))
+    if (shown && getLiveRouteEnd(path, last) && (when <= last))
         return;
+    if (!logsChat(account, *chat) && !g_file_test(path.c_str(), G_FILE_TEST_EXISTS)) {
+        addLiveRoutePoint(path, location.location->latitude_, location.location->longitude_, when);
+        return;
+    }
     std::vector<TrackPoint> &unwritten = g_unwrittenPoints[path];
     unwritten.push_back({location.location->latitude_, location.location->longitude_, when});
     while (!unwritten.empty() &&
@@ -218,8 +235,7 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
                              ": %u points waiting\n", messageId.value(), (unsigned)unwritten.size());
 }
 
-// Its message deleted, the way it kept goes with it, and its page's address leads nowhere
-static void forgetLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId)
+void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId)
 {
     std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
     g_unwrittenPoints.erase(path);
@@ -228,19 +244,42 @@ static void forgetLiveTrack(TdAccountData &account, ChatId chatId, MessageId mes
         g_remove(path.c_str());
 }
 
+void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId)
+{
+    gchar      *dir    = g_path_get_dirname(getTrackPath(account, chatId, MessageId::invalid).c_str());
+    std::string prefix = std::to_string(chatId.value()) + "-";
+    std::string start  = std::string(dir) + G_DIR_SEPARATOR_S + prefix;
+    for (auto it = g_unwrittenPoints.begin(); it != g_unwrittenPoints.end();)
+        it = it->first.compare(0, start.size(), start) ? std::next(it) : g_unwrittenPoints.erase(it);
+    forgetLiveRoutes(start);
+    GDir       *files = g_dir_open(dir, 0, nullptr);
+    const char *name;
+    while (files && (name = g_dir_read_name(files)))
+        if (g_str_has_prefix(name, prefix.c_str())) {
+            gchar *path = g_build_filename(dir, name, nullptr);
+            g_remove(path);
+            g_free(path);
+        }
+    if (files)
+        g_dir_close(files);
+    g_free(dir);
+}
+
 // " (route)", charting the way kept, where it can be: through a link of the plugin's own, as the
 // address it is served at changes with each start
 static std::string makeRouteLink(PurpleAccount *account, ChatId chatId, MessageId messageId)
 {
     std::string path = getTrackPath(account, chatId, messageId);
-    if (!canChartLiveRoutes() || !messageLinksEnabled() || !g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
+    time_t      end  = 0;
+    if (!canChartLiveRoutes() || !messageLinksEnabled() || !getLiveRouteEnd(path, end))
         return std::string();
     // TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
     std::string links = "<a href=\"" + escapeForDisplay(makeMessageLink(account, chatId, messageId, ROUTE_VARIANT)) +
                         "\">" + std::string(_("route")) + "</a>";
     // The way so far in the desktop's own program for GPS tracks, where it has one: none follows a file
     // as it grows, but it may do more with it than the page
-    std::string program = getGpxProgramName();
+    // Only a way kept in a file, as the conversation is logged, is there for another program to open
+    std::string program = g_file_test(path.c_str(), G_FILE_TEST_EXISTS) ? getGpxProgramName() : std::string();
     if (!program.empty())
         // TRANSLATOR: In-chat notification, after "route": a link opening the way so far in the program named, as "in GpsPrune"
         links += ", <a href=\"" + escapeForDisplay(makeFileLinkTarget(path)) + "\">" +
@@ -4128,8 +4167,6 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
 
     for (unsigned i = 0; i < update.message_ids_.size(); i++) {
         MessageId     messageId    = getMessageId(update, i);
-        // Shown in this session or not
-        forgetLiveTrack(account, chatId, messageId);
         ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
         if (!shownMessage)
             continue;

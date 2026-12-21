@@ -30,6 +30,10 @@ std::string escapeForDisplay(const std::string &text);
 std::string makeFileUri(const std::string &filePath);
 // The GPX file a live location's way is kept in, as it is charted
 std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId);
+// A live location's way, from its file or memory, wiped as its message is from the log, by request,
+// its page's address leading nowhere from then on; or all the ways of a chat whose traces are wiped
+void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId);
+void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId);
 void sendConversationReadReceipts(TdAccountData &account, PurpleConversation *conv);
 void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &message,
                      const char *text, const char *notification, uint32_t extraFlags = 0);
