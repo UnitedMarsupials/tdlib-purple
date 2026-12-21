@@ -5,6 +5,7 @@
 #include "buildopt.h"
 #include "client-utils.h"
 #include "pidgin-ui.h"
+#include "poll-draft.h"
 #include <td/telegram/Client.h>
 #include <purple.h>
 #include <functional>
@@ -213,6 +214,13 @@ public:
     static std::string getReportLabel(const std::string &name);
     // The chat's name, a person's as their buddy has it
     std::string getChatTitle(ChatId chatId);
+    // Whether a poll may be sent to the chat: a group's or channel's that takes them, a bot's, or
+    // Saved Messages
+    bool canSendPoll(ChatId chatId) const;
+    // A window to make a poll in, sent to the chat once made
+    void createPoll(ChatId chatId);
+    // Why it cannot be sent, or nothing if it is
+    std::string sendPoll(ChatId chatId, const PollDraft &draft);
     // Whether the chat is muted in Telegram's apps
     bool isChatMuted(ChatId chatId) const { return m_data.isChatMuted(chatId); }
     // The private chat with the user, if there is one
