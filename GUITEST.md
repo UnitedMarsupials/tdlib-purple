@@ -800,13 +800,14 @@ minute or two.
 * Walk with the phone while the live location is shared: a notice says it moved, with the new
   coordinates, at most once a minute, and the message is written over in place with them and a
   new map, not logged again. Stopping it says so in a notice, with its last coordinates, whenever
-  it comes. A tab where the message has been trimmed away gets the notices only. Each notice ends
-  with "(route)", which opens the web browser on the way so far, a line on a map ending in a dot,
+  it comes. A tab where the message has been trimmed away gets the notices only. Built with libsoup
+  (the configure output does not say "will not be charted"), each notice ends with "(route)", which opens the web browser on the way so far, a line on a map ending in a dot,
   which moves on as the location does, the map fitted to it until it is moved by hand. After
   Pidgin is restarted, "(route)" still opens it. Log: `Serving routes on 127.0.0.1:<port>`.
   With a GPX program as the desktop's handler of `application/gpx+xml` (`xdg-mime default
   gpsprune.desktop application/gpx+xml`), "in GpsPrune" follows "route", opening the way so far
-  in it; with a web browser as the handler, as GIO may fall back on for XML, nothing follows.
+  in it; with a web browser as the handler, as GIO may fall back on for XML, nothing follows. Built
+  without libsoup, the notices have the coordinates alone, with no "(route)".
 * With "Download media automatically" off for the group, in its menu, another location comes with
   no map, and no `Asking for a map` in the log.
 * Log: `Asking for a map for message <id>` for each.

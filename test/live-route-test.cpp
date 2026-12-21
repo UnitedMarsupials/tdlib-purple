@@ -13,9 +13,20 @@ namespace {
 // once the server has closed the connection
 struct Request {
     GSocketConnection *connection = nullptr;
+    GCancellable      *cancel     = g_cancellable_new();
     std::string        reply;
     bool               done = false;
     char               buffer[4096];
+    // A read still under way is called off, and its callback let run, before this is gone
+    ~Request()
+    {
+        g_cancellable_cancel(cancel);
+        while (connection && !done)
+            g_main_context_iteration(nullptr, TRUE);
+        if (connection)
+            g_object_unref(connection);
+        g_object_unref(cancel);
+    }
 };
 }
 
@@ -29,7 +40,7 @@ static void readMore(GObject *stream, GAsyncResult *result, gpointer data)
     }
     request->reply.append(request->buffer, size);
     g_input_stream_read_async(G_INPUT_STREAM(stream), request->buffer, sizeof(request->buffer), G_PRIORITY_DEFAULT,
-                              nullptr, readMore, request);
+                              request->cancel, readMore, request);
 }
 
 // "http://127.0.0.1:<port>/<path>" asked for, and the loop turned until answered, or only so many
@@ -50,8 +61,8 @@ static void startRequest(Request &request, const std::string &url)
     GOutputStream *out = g_io_stream_get_output_stream(G_IO_STREAM(request.connection));
     ASSERT_TRUE(g_output_stream_write_all(out, head.data(), head.size(), nullptr, nullptr, nullptr));
     GInputStream *in = g_io_stream_get_input_stream(G_IO_STREAM(request.connection));
-    g_input_stream_read_async(in, request.buffer, sizeof(request.buffer), G_PRIORITY_DEFAULT, nullptr, readMore,
-                              &request);
+    g_input_stream_read_async(in, request.buffer, sizeof(request.buffer), G_PRIORITY_DEFAULT, request.cancel,
+                              readMore, &request);
 }
 
 static void turnLoop(Request &request, int times)
@@ -66,8 +77,6 @@ static std::string get(const std::string &url)
     startRequest(request, url);
     turnLoop(request, 5000);
     EXPECT_TRUE(request.done);
-    if (request.connection)
-        g_object_unref(request.connection);
     return request.reply;
 }
 
@@ -92,12 +101,13 @@ TEST(LiveRoute, Served)
 
     std::string page = get(url);
     EXPECT_EQ(0u, page.find("HTTP/1.0 200")) << page.substr(0, 40);
-    EXPECT_NE(std::string::npos, page.find("leaflet.js"));
+    EXPECT_NE(std::string::npos, page.find("leaflet.js\" integrity=\"sha512-"));
+    EXPECT_NE(std::string::npos, page.find("<title>Route</title>"));
     EXPECT_EQ("[[50.450000,30.520000]]", body(get(url + "points?after=0")));
 
     // Nothing to be had under another token, or by a file's name
     std::string base = url.substr(0, url.find('/', strlen("http://127.0.0.1:")));
-    EXPECT_EQ(0u, get(base + "/wrong/r0/").find("HTTP/1.0 404"));
+    EXPECT_EQ(0u, get(base + "/wrong/").find("HTTP/1.0 404"));
     EXPECT_EQ(0u, get(url + "../../etc/passwd").find("HTTP/1.0 404"));
 
     // Held until a point is added
@@ -110,7 +120,15 @@ TEST(LiveRoute, Served)
     turnLoop(waiting, 5000);
     EXPECT_TRUE(waiting.done);
     EXPECT_EQ("[[50.450000,30.520000],[50.460000,30.530000]]", body(waiting.reply));
-    g_object_unref(waiting.connection);
+
+    // Another route has an address of its own, which the first one's does not reach
+    std::string other = std::string(dir) + "/drive.gpx";
+    ASSERT_TRUE(appendTrackPoint(other, 48.85, 2.35, 1000));
+    std::string otherUrl = serveLiveRoute(other);
+    EXPECT_NE(url, otherUrl);
+    EXPECT_EQ("[[48.850000,2.350000]]", body(get(otherUrl + "points?after=0")));
+    EXPECT_EQ("[[50.450000,30.520000],[50.460000,30.530000]]", body(get(url + "points?after=0")));
+    g_remove(other.c_str());
 
     stopLiveRoutes();
     g_remove(gpx.c_str());

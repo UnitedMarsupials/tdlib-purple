@@ -68,6 +68,12 @@ elseif (NOT NoPidgin AND NOT DEFINED Pidgin_INCLUDE_DIRS)
     message(FATAL_ERROR "Without pkg-config, give Pidgin's headers (and GTK's) in -DPidgin_INCLUDE_DIRS, "
                         "or build without them: -DNoPidgin=True")
 endif (NOT NoPkgConfig)
+# Without pkg-config, libsoup is used only where its headers and libraries are given
+if (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
+    message(STATUS "Without pkg-config, and with no -DSoup_INCLUDE_DIRS and -DSoup_LIBRARIES: live locations' "
+                   "routes will not be charted")
+    set(NoLibsoup TRUE)
+endif (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
 
 link_directories(${Purple_LIBRARY_DIRS} ${Soup_LIBRARY_DIRS})
 

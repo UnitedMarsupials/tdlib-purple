@@ -241,10 +241,15 @@ TEST_F(LocationTest, MapComing)
         connection, purpleUserName(0),
         "Location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>", PURPLE_MESSAGE_RECV,
         date));
-    tgl.verifyRequests({
-        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, messageId), nullptr, true),
-        make_object<downloadFile>(1234, 1, 0, 0, true)
-    });
+    auto view          = make_object<viewMessages>();
+    view->chat_id_     = chatIds[0];
+    view->message_ids_ = {messageId};
+    view->force_read_  = true;
+    auto download          = make_object<downloadFile>();
+    download->file_id_     = 1234;
+    download->priority_    = 1;
+    download->synchronous_ = true;
+    tgl.verifyRequests({std::move(view), std::move(download)});
 }
 
 // A point already last is not added again, as a message shown again would give it
@@ -270,4 +275,38 @@ TEST(GpxTrack, Append)
     rmdir((std::string(dir) + "/new").c_str());
     rmdir(dir);
     g_free(dir);
+}
+
+// A track there that is not one of ours, or cannot be read, keeps its points: nothing is written
+// over it
+TEST(GpxTrack, NotOurs)
+{
+    gchar *dir = g_build_filename(g_get_tmp_dir(), "gpx-track-test-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, g_mkdtemp(dir));
+    std::string path  = std::string(dir) + "/walk.gpx";
+    const char  other[] = "<gpx><trk><trkseg><trkpt lat=\"1\" lon=\"2\"/></trkseg></trk></gpx>";
+    ASSERT_TRUE(g_file_set_contents(path.c_str(), other, -1, nullptr));
+    EXPECT_FALSE(appendTrackPoint(path, 50.45, 30.52, 1000));
+    gchar *data = nullptr;
+    ASSERT_TRUE(g_file_get_contents(path.c_str(), &data, nullptr, nullptr));
+    EXPECT_STREQ(other, data);
+    g_free(data);
+    remove(path.c_str());
+    rmdir(dir);
+    g_free(dir);
+}
+
+// A move of a live location not shown since the account connected is kept in its way all the same,
+// which outlives what the conversation shows
+TEST_F(LocationTest, MoveOfUnshownMessage)
+{
+    loginWithOneContact();
+    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
+                              "/live-locations/" + std::to_string(chatIds[0]) + "-7.gpx";
+    remove(track.c_str());
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+    EXPECT_EQ(canChartLiveRoutes(), g_file_test(track.c_str(), G_FILE_TEST_EXISTS) != FALSE);
+    remove(track.c_str());
 }

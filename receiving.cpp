@@ -177,14 +177,17 @@ std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messag
     return result;
 }
 
-// Each point a live location is told to be at, moves let be by the minute included, for its way
+// Each point a live location is told to be at, moves let be by the minute included, for its way; its
+// start only as it begins, not as an older message is shown again, after newer points
 static void recordLivePoint(PurpleAccount *account, ChatId chatId, MessageId messageId,
-                            const ShownLocation &location, time_t when)
+                            const ShownLocation &location, time_t when, bool start = false)
 {
     // Kept only to be charted
     if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes())
         return;
     std::string path = getTrackPath(account, chatId, messageId);
+    if (start && g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
+        return;
     if (appendTrackPoint(path, location.location->latitude_, location.location->longitude_, when))
         liveRouteUpdated(path);
     else
@@ -2600,8 +2603,6 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVenue::ID: {
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
-                // Where a live one was shared, its way's start
-                recordLivePoint(account.purpleAccount, getId(chat), messageInfo.id, location, message.date_);
                 // The map above the place's name and coordinates, as a photo is above its caption
                 std::string text = makeLocationText(location);
                 std::string map  = makePreviewImageText(fullMessage);
@@ -3799,6 +3800,10 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
     }
 
     MessageId messageId = getId(*message);
+    // Where a live one was shared, its way's start, as it comes, before it waits for anything
+    ShownLocation location;
+    if (message->content_ && getShownLocation(*message->content_, location))
+        recordLivePoint(account.purpleAccount, chatId, messageId, location, message->date_, true);
     IncomingMessage fullMessage;
     makeFullMessage(chat, std::move(message), fullMessage, account);
     fullMessage.messageInfo.fromHistory = (action == PendingMessageQueue::Prepend) || redrawn;
@@ -3899,21 +3904,24 @@ enum { LIVE_LOCATION_MOVE_INTERVAL = 60 }; // seconds
 void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::MessageContent> content)
 {
+    if (!content)
+        return;
+    // A live location's way is kept whether the message is shown or not
+    ShownLocation location;
+    bool   live = getShownLocation(*content, location) && (location.livePeriod != 0);
+    time_t now  = time(nullptr);
+    if (live)
+        recordLivePoint(account.purpleAccount, chatId, messageId, location, now);
     // A message not shown in this session is in no conversation window to be corrected
     ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
-    if (!shownMessage || !content)
+    if (!shownMessage)
         return;
 
     ShownMessage editedMessage;
     getShownContent(*content, editedMessage);
     // A live location may move every few seconds: shown once a minute at most, each move with a new
     // map. The one shown after is the latest; its stopping is shown whenever it comes.
-    ShownLocation location;
-    bool   live = getShownLocation(*content, location) && (location.livePeriod != 0);
     bool   moved = live && !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
-    time_t now  = time(nullptr);
-    if (live)
-        recordLivePoint(account.purpleAccount, chatId, messageId, location, now);
     if (moved && (now - shownMessage->moved < LIVE_LOCATION_MOVE_INTERVAL)) {
         purple_debug_misc(config::pluginId, "Live location %" G_GINT64_FORMAT " moved again within a minute\n",
                           messageId.value());

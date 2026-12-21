@@ -3054,3 +3054,11 @@ msgstr "Маршрут не вдалося показати."
 #. TRANSLATOR: In-chat notification, after "route": a link opening the way so far in the program named, as "in GpsPrune"
 msgid "in {}"
 msgstr "у {}"
+
+#. TRANSLATOR: Title of the web page charting a live location's route
+msgid "Route"
+msgstr "Маршрут"
+
+#. TRANSLATOR: Title of the web page charting a live location's route, as it is updated. Keep {}, the time it was.
+msgid "Route, {}"
+msgstr "Маршрут, {}"

@@ -9,7 +9,8 @@
 // purple-gowhatsapp may share.
 
 // Appended to the file's track, made with its directory if there is none yet; not again if it is the
-// last point already, as a message shown again would give it. False if the file cannot be written.
+// last point already, as a message shown again would give it. False if the file cannot be written,
+// or is there but cannot be read, or is no track of ours: it is then left as it is.
 bool appendTrackPoint(const std::string &path, double latitude, double longitude, time_t when);
 
 // The name of the desktop's own program for GPS tracks, to open such a file with, or empty if it

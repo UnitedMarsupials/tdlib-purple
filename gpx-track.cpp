@@ -24,14 +24,20 @@ bool appendTrackPoint(const std::string &path, double latitude, double longitude
     gchar *data = nullptr;
     gsize  size = 0;
     std::string track;
-    if (g_file_get_contents(path.c_str(), &data, &size, nullptr)) {
+    // One there but not to be read is not written over, its points lost with it
+    bool        exists = g_file_test(path.c_str(), G_FILE_TEST_EXISTS);
+    if (exists && !g_file_get_contents(path.c_str(), &data, &size, nullptr))
+        return false;
+    if (data) {
         track.assign(data, size);
         g_free(data);
     }
     std::string point = makePoint(latitude, longitude, when);
     size_t      end   = track.rfind(TRACK_END);
     if (end == std::string::npos) {
-        // New, or not one of ours: begun anew
+        // Not one of ours, or cut short: left as it is
+        if (exists)
+            return false;
         gchar *dir = g_path_get_dirname(path.c_str());
         g_mkdir_with_parents(dir, 0700);
         g_free(dir);

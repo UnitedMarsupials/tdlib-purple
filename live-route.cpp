@@ -4,6 +4,8 @@
 #ifndef NoLibsoup
 
 #include "config.h"
+#include "format.h"
+#include "translate.h"
 #include <libsoup/soup.h>
 #include <purple.h>
 #include <algorithm>
@@ -16,15 +18,19 @@
 enum { WAIT_SECONDS = 25 };
 
 static const char LEAFLET[] = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4";
+// The page gets the way's points: a Leaflet that is not the one released, as one tampered with on
+// its way, is refused
+static const char LEAFLET_JS_SRI[]  = "sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==";
+static const char LEAFLET_CSS_SRI[] = "sha512-Zcn6bjR/8RZbLEpLIeOwNtzREBAJnUKESxces60Mpoj+2okopSAcSUIUOseddDm0cxnGQzxIR7vJgsLZbdLE3w==";
 
 // As lively-track's page, asking for the points again as soon as it has them, the server holding
 // the request until one is added
 static const char PAGE[] = R"(<!doctype html>
 <meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1">
-<title>Route</title>
-<link rel=stylesheet href="%1$s/leaflet.css">
-<script src="%1$s/leaflet.js"></script>
+<title>%4$s</title>
+<link rel=stylesheet href="%1$s/leaflet.css" integrity="%3$s" crossorigin=anonymous>
+<script src="%1$s/leaflet.js" integrity="%2$s" crossorigin=anonymous></script>
 <div id=m style="position:fixed;inset:0"></div>
 <script>
 var m = L.map('m'), line = null, dot = null, fitting = false, touched = false, count = 0;
@@ -51,12 +57,13 @@ function show(points)
 		line = L.polyline(points, {weight: 3}).addTo(m);
 		dot = L.circleMarker(points[points.length - 1], {radius: 6}).addTo(m);
 	}
+	/* Not animated, so that its own zooming is over before fitting is */
 	if (!touched) {
 		fitting = true;
-		m.fitBounds(line.getBounds().pad(0.1), {maxZoom: 17});
+		m.fitBounds(line.getBounds().pad(0.1), {maxZoom: 17, animate: false});
 		fitting = false;
 	}
-	document.title = 'Route, ' + new Date().toLocaleTimeString();
+	document.title = %5$s.replace('{}', new Date().toLocaleTimeString());
 }
 
 function poll()
@@ -77,6 +84,13 @@ using RouteMessage = SoupServerMessage;
 using RouteMessage = SoupMessage;
 #endif
 
+// Each route under a path of its own, made up at random, which only the page opened for it is told:
+// one address leads to no other way, of another chat or account
+struct Route {
+    std::string path;  // its GPX file
+    std::string token;
+};
+
 namespace {
 struct Waiting {
     RouteMessage *message;
@@ -88,9 +102,8 @@ struct Waiting {
 }
 
 static SoupServer              *g_server = nullptr;
-static std::string              g_base;   // http://127.0.0.1:<port>/<token>/
-static std::string              g_prefix; // /<token>/
-static std::vector<std::string> g_routes; // their files, by the number in their address
+static std::string              g_base;   // http://127.0.0.1:<port>/
+static std::vector<Route>       g_routes;
 static std::vector<Waiting *>   g_waiting;
 
 // The way's points, as GPX has them: in the order they came
@@ -145,9 +158,10 @@ static void reply(RouteMessage *message, guint status, const char *type, const s
 #endif
 }
 
+// libsoup 3.2 moved these to the message, deprecating the server's own
 static void pause(RouteMessage *message)
 {
-#if SOUP_MAJOR_VERSION >= 3
+#if SOUP_CHECK_VERSION(3, 2, 0)
     soup_server_message_pause(message);
 #else
     soup_server_pause_message(g_server, message);
@@ -156,11 +170,35 @@ static void pause(RouteMessage *message)
 
 static void unpause(RouteMessage *message)
 {
-#if SOUP_MAJOR_VERSION >= 3
+#if SOUP_CHECK_VERSION(3, 2, 0)
     soup_server_message_unpause(message);
 #else
     soup_server_unpause_message(g_server, message);
 #endif
+}
+
+// Text for the page's markup, or for a string of its script
+static std::string escapeHtml(const std::string &text)
+{
+    gchar      *escaped = g_markup_escape_text(text.c_str(), -1);
+    std::string result  = escaped;
+    g_free(escaped);
+    return result;
+}
+
+static std::string makeScriptString(const std::string &text)
+{
+    std::string result = "'";
+    for (char c: text) {
+        unsigned char u = c;
+        if ((c == '\\') || (c == '\'') || (c == '<') || (u < 0x20)) {
+            char escape[8];
+            snprintf(escape, sizeof(escape), "\\x%02x", u);
+            result += escape;
+        } else
+            result += c;
+    }
+    return result + "'";
 }
 
 // Its points, all of them, the page's own being replaced, and the waiting it no longer does
@@ -170,7 +208,7 @@ static void answer(Waiting *waiting)
     if (waiting->timer)
         g_source_remove(waiting->timer);
     g_signal_handler_disconnect(waiting->message, waiting->finished);
-    reply(waiting->message, SOUP_STATUS_OK, "application/json", makePointsJson(readPoints(g_routes[waiting->route])));
+    reply(waiting->message, SOUP_STATUS_OK, "application/json", makePointsJson(readPoints(g_routes[waiting->route].path)));
     unpause(waiting->message);
     delete waiting;
 }
@@ -195,12 +233,17 @@ static gboolean waitedLongEnough(gpointer data)
 
 static void handle(RouteMessage *message, const char *method, const char *path, GHashTable *query)
 {
-    // Only under the address it was given out under; a route by its number, nothing by a file name
-    std::string rest = (path && g_str_has_prefix(path, g_prefix.c_str())) ? path + g_prefix.size() : "";
-    char       *end  = nullptr;
-    unsigned long route = (rest.size() > 1 && rest[0] == 'r') ? strtoul(rest.c_str() + 1, &end, 10) : 0;
-    std::string what  = end ? end : "";
-    if (!end || (end == rest.c_str() + 1) || (route >= g_routes.size()) || ((what != "/") && (what != "/points"))) {
+    // Only a route's own address, its page or its points: nothing by a file name
+    size_t      route = g_routes.size();
+    std::string what;
+    for (size_t i = 0; path && (i < g_routes.size()); i++) {
+        std::string prefix = "/" + g_routes[i].token + "/";
+        if (g_str_has_prefix(path, prefix.c_str())) {
+            route = i;
+            what  = path + prefix.size();
+        }
+    }
+    if ((route == g_routes.size()) || (!what.empty() && (what != "points"))) {
         reply(message, SOUP_STATUS_NOT_FOUND, "text/plain", "Not found\n");
         return;
     }
@@ -208,8 +251,13 @@ static void handle(RouteMessage *message, const char *method, const char *path, 
         reply(message, SOUP_STATUS_METHOD_NOT_ALLOWED, "text/plain", "Only GET\n");
         return;
     }
-    if (what == "/") {
-        gchar *page = g_strdup_printf(PAGE, LEAFLET);
+    if (what.empty()) {
+        // TRANSLATOR: Title of the web page charting a live location's route
+        std::string title = _("Route");
+        // TRANSLATOR: Title of the web page charting a live location's route, as it is updated. Keep {}, the time it was.
+        std::string updated = _("Route, {}");
+        gchar *page = g_strdup_printf(PAGE, LEAFLET, LEAFLET_JS_SRI, LEAFLET_CSS_SRI, escapeHtml(title).c_str(),
+                                      makeScriptString(updated).c_str());
         reply(message, SOUP_STATUS_OK, "text/html; charset=utf-8", page);
         g_free(page);
         return;
@@ -217,7 +265,7 @@ static void handle(RouteMessage *message, const char *method, const char *path, 
     // Answered at once if it has more than the page has, or held until it does
     const char *after  = query ? static_cast<const char *>(g_hash_table_lookup(query, "after")) : nullptr;
     size_t      known  = after ? strtoul(after, nullptr, 10) : 0;
-    auto        points = readPoints(g_routes[route]);
+    auto        points = readPoints(g_routes[route].path);
     if (points.size() > known) {
         reply(message, SOUP_STATUS_OK, "application/json", makePointsJson(points));
         return;
@@ -288,8 +336,7 @@ static bool startServer()
         port = soup_uri_get_port(static_cast<SoupURI *>(uris->data));
     g_slist_free_full(uris, reinterpret_cast<GDestroyNotify>(soup_uri_free));
 #endif
-    g_prefix = "/" + makeToken() + "/";
-    g_base   = "http://127.0.0.1:" + std::to_string(port) + g_prefix;
+    g_base = "http://127.0.0.1:" + std::to_string(port) + "/";
     soup_server_add_handler(g_server, nullptr, serverCallback, nullptr, nullptr);
     purple_debug_info(config::pluginId, "Serving routes on 127.0.0.1:%u\n", port);
     return true;
@@ -304,16 +351,15 @@ std::string serveLiveRoute(const std::string &gpxPath)
 {
     if (!startServer())
         return std::string();
-    auto it = std::find(g_routes.begin(), g_routes.end(), gpxPath);
-    size_t route = it - g_routes.begin();
+    auto it = std::find_if(g_routes.begin(), g_routes.end(), [&gpxPath](const Route &r) { return r.path == gpxPath; });
     if (it == g_routes.end())
-        g_routes.push_back(gpxPath);
-    return g_base + "r" + std::to_string(route) + "/";
+        it = g_routes.insert(g_routes.end(), Route{gpxPath, makeToken()});
+    return g_base + it->token + "/";
 }
 
 void liveRouteUpdated(const std::string &gpxPath)
 {
-    auto it = std::find(g_routes.begin(), g_routes.end(), gpxPath);
+    auto it = std::find_if(g_routes.begin(), g_routes.end(), [&gpxPath](const Route &r) { return r.path == gpxPath; });
     if (it == g_routes.end())
         return;
     size_t route = it - g_routes.begin();
