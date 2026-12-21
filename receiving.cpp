@@ -2538,8 +2538,13 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVenue::ID: {
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
+                // The map above the place's name and coordinates, as a photo is above its caption
                 std::string text = makeLocationText(location);
-                showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
+                std::string map  = makePreviewImageText(fullMessage);
+                if (!map.empty())
+                    text = map + "\n" + text;
+                showMessageText(account, chat, messageInfo, text.c_str(), nullptr,
+                                map.empty() ? 0 : PURPLE_MESSAGE_IMAGES);
             } else
                 // Not supposed to be possible, but just in case
                 showUnsupportedMessage(chat, messageInfo, *message.content_, account);
@@ -2824,6 +2829,16 @@ bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *a
 
 static bool waitsForPreview(const IncomingMessage &fullMessage);
 
+// A location is shown with a map, as Telegram's apps show it, on the same terms as a video's
+// thumbnail: where pictures can be, and the chat's media are fetched unasked
+static bool showsMap(const IncomingMessage &fullMessage)
+{
+    ShownLocation location;
+    return fullMessage.message && fullMessage.message->content_ && !fullMessage.previewFileId &&
+           getShownLocation(*fullMessage.message->content_, location) && canShowImages() &&
+           fullMessage.downloadsMedia;
+}
+
 void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td_api::message> message,
                      IncomingMessage &fullMessage, const TdAccountData &account)
 {
@@ -2909,6 +2924,8 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
     fullMessage.message = std::move(message);
     fullMessage.downloadsMedia = downloadsChatMedia(account, chat);
     fullMessage.previewWaited = waitsForPreview(fullMessage);
+    fullMessage.mapWaited     = showsMap(fullMessage);
+    fullMessage.mapLookupDone = false;
 }
 
 static const td::td_api::file *getSelectedPhotoSize(const IncomingMessage &fullMessage,
@@ -3138,6 +3155,8 @@ bool isMessageReady(const IncomingMessage &fullMessage, const TdAccountData &acc
 
     if (fullMessage.previewWaited && !fullMessage.previewFetchDone)
         return false;
+    if (fullMessage.mapWaited && !fullMessage.mapLookupDone)
+        return false;
 
     if (message.content_)
     {
@@ -3236,6 +3255,74 @@ static void previewDownloadResponse(TdAccountData &account, ChatId chatId, Messa
     checkMessageReady(pendingMessage, account);
 }
 
+// A map as tall as a picture in Pidgin's tab, or as Telegram's thumbnails elsewhere, and a third
+// wider, as its apps show maps. Telegram draws one of at most 1024 pixels either way, which its
+// scale, up to 3, multiplies.
+static void getMapSize(int32_t &width, int32_t &height, int32_t &scale)
+{
+    unsigned lineHeight = getTextLineHeight();
+    int32_t  wanted     = (lineHeight > 0) ? int32_t(lineHeight * PICTURE_LINES) : 240;
+    scale  = std::max(1, std::min(3, (wanted * 4 / 3 + 1023) / 1024));
+    height = std::max(16, std::min(1024, wanted / scale));
+    width  = std::max(16, std::min(1024, height * 4 / 3));
+}
+
+enum {
+    MAP_ZOOM       = 15, // streets, and the blocks around
+    VENUE_MAP_ZOOM = 16  // a place, and its street
+};
+
+static void mapThumbnailResponse(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t width,
+                                 int32_t height, td::td_api::object_ptr<td::td_api::Object> object)
+{
+    IncomingMessage *pendingMessage = account.pendingMessages.findPendingMessage(chatId, messageId);
+    if (!pendingMessage) return;
+
+    pendingMessage->mapLookupDone = true;
+    // Without it, the location is shown as it was before there were maps
+    if (object && (object->get_id() == td::td_api::file::ID)) {
+        const auto &file = static_cast<const td::td_api::file &>(*object);
+        pendingMessage->previewFileId = file.id_;
+        pendingMessage->previewWidth  = width;
+        pendingMessage->previewHeight = height;
+        pendingMessage->previewSizeKb = getFileSizeKb(file);
+        if (file.local_ && file.local_->is_downloading_completed_) {
+            pendingMessage->previewPath      = file.local_->path_;
+            pendingMessage->previewFetchDone = true;
+        }
+    } else
+        purple_debug_misc(config::pluginId, "No map for message %" G_GINT64_FORMAT "\n", messageId.value());
+
+    checkMessageReady(pendingMessage, account);
+}
+
+static void fetchMap(IncomingMessage &fullMessage, TdAccountData &account)
+{
+    ShownLocation location;
+    if (!getShownLocation(*fullMessage.message->content_, location))
+        return;
+    MessageId messageId = getId(*fullMessage.message);
+    ChatId    chatId    = getChatId(*fullMessage.message);
+    int32_t   width, height, scale;
+    getMapSize(width, height, scale);
+
+    auto request = td::td_api::make_object<td::td_api::getMapThumbnailFile>();
+    request->location_            = td::td_api::make_object<td::td_api::location>();
+    request->location_->latitude_  = location.location->latitude_;
+    request->location_->longitude_ = location.location->longitude_;
+    request->zoom_    = location.venue ? VENUE_MAP_ZOOM : MAP_ZOOM;
+    request->width_   = width;
+    request->height_  = height;
+    request->scale_   = scale;
+    request->chat_id_ = chatId.value();
+    purple_debug_misc(config::pluginId, "Asking for a map for message %" G_GINT64_FORMAT "\n", messageId.value());
+    account.transceiver.sendQueryWithTimeout(std::move(request),
+        [&account, chatId, messageId, width, height, scale](uint64_t,
+                                                             td::td_api::object_ptr<td::td_api::Object> object) {
+            mapThumbnailResponse(account, chatId, messageId, width * scale, height * scale, std::move(object));
+        }, getMessageWaitSeconds(fullMessage.messageInfo));
+}
+
 void fetchExtras(IncomingMessage &fullMessage, TdAccountData &account,
                  TdTransceiver::ResponseCb2 onFetchReply)
 {
@@ -3264,6 +3351,9 @@ void fetchExtras(IncomingMessage &fullMessage, TdAccountData &account,
                 previewDownloadResponse(account, chatId, messageId, std::move(object));
             }, getMessageWaitSeconds(fullMessage.messageInfo));
     }
+
+    if (fullMessage.mapWaited && !fullMessage.mapLookupDone && message.content_)
+        fetchMap(fullMessage, account);
 
     FileInfo fileInfo;
     getFileFromMessage(fullMessage, fileInfo);
@@ -3711,6 +3801,8 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
     IncomingMessage fullMessage;
     makeFullMessage(*chat, std::move(message), fullMessage, account);
     fullMessage.editedMessageTime     = edit.messageTime;
+    // A live location stopped, the one edit of a place, is said in a notice, with no map
+    fullMessage.mapWaited             = false;
     fullMessage.captionOnly           = edit.captionOnly;
     fullMessage.replacing             = replacing;
     fullMessage.formattingOnly        = edit.formattingOnly;

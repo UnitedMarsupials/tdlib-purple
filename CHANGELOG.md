@@ -6,6 +6,8 @@
 
 - **In Pidgin, "edited" after an edited message opens a window of all its versions: the message as sent, then each edit, with its date and time, the words added and removed marked, and its pictures, under each version of a caption.** Telegram keeps only a message's latest version, and libpurple knows nothing of edits; Pidgin's log has every version the plugin received, which the window is made of, and the log now marks where in an edit's notice the new version is. Edits made while Pidgin was not running were never received, and where the message as sent is not in the log, as with one first seen already edited, the window says so.
 
+- **A location, a place or a live location comes with a map of it, above its coordinates, as Telegram's apps show it, where the conversation can show pictures and the chat's media are downloaded automatically.** Telegram's servers draw it, as tall as other pictures are shown in Pidgin's tab, and a third wider; it is fetched as a photo is, its stand-in shown until it comes. The coordinates still open the desktop's map.
+
 ### Fixes
 
 - **A message of several lines, such as one with a picture or a forwarded one, comes back whole when a tab is filled from the log, deleted ones struck out with their pictures.** Pidgin logs such a message on several lines, only the first of them with its time, and the plugin's marker saying which message it is on the last; the lines after the first were taken for the document's own and dropped, so only the first line came back, not known as any message.

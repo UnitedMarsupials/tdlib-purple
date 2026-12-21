@@ -786,6 +786,25 @@ links…"; then "Get Info" of the contact.
 
 Since: none of this was there; only the phone app had it.
 
+### F13. A location's map
+
+From the phone, share a location in the test group, then a place (a venue, as "Send selected
+location" with a place picked), then a live location for a quarter of an hour, stopping it after a
+minute or two.
+
+* Each comes with a map of the place above its coordinates, as tall as a picture is shown in the
+  tab: a grey stand-in at first, Telegram's map written over it as it comes. The place's map is
+  closer than the location's.
+* The coordinates still open the desktop's map, through the `file://geo:` link; the map itself is
+  only a picture.
+* Stopping the live location says so in a notice, with its last coordinates and no new map: the
+  map stays at where it was first shared, as moving is not shown.
+* With "Download media automatically" off for the group, in its menu, another location comes with
+  no map, and no `Asking for a map` in the log.
+* Log: `Asking for a map for message <id>` for each.
+
+Since: locations came as their coordinates only.
+
 ## Groups
 
 ### G1. A group's news

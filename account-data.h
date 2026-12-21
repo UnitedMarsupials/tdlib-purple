@@ -302,6 +302,10 @@ struct IncomingMessage {
     bool     downloadsMedia = true;
     bool     inlineDownloadComplete = false;
     bool     inlineDownloadTimeout = false;
+    // A location's map, Telegram's picture of the place, asked for as the message is received where
+    // pictures are shown and the chat's media fetched unasked: its file is then the preview
+    bool     mapWaited     = false;
+    bool     mapLookupDone = false;
 
     // For a message shown again because it was edited: when it was first sent, and whether
     // its caption is all that changed, and so all there is to show

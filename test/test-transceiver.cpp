@@ -866,6 +866,20 @@ static void compare(const closeChat &actual, const closeChat &expected)
     COMPARE(chat_id_);
 }
 
+static void compare(const getMapThumbnailFile &actual, const getMapThumbnailFile &expected)
+{
+    COMPARE(location_ != nullptr);
+    if (expected.location_) {
+        COMPARE(location_->latitude_);
+        COMPARE(location_->longitude_);
+    }
+    COMPARE(zoom_);
+    COMPARE(width_);
+    COMPARE(height_);
+    COMPARE(scale_);
+    COMPARE(chat_id_);
+}
+
 static void compare(const getMessageAddedReactions &actual, const getMessageAddedReactions &expected)
 {
     COMPARE(chat_id_);
@@ -959,6 +973,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(openChat)
         C(getChat)
         C(closeChat)
+        C(getMapThumbnailFile)
         C(getMessageAddedReactions)
         case editMessageMedia::ID:
             compare(static_cast<const editMessageMedia &>(actual), static_cast<const editMessageMedia &>(expected),
