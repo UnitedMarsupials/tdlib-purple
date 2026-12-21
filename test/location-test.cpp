@@ -95,8 +95,10 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
                               "/live-locations/" + std::to_string(chatIds[0]) + "-" + std::to_string(messageId) +
                               ".gpx";
-    // Charted through a link of the plugin's own, where Pidgin takes them
+    // Charted through a link of the plugin's own, where Pidgin takes them; the desktop here has no
+    // program for GPS tracks, whatever the one the tests run on has
     setMessageLinksEnabled(true);
+    overrideGpxProgramName("");
     const std::string route = " (<a href=\"tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
                               std::to_string(messageId) + "/route\">route</a>)";
     remove(track.c_str());
@@ -129,7 +131,9 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 
-    // Stopping is said whenever it comes
+    // Stopping is said whenever it comes; with a program for GPS tracks on the desktop, the way so far
+    // can be opened in it too
+    overrideGpxProgramName("GpsPrune");
     tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
                                                  makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0)));
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
@@ -141,7 +145,8 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " stopped sharing the live location from " +
-        sentAt + ": <a href=\"file://geo:50.450300,30.523600\">50.450300, 30.523600</a>" + route,
+        sentAt + ": <a href=\"file://geo:50.450300,30.523600\">50.450300, 30.523600</a>" +
+        route.substr(0, route.size() - 1) + ", <a href=\"file://" + makeFileUri(track) + "\">in GpsPrune</a>)",
         PURPLE_MESSAGE_SYSTEM, editDate
     ));
     tgl.verifyNoRequests();
@@ -158,6 +163,7 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     EXPECT_NE(std::string::npos, gpx.find("</trkseg></trk>\n</gpx>\n"));
     remove(track.c_str());
     setMessageLinksEnabled(false);
+    overrideGpxProgramName(nullptr);
 }
 
 TEST_F(LocationTest, ReplyToLocation)

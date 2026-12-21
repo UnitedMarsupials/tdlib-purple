@@ -12,4 +12,12 @@
 // last point already, as a message shown again would give it. False if the file cannot be written.
 bool appendTrackPoint(const std::string &path, double latitude, double longitude, time_t when);
 
+// The name of the desktop's own program for GPS tracks, to open such a file with, or empty if it
+// has none: one that says it takes GPX files, not merely XML, and is no web browser, which would
+// only show the XML
+std::string getGpxProgramName();
+// For tests, which are not to depend on the desktop they run on: the name to give instead, or the
+// desktop's own again with nullptr
+void overrideGpxProgramName(const char *name);
+
 #endif

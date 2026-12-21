@@ -1,7 +1,10 @@
 #include "gpx-track.h"
 #include <fmt/format.h>
 #include <glib.h>
+#include <gio/gio.h>
+#include <cstring>
 #include <glib/gstdio.h>
+#include <memory>
 
 static const char TRACK_END[] = "</trkseg></trk>\n</gpx>\n";
 
@@ -47,4 +50,34 @@ bool appendTrackPoint(const std::string &path, double latitude, double longitude
     track.insert(end, point);
     // Written whole, and put in place at once, so that a viewer never reads it half written
     return g_file_set_contents(path.c_str(), track.c_str(), track.size(), nullptr);
+}
+
+static std::unique_ptr<std::string> g_programOverride;
+
+void overrideGpxProgramName(const char *name)
+{
+    g_programOverride.reset(name ? new std::string(name) : nullptr);
+}
+
+std::string getGpxProgramName()
+{
+    static const char GPX_TYPE[] = "application/gpx+xml";
+    if (g_programOverride)
+        return *g_programOverride;
+    GAppInfo   *program = g_app_info_get_default_for_type(GPX_TYPE, FALSE);
+    std::string name;
+    if (!program)
+        return name;
+    // GIO falls back on a program for a type GPX is a kind of, as XML; a web browser takes that
+    bool gpx = false, browser = false;
+    const char **types = g_app_info_get_supported_types(program);
+    for (const char **type = types; type && *type; type++) {
+        gpx     = gpx || !strcmp(*type, GPX_TYPE);
+        browser = browser || !strcmp(*type, "text/html");
+    }
+    const char *display = g_app_info_get_display_name(program);
+    if (gpx && !browser && display)
+        name = display;
+    g_object_unref(program);
+    return name;
 }

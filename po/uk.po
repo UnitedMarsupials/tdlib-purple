@@ -3050,3 +3050,7 @@ msgstr "маршрут"
 #. TRANSLATOR: Error dialog, primary content, after a live location's "route" link was clicked
 msgid "The route cannot be shown."
 msgstr "Маршрут не вдалося показати."
+
+#. TRANSLATOR: In-chat notification, after "route": a link opening the way so far in the program named, as "in GpsPrune"
+msgid "in {}"
+msgstr "у {}"

@@ -200,8 +200,16 @@ static std::string makeRouteLink(PurpleAccount *account, ChatId chatId, MessageI
     if (!canChartLiveRoutes() || !messageLinksEnabled() || !g_file_test(path.c_str(), G_FILE_TEST_EXISTS))
         return std::string();
     // TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
-    return " (<a href=\"" + escapeForDisplay(makeMessageLink(account, chatId, messageId, ROUTE_VARIANT)) + "\">" +
-           std::string(_("route")) + "</a>)";
+    std::string links = "<a href=\"" + escapeForDisplay(makeMessageLink(account, chatId, messageId, ROUTE_VARIANT)) +
+                        "\">" + std::string(_("route")) + "</a>";
+    // The way so far in the desktop's own program for GPS tracks, where it has one: none follows a file
+    // as it grows, but it may do more with it than the page
+    std::string program = getGpxProgramName();
+    if (!program.empty())
+        // TRANSLATOR: In-chat notification, after "route": a link opening the way so far in the program named, as "in GpsPrune"
+        links += ", <a href=\"" + escapeForDisplay(makeFileLinkTarget(path)) + "\">" +
+                 escapeForDisplay(formatMessage(_("in {}"), program)) + "</a>";
+    return " (" + links + ")";
 }
 
 static std::string makeLocationText(const ShownLocation &shown)
