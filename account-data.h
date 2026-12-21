@@ -610,6 +610,7 @@ public:
             std::string              text;
             int32_t                  votes = -1; // if they can be seen
             std::vector<std::string> voters;     // the recent ones TDLib gives, by sender key
+            bool                     chosen = false; // by us
         };
         std::vector<Answer> answers;
         bool                closed = false;

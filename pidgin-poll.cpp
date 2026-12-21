@@ -289,6 +289,14 @@ static void connect(GtkWidget *widget, const char *signal, GCallback callback, g
     p_g_signal_connect_data(widget, signal, callback, data, destroy, GConnectFlags(0));
 }
 
+// A key typed into a field in the tab is the field's alone. Pidgin's tab, the field's parent, takes
+// a key it gets for a word to be typed into the input field below, and moves the focus there: the
+// release of a key the field typed went on to it, so that only the first letter reached the field.
+static gboolean keepKeyInField(GtkWidget *, GdkEventKey *, gpointer)
+{
+    return TRUE;
+}
+
 static void pack(GtkWidget *box, GtkWidget *widget, bool expand = false)
 {
     p_gtk_box_pack_start(reinterpret_cast<GtkBox *>(box), widget, expand, expand, 0);
@@ -401,6 +409,10 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
         // TRANSLATOR: Poll in a conversation, button adding the answer typed before it
         GtkWidget *add = makeButton(_("Add an answer"), G_CALLBACK(addClicked), poll);
         connect(poll->entry, "activate", G_CALLBACK(addClicked), poll);
+        // After the field's own handling, so that it still types, moves and deletes
+        for (const char *signal: {"key-press-event", "key-release-event"})
+            p_g_signal_connect_data(poll->entry, signal, G_CALLBACK(keepKeyInField), nullptr, nullptr,
+                                    G_CONNECT_AFTER);
         pack(row, add);
         pack(box, row);
     }

@@ -569,6 +569,33 @@ TEST_F(PollVoteTest, FetchedWhenOpened)
     prpl.verifyNoEvents();
 }
 
+// Our own vote, as by clicking an answer, is no news to be told of under the polls
+TEST_F(PollVoteTest, OwnVoteNotTold)
+{
+    auto makeVoted = [](bool voted) {
+        auto content = makePollContent(voted, false);
+        auto &poll   = *static_cast<messagePoll &>(*content).poll_;
+        for (auto &option: poll.options_)
+            option->voter_count_ = option->is_chosen_ ? 1 : 0;
+        poll.total_voter_count_ = voted ? 1 : 0;
+        return content;
+    };
+    loginWithOneContact();
+    auto received      = make_object<updateNewMessage>();
+    received->message_ = makeMessage(messageId, userIds[0], chatIds[0], false, date, makeVoted(false));
+    tgl.update(std::move(received));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeVoted(true)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+    // ...nor taking it back
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeVoted(false)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+}
+
 // Changed while no tab shows it: told once one does, the poll fetched again then
 TEST_F(PollVoteTest, ChangedWhileClosed)
 {

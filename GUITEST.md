@@ -980,11 +980,12 @@ in the group's menu.
   (one answer) or a check box (several), greyed out where it cannot be voted in, and under them
   how many voted, and "anonymous" where it is.
 * A radio button clicked votes: the counts appear as bars, "N · P%", the answer stays chosen, and
-  "Retract vote" takes the vote back. The phone shows the same.
+  "Retract vote" takes the vote back. The phone shows the same. No line under the polls tells of
+  our own vote, given or taken back.
 * The poll of several answers is voted by ticking two, then "Vote", greyed out while nothing is
   ticked. Voted, the button says "Change vote", greyed out until the boxes differ from the vote,
-  and "Retract vote" once all are unticked; clicked, the vote is what the boxes show. An answer
-  typed in its field and "Add an answer" appears in it, and leaves the field, with a ✕ that
+  and "Retract vote" once all are unticked; clicked, the vote is what the boxes show. An answer of
+  several words typed in its field goes into it whole, none of it into the input field below; one and "Add an answer" appears in it, and leaves the field, with a ✕ that
   removes it again; one Telegram refuses (as one already there) stays in the field; a line
   says who added the answer, and one who removed it, each with the poll's time as a link to it.
 * The quiz, answered, marks its correct answer with ✓, and shows the explanation under it.

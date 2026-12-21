@@ -2356,7 +2356,8 @@ static ShownPollAnswers getPollAnswers(const td::td_api::poll &poll, bool outgoi
         TdAccountData::ShownPollMessage::Answer answer;
         answer.id    = option.id_.empty() ? std::to_string(i) : option.id_;
         answer.text  = option.text_ ? option.text_->text_ : std::string();
-        answer.votes = countsShown ? option.voter_count_ : -1;
+        answer.votes  = countsShown ? option.voter_count_ : -1;
+        answer.chosen = option.is_chosen_;
         if (!poll.is_anonymous_)
             for (const auto &voter: option.recent_voter_ids_) {
                 if (voter && (voter->get_id() == td::td_api::messageSenderUser::ID))
@@ -2405,6 +2406,26 @@ static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPo
         return true;
     if (!findMessageConversation(account, *chat))
         return false;
+
+    // Our own vote, given here or elsewhere, is no news: the change is ours alone if the voters are
+    // more or fewer by our vote, and each answer's votes by our choosing it or not
+    auto votedIn = [](const ShownPollAnswers &list) {
+        return std::any_of(list.begin(), list.end(),
+                           [](const TdAccountData::ShownPollMessage::Answer &answer) { return answer.chosen; });
+    };
+    bool ours = !closed || before.closed;
+    ours      = ours && (total - before.total == int32_t(votedIn(answers)) - int32_t(votedIn(before.answers)));
+    for (const auto &answer: answers) {
+        auto old = std::find_if(before.answers.begin(), before.answers.end(),
+                                [&answer](const TdAccountData::ShownPollMessage::Answer &oldAnswer) {
+                                    return oldAnswer.id == answer.id;
+                                });
+        if ((old == before.answers.end()) || (answer.votes < 0) || (old->votes < 0))
+            continue;
+        ours = ours && (answer.votes - old->votes == int32_t(answer.chosen) - int32_t(old->chosen));
+    }
+    if (ours)
+        return true;
     std::string sentAt = linkToMessage(account.purpleAccount, before.chatId, before.messageId,
                                        formatMessageTime(shown->timestamp));
     std::vector<std::string> notices;
