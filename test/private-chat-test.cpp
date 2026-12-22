@@ -1607,8 +1607,7 @@ TEST_F(PrivateChatTest, DroppedByPrivacyMode)
     account->perm_deny = PURPLE_PRIVACY_DENY_ALL;
     prpl.discardEvents();
 
-    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, 10001,
-                                                         makeTextMessage("Buy now"))));
+    tgl.update(makeUpdateNewMessage(makeMessage(1, userIds[0], chatIds[0], false, 10001, makeTextMessage("Buy now"))));
     // Its tab opened, but nothing written in it
     prpl.verifyEvents(NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)));
     tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));

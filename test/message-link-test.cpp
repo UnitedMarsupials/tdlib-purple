@@ -219,10 +219,12 @@ TEST_F(MessageLinkTest, DragAnimatedStickerDownloadedWithoutPicture)
     ASSERT_NE(nullptr, client);
     std::string path;
     bool        picture = true;
+    int         found   = 0;
     client->dragMessageFile(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"),
-                            std::string(), [&](const std::string &found, bool isPicture) {
-                                path    = found;
+                            std::string(), [&](const std::string &filePath, bool isPicture) {
+                                path    = filePath;
                                 picture = isPicture;
+                                found++;
                             });
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
     tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
@@ -230,10 +232,11 @@ TEST_F(MessageLinkTest, DragAnimatedStickerDownloadedWithoutPicture)
     prpl.discardEvents();
     tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
     tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
-    EXPECT_TRUE(path.empty());
+    EXPECT_EQ(0, found);
     tgl.reply(::makeFile(fileId, 10000, "/path/sticker.tgs"));
     EXPECT_EQ("/path/sticker.tgs", path);
     EXPECT_FALSE(picture);
+    EXPECT_EQ(1, found);
 }
 
 // The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where
