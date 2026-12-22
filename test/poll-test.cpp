@@ -596,6 +596,34 @@ TEST_F(PollVoteTest, OwnVoteNotTold)
     prpl.verifyNoEvents();
 }
 
+// Where TDLib names only the most recent voters, our vote may push another off the list: no news, but
+// our own vote
+TEST_F(PollVoteTest, OwnVotePushesVoterOffList)
+{
+    loginWithOneContact();
+    auto received      = make_object<updateNewMessage>();
+    received->message_ = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                     makePublicPollContent({userIds[0], userIds[1]}, {}, 5));
+    received->message_->content_ = [&]() {
+        auto content = makePublicPollContent({userIds[0], userIds[1]}, {}, 5);
+        auto &before = *static_cast<messagePoll &>(*content).poll_;
+        before.options_[1]->is_chosen_ = false;
+        before.total_voter_count_      = 5;
+        return content;
+    }();
+    tgl.update(std::move(received));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    auto voted = makePublicPollContent({selfId, userIds[0]}, {}, 6);
+    auto &poll = *static_cast<messagePoll &>(*voted).poll_;
+    poll.options_[0]->is_chosen_ = true;
+    poll.options_[1]->is_chosen_ = false;
+    poll.total_voter_count_      = 6;
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, std::move(voted)));
+    prpl.verifyNoEvents();
+}
+
 // One voter taking theirs back as another votes for the same answer leaves every count as it was, but
 // is news all the same, not our own vote
 TEST_F(PollVoteTest, VotersSwapped)

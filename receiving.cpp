@@ -2413,7 +2413,8 @@ static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPo
         return std::any_of(list.begin(), list.end(),
                            [](const TdAccountData::ShownPollMessage::Answer &answer) { return answer.chosen; });
     };
-    // Where voters are named, any of them but us changing is news, whatever the counts are
+    // Where all who voted are named, any of them but us changing is news, whatever the counts are. Where
+    // only some are, as the most recent, one may drop off the list as we vote, which is no news
     const std::string self = "u" + std::to_string(account.options.myUserId);
     auto othersChanged = [&self](const std::vector<std::string> &now, const std::vector<std::string> &then) {
         for (const std::string &voter: now)
@@ -2433,7 +2434,10 @@ static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPo
                                 });
         if (old == before.answers.end())
             continue;
-        ours = ours && !othersChanged(answer.voters, old->voters);
+        const bool allNamed = (answer.votes >= 0) && (old->votes >= 0) &&
+                              (answer.voters.size() == size_t(answer.votes)) &&
+                              (old->voters.size() == size_t(old->votes));
+        ours = ours && !(allNamed && othersChanged(answer.voters, old->voters));
         if ((answer.votes < 0) || (old->votes < 0))
             continue;
         ours = ours && (answer.votes - old->votes == int32_t(answer.chosen) - int32_t(old->chosen));
