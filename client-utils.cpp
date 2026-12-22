@@ -297,13 +297,51 @@ static const char IMG_ID[]          = "<img id=\"";
 static const char HIDDEN_IMG[]      = "<!--tdlib-img ";
 static const char HIDDEN_IMG_END[]  = "-->";
 
-// The files pictures were read from, by their ids in the image store, which are not used again
-static std::map<int, std::string> g_imageFiles;
+// The files pictures were read from, by their ids in the image store, which are not used again:
+// each kept while its picture is there, as only a message that shows it can name it
+struct ImageFile {
+    PurpleStoredImage *image;
+    std::string        path;
+};
+static std::map<int, ImageFile> g_imageFiles;
 
 void rememberImageFile(int imageId, const std::string &path)
 {
     if (imageId)
-        g_imageFiles[imageId] = path;
+        g_imageFiles[imageId] = {purple_imgstore_find_by_id(imageId), path};
+}
+
+int findImageFile(const std::string &path)
+{
+    for (const auto &file: g_imageFiles)
+        if (file.second.path == path)
+            return file.first;
+    return 0;
+}
+
+void forgetImageFile(int imageId)
+{
+    g_imageFiles.erase(imageId);
+}
+
+static void imageDeleting(PurpleStoredImage *image)
+{
+    for (auto it = g_imageFiles.begin(); it != g_imageFiles.end(); )
+        if (it->second.image == image)
+            it = g_imageFiles.erase(it);
+        else
+            ++it;
+}
+
+void hookImageFiles(PurplePlugin *plugin)
+{
+    purple_signal_connect(purple_imgstore_get_handle(), "image-deleting", plugin, PURPLE_CALLBACK(imageDeleting),
+                          nullptr);
+}
+
+void forgetImageFiles()
+{
+    g_imageFiles.clear();
 }
 
 // "<!--tdlib-img 15 file:///...-->": the id for the tab, written after the log while the picture
@@ -319,7 +357,7 @@ std::string hideImagesFromLog(const std::string &html)
         int id = atoi(html.c_str() + img + sizeof(IMG_ID) - 1);
         result.append(html, from, img - from);
         auto   file = g_imageFiles.find(id);
-        gchar *uri  = (file != g_imageFiles.end()) ? g_filename_to_uri(file->second.c_str(), nullptr, nullptr)
+        gchar *uri  = (file != g_imageFiles.end()) ? g_filename_to_uri(file->second.path.c_str(), nullptr, nullptr)
                                                    : nullptr;
         result += HIDDEN_IMG + std::to_string(id) + (uri ? std::string(" ") + uri : std::string()) + HIDDEN_IMG_END;
         g_free(uri);

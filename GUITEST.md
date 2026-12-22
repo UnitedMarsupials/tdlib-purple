@@ -683,7 +683,9 @@ Since: such a post was shown as TDLib's description of it, cut short.
 
 With the network slowed (a slow proxy, or pulled out for a moment), open a channel whose recent
 posts have photos, stickers, animated ones too, and videos with covers, not fetched on this
-computer before; then have the test group sent a photo, and the same animated sticker twice.
+computer before; then have the test group sent a photo, and the same animated sticker twice. Pick
+"Keep pictures in the log" in the channel's menu and the group's first, for the log viewer to have
+the pictures (L1 checks them left out).
 
 * Each message shows at once, in order with those around it, each picture as a stand-in of its
   size: blurred, as the phone shows it while loading, or a grey box; a sticker's clear.
@@ -952,9 +954,10 @@ front.
 
 ### L1. Pictures left out of the log
 
-With "Keep pictures in the log" off in the account's settings, as it is unless changed, receive a
-photo in the test group; then pick "Keep pictures in the log" in the group's menu, and receive
-another.
+With "Keep pictures in the log" off in the account's settings, as it is unless changed, and the
+group's menu saying "Keep pictures in the log" (else pick "Leave pictures out of the log" there, as
+an earlier run or F8 left it keeping them), receive a photo in the test group; then pick "Keep
+pictures in the log" in the group's menu, and receive another.
 
 * Both show in the tab as ever.
 * The log's folder has no picture file of the first, and the log has `<!--tdlib-img N file:///…-->`

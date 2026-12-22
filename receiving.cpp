@@ -1680,6 +1680,8 @@ static void showSticker(const td::td_api::chat &chat, IncomingMessage &fullMessa
     if (here && convert) {
         int converted = account.getConvertedSticker(file.id_);
         if (converted) {
+            // Named by its own file, for the log read while the conversion is still at hand
+            rememberImageFile(converted, file.local_->path_);
             text = makeInlineImageText(converted);
             showMessageText(account, chat, message, text.c_str(), nullptr, PURPLE_MESSAGE_IMAGES);
             return;

@@ -1942,6 +1942,7 @@ bool tgprpl_chat_muted(PurpleAccount *account, const char *chatName)
 static gboolean tgprpl_unload (PurplePlugin *)
 {
     unregisterMessageLinks();
+    forgetImageFiles();
     PurpleTdClient::forgetEnteringChats();
     // Disconnected with the plugin
     g_chatJoinedHooked     = false;
@@ -1970,6 +1971,7 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     pidginPollLoad();
     pidginPollWindowLoad();
     registerMessageLinks();
+    hookImageFiles(plugin);
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);

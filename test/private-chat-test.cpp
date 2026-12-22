@@ -1,4 +1,5 @@
 #include "buildopt.h"
+#include "client-utils.h"
 #include "fixture.h"
 #include "sticker.h"
 #include "libpurple-mock.h"
@@ -1028,18 +1029,26 @@ TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
     );
     // Left to TDLib's cache, as is the default: named only, with its file there, for Pidgin's log to
     // save no copy of it, and shown in Pidgin's tab, which it is written into after that
+    int    imageId = getLastImgstoreId();
+    gchar *uri     = g_filename_to_uri(TEST_SOURCE_DIR "/test.webp", nullptr, nullptr);
     prpl.verifyEvents(
         ServGotImEvent(
             connection,
             purpleUserName(0),
-            "\n<!--tdlib-img " + std::to_string(getLastImgstoreId()) + " file://" TEST_SOURCE_DIR "/test.webp-->\n"
+            "\n<!--tdlib-img " + std::to_string(imageId) + " " + uri + "-->\n"
             "photo",
             (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
             date
         )
     );
+    g_free(uri);
 
     tgl.reply(make_object<ok>()); // reply to viewMessages
+
+    // Its file forgotten once the image store lets go of the picture
+    deleteStoredImage(imageId);
+    std::string img = "<img id=\"" + std::to_string(imageId) + "\">";
+    EXPECT_EQ("<!--tdlib-img " + std::to_string(imageId) + "-->", hideImagesFromLog(img));
 }
 
 TEST_F(PrivateChatTest, ForwardedPhoto)

@@ -1,6 +1,7 @@
 #include "log-history.h"
 #include "client-utils.h"
 #include "config.h"
+#include "receiving.h"
 #include <string.h>
 #include <time.h>
 
@@ -174,7 +175,8 @@ static void loadLoggedImages(LoggedLine &line, const std::string &directory)
 }
 
 // "<!--tdlib-img N file:///...-->": a picture left to TDLib's cache, read from there while it is
-// still there, else left out
+// still there, else left out. One still in the image store, as an animated sticker converted in
+// this session, is taken from there: the sticker's own file is no picture to show.
 static void loadHiddenImages(LoggedLine &line)
 {
     size_t      start, end;
@@ -183,7 +185,13 @@ static void loadHiddenImages(LoggedLine &line)
         gchar      *data = nullptr;
         gsize       size = 0;
         std::string replacement;
-        if (!path.empty() && g_file_get_contents(path.c_str(), &data, &size, nullptr)) {
+        int         kept = path.empty() ? 0 : findImageFile(path);
+        if (kept) {
+            purple_imgstore_ref_by_id(kept);
+            line.imageIds.push_back(kept);
+            replacement = "<img id=\"" + std::to_string(kept) + "\">";
+        } else if (!path.empty() && !isStickerAnimated(path) &&
+                   g_file_get_contents(path.c_str(), &data, &size, nullptr)) {
             gchar *name = g_path_get_basename(path.c_str());
             // The store takes the data
             int    id   = purple_imgstore_add_with_id(data, size, name);

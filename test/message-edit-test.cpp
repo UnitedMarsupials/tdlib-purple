@@ -659,3 +659,69 @@ TEST_F(MessageEditTest, VersionsWithPictureLeftToCache)
     setInfoWindowsUnseen(false);
     setJumpLinksEnabled(false);
 }
+
+// An animated sticker converted in this session is named in the log by its own file, Telegram's
+// Lottie, which is no picture to show: the conversion is shown while it is at hand, else nothing
+TEST_F(MessageEditTest, VersionsWithConvertedSticker)
+{
+    setJumpLinksEnabled(true);
+    setInfoWindowsUnseen(true);
+    loginWithOneContact();
+    receiveText("old");
+    if (!canShowInfoWindows()) {
+        setInfoWindowsUnseen(false);
+        setJumpLinksEnabled(false);
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    }
+    gchar *dir = g_dir_make_tmp("versions-sticker-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    std::string sticker = std::string(dir) + "/sticker.tgs";
+    ASSERT_TRUE(g_file_set_contents(sticker.c_str(), "\x1F\x8B", 2, nullptr));
+    int converted = purple_imgstore_add_with_id(g_strdup("GIF89a"), 6, nullptr);
+    rememberImageFile(converted, sticker);
+    gchar      *uri  = g_filename_to_uri(sticker.c_str(), nullptr, nullptr);
+    std::string link = "tdlib-message://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                       std::to_string(messageId);
+    std::string log  =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(" + messageTime(date) +
+        ")</span> <b>Ann:</b></span> \n<!--tdlib-img " + std::to_string(converted) + " " + uri +
+        "-->\nWave<!--tdlib-message " + std::to_string(messageId) + "--><br>\n"
+        "<span style=\"font-size: smaller\">(" + messageTime(editDate) + ")</span><b> Ann edited the message "
+        "from <a href=\"" + link + "\">" + messageTime(date) + "</a>: <!--tdlib-edit caption-->Hi"
+        "<!--/tdlib-edit--></b><br>\n";
+    g_free(uri);
+    setLogContent(log, date - 100);
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(purple_account_get_username(account));
+    ASSERT_NE(nullptr, client);
+    ChatId    chatId = ChatId::fromString(std::to_string(chatIds[0]).c_str());
+    MessageId shown  = MessageId::fromString(std::to_string(messageId).c_str());
+    ASSERT_TRUE(client->showMessageVersions(chatId, shown));
+    std::string   key    = "versions/+" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                           std::to_string(messageId);
+    InfoWindowRef window = findInfoWindow(key);
+    ASSERT_NE(nullptr, window);
+    std::string text = getInfoTabText(window, 0);
+    std::string img  = "<img id=\"" + std::to_string(converted) + "\">";
+    EXPECT_EQ(std::string::npos, text.find("tdlib-img")) << text;
+    EXPECT_NE(std::string::npos, text.find(img)) << text;
+    closeInfoWindow(key);
+
+    // The conversion let go of: the sticker's file is not shown in its place
+    deleteStoredImage(converted);
+    ASSERT_TRUE(client->showMessageVersions(chatId, shown));
+    window = findInfoWindow(key);
+    ASSERT_NE(nullptr, window);
+    text = getInfoTabText(window, 0);
+    EXPECT_EQ(std::string::npos, text.find("tdlib-img")) << text;
+    EXPECT_EQ(std::string::npos, text.find("<img")) << text;
+    EXPECT_NE(std::string::npos, text.find("Hi")) << text;
+
+    closeInfoWindow(key);
+    g_unlink(sticker.c_str());
+    g_rmdir(dir);
+    g_free(dir);
+    setLogContent("", 0);
+    setInfoWindowsUnseen(false);
+    setJumpLinksEnabled(false);
+}

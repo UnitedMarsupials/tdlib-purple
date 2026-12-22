@@ -388,6 +388,9 @@ TEST(LoggedLines, PastTabEnd)
 
 TEST(LoggedImages, Hidden)
 {
+    // Not read from files, whatever earlier tests had under these ids
+    forgetImageFile(12);
+    forgetImageFile(3);
     std::string html   = "\n<img id=\"12\">\nCaption <a href=\"x\"><img id=\"3\" alt=\"\"></a>";
     std::string hidden = hideImagesFromLog(html);
     // Named, but no picture for Pidgin's log to save beside it

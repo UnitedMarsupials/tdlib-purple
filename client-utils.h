@@ -53,6 +53,12 @@ std::string         hideImagesFromLog(const std::string &html);
 bool                showHiddenImages(std::string &html);
 // The file a picture in the image store was read from, for the log to name it by
 void                rememberImageFile(int imageId, const std::string &path);
+void                forgetImageFile(int imageId);
+// A picture still in the image store that was read, or converted, from the file; 0 if none is
+int                 findImageFile(const std::string &path);
+// Forgotten as the image store lets go of the picture; all of them as the plugin is unloaded
+void                hookImageFiles(PurplePlugin *plugin);
+void                forgetImageFiles();
 // The next picture named in a logged message, at or after from: where its comment begins and ends,
 // and its file, if the comment names one
 bool                findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end,
