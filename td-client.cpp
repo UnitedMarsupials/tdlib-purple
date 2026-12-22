@@ -3234,7 +3234,8 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     }
     // An animated sticker's own file is Telegram's gzipped Lottie, which no desktop program opens:
     // its picture instead, as the thumbnail Telegram makes of it
-    bool stickerPicture = false;
+    bool        stickerPicture = false;
+    std::string original;
     if (wantPicture && variant.empty() && fullMessage.message->content_ &&
         (fullMessage.message->content_->get_id() == td::td_api::messageSticker::ID)) {
         const auto &message = static_cast<const td::td_api::messageSticker &>(*fullMessage.message->content_);
@@ -3244,6 +3245,9 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
             sticker->thumbnail_ && sticker->thumbnail_->format_ &&
             (sticker->thumbnail_->format_->get_id() != td::td_api::thumbnailFormatTgs::ID) &&
             fullMessage.thumbnail) {
+            // The original, where it is here already, if the picture cannot be had
+            if (fileInfo.file && fileInfo.file->local_ && fileInfo.file->local_->is_downloading_completed_)
+                original = fileInfo.file->local_->path_;
             fileInfo.file  = fullMessage.thumbnail.get();
             stickerPicture = true;
         }
@@ -3297,10 +3301,12 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     std::string description = fileInfo.description;
     auto downloadReq = makeDownloadFile(fileInfo.file->id_, OPEN_DOWNLOAD_PRIORITY, true);
     m_transceiver.sendQuery(std::move(downloadReq),
-        [fetched, description, picture](uint64_t, TdObjectPtr object) {
+        [fetched, description, picture, original](uint64_t, TdObjectPtr object) {
             const td::td_api::file *file = objectAs<td::td_api::file>(object);
             if (file && file->local_ && file->local_->is_downloading_completed_)
                 fetched(file->local_->path_, description, picture, std::string());
+            else if (!original.empty())
+                fetched(original, description, false, std::string());
             else
                 fetched(std::string(), description, picture, getDisplayedError(object));
         });

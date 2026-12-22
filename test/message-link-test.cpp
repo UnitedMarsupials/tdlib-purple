@@ -151,6 +151,33 @@ TEST_F(MessageLinkTest, OpenAnimatedSticker)
     EXPECT_TRUE(picture);
 }
 
+// An animated sticker whose picture cannot be had, while its own file is here: that is dragged
+TEST_F(MessageLinkTest, DragAnimatedStickerWithoutPicture)
+{
+    loginWithOneContact();
+    auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000, "/path/sticker.tgs"),
+                                     makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                   ::makeFile(fileId + 1, 1000)));
+    stickerObject->format_ = make_object<stickerFormatTgs>();
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    std::string path;
+    bool        picture = true;
+    client->dragMessageFile(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"),
+                            std::string(), [&](const std::string &found, bool isPicture) {
+                                path    = found;
+                                picture = isPicture;
+                            });
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
+    tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
+    prpl.discardEvents();
+    tgl.reply(make_object<error>(400, "FILE_REFERENCE_EXPIRED"));
+    EXPECT_EQ("/path/sticker.tgs", path);
+    EXPECT_FALSE(picture);
+}
+
 // The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where
 // the link was clicked, with what it said; another click tries again
 TEST_F(MessageLinkTest, OpenerFailed)
