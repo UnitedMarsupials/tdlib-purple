@@ -388,7 +388,11 @@ TEST_F(LocationTest, LiveRouteWithoutDownloads)
     tgl.verifyNoRequests();
     if (!canChartLiveRoutes())
         return;
-    EXPECT_TRUE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    gchar *data = nullptr;
+    ASSERT_TRUE(g_file_get_contents(track.c_str(), &data, nullptr, nullptr));
+    std::string gpx = data;
+    g_free(data);
+    EXPECT_NE(std::string::npos, gpx.find("<trkpt lat=\"50.450200\" lon=\"30.523500\">"));
     EXPECT_FALSE(serveLiveRoute(track).empty());
     wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
 }
