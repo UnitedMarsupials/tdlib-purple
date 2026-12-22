@@ -826,7 +826,7 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
     return nullptr;
 }
 
-static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId);
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId chatId, MessageId newId);
 static void holdImages(UnloggedSent &waiting);
 static void releaseImages(UnloggedSent &waiting);
 
@@ -952,7 +952,7 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
             holdImages(shown);
             account.addUnloggedSent(getId(chat), message.id, std::move(shown));
         } else
-            writeLog(account, shown, message.id);
+            writeLog(account, shown, getId(chat), message.id);
     }
 }
 
@@ -992,7 +992,7 @@ void logMessagesAwaitingPictures(TdAccountData &account)
     account.extractAwaitingPictures(messages);
     for (auto &message: messages) {
         if (!account.isChatDeleted(std::get<0>(message)))
-            writeLog(account, std::get<2>(message), std::get<1>(message));
+            writeLog(account, std::get<2>(message), std::get<0>(message), std::get<1>(message));
         releaseImages(std::get<2>(message));
     }
 }
@@ -1004,15 +1004,20 @@ void logSentMessage(TdAccountData &account, ChatId chatId, MessageId oldId, Mess
     if (!account.extractUnloggedSent(chatId, oldId, sent))
         return;
     if (!account.isChatDeleted(chatId))
-        writeLog(account, sent, newId);
+        writeLog(account, sent, chatId, newId);
     releaseImages(sent);
 }
 
 // Into the log alone, under the message's id: of the conversation it was written into, if still open,
 // or else a log of its own
-static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId)
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId chatId, MessageId newId)
 {
-    std::string             marked = sent.text + makeLogMarker(newId, sent.timestamp);
+    // Its pictures left out as the conversation has them now: it may have been told so while the
+    // message waited
+    const td::td_api::chat *chat   = account.getChat(chatId);
+    std::string             marked = ((chat && !logsMedia(account.purpleAccount, findChatBlistNode(account, *chat)))
+                                          ? hideImagesFromLog(sent.text) : sent.text) +
+                                     makeLogMarker(newId, sent.timestamp);
     PurpleMessageFlags      flags  = (PurpleMessageFlags)sent.flags;
     const char             *self   = !sent.who.empty() ? sent.who.c_str()
                                                            : purple_account_get_name_for_display(account.purpleAccount);
