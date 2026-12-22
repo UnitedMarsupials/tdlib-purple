@@ -1794,7 +1794,8 @@ void PurpleTdClient::showMessageMenu(ChatId chatId, MessageId messageId, OpenMen
             menu.isCaption = false;
         if (menu.isCaption)
             getMessageMedia(message, menu.media);
-        menu.date = message.date_;
+        menu.date   = message.date_;
+        menu.edited = (message.edit_date_ != 0);
         if (message.content_)
             getMessageFileKind(*message.content_, menu.hasFile, menu.picture);
         if (!message.is_outgoing_)
@@ -1965,6 +1966,19 @@ void PurpleTdClient::showMessageMenuResponse(ChatId chatId, MessageId messageId,
         items.push_back(std::move(item));
     }
     items.push_back(std::move(reactionItem));
+
+    // Its versions, as "edited" after it opens them
+    if (menu.edited && conv) {
+        MenuItem item;
+        // TRANSLATOR: Item of an edited message's menu: it opens a window of the message's versions, as "edited" after the message does.
+        item.label  = _("View revision history");
+        item.action = onClient(accountName, [chatId, messageId](PurpleTdClient &client) {
+            if (!client.showMessageVersions(chatId, messageId))
+                purple_debug_misc(config::pluginId, "No versions shown of message %" G_GINT64_FORMAT "\n",
+                                  messageId.value());
+        });
+        items.push_back(std::move(item));
+    }
 
     bool marked;
     if (canMarkChanges(conv, messageId, marked)) {

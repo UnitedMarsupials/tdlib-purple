@@ -3423,3 +3423,7 @@ msgstr "Не вдалося надіслати повідомлення"
 #~ "Telegram і в журналі Pidgin, теж буде видалено. Групу чи канал, що "
 #~ "належить комусь іншому, буде покинуто, а не приєднану — лише прибрано зі "
 #~ "списку контактів."
+
+#. TRANSLATOR: Item of an edited message's menu: it opens a window of the message's versions, as "edited" after the message does.
+msgid "View revision history"
+msgstr "Переглянути історію змін"
