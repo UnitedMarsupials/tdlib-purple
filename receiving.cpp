@@ -894,14 +894,14 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     }
     if (!newText.empty())
         text = newText.c_str();
+    // Logged later, its pictures are left out then, or kept, as the conversation has it by that time
+    std::string forLog = text ? text : "";
     // Its pictures left to TDLib's cache: in the tab, but not copied beside the log
     std::string withoutImages;
     if (text && !logsMedia(account.purpleAccount, findChatBlistNode(account, chat))) {
         withoutImages = hideImagesFromLog(text);
         text          = withoutImages.c_str();
     }
-
-    std::string forLog = text ? text : "";
 
     // Which message it is, for the log, once it has its id for good: whatever the front-end now, a
     // tab of Pidgin's may be filled from the log later
@@ -937,7 +937,7 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
                             purple_conversation_get_name(unloggedConv)};
     };
     if (unsent)
-        account.addUnloggedSent(getId(chat), message.id, makeUnlogged(text));
+        account.addUnloggedSent(getId(chat), message.id, makeUnlogged(forLog.c_str()));
     if (deferred && unloggedConv) {
         UnloggedSent shown = makeUnlogged(forLog.c_str());
         shown.awaitingPictures = true;
