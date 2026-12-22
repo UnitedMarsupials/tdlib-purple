@@ -397,3 +397,28 @@ TEST(LoggedImages, Hidden)
     std::string plain = "No pictures";
     EXPECT_FALSE(showHiddenImages(plain));
 }
+
+// A picture read from a file is named by it too, for the log read after the image store lets go of it
+TEST(LoggedImages, HiddenWithFile)
+{
+    rememberImageFile(41, "/cache/photos/file 7.jpg");
+    std::string hidden = hideImagesFromLog("<img id=\"41\">\nCaption");
+    EXPECT_EQ("<!--tdlib-img 41 file:///cache/photos/file%207.jpg-->\nCaption", hidden);
+
+    size_t      start, end;
+    std::string path;
+    ASSERT_TRUE(findHiddenImage(hidden, 0, start, end, path));
+    EXPECT_EQ(0u, start);
+    EXPECT_EQ(hidden.find('\n'), end);
+    EXPECT_EQ("/cache/photos/file 7.jpg", path);
+    EXPECT_FALSE(findHiddenImage(hidden, end, start, end, path));
+
+    // As logged before files were named: no file
+    ASSERT_TRUE(findHiddenImage("x<!--tdlib-img 3-->", 0, start, end, path));
+    EXPECT_EQ(1u, start);
+    EXPECT_TRUE(path.empty());
+
+    std::string shown = hidden;
+    ASSERT_TRUE(showHiddenImages(shown));
+    EXPECT_EQ("<img id=\"41\">\nCaption", shown);
+}

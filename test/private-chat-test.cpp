@@ -1026,13 +1026,13 @@ TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
     tgl.verifyRequest(
         viewMessages(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true)
     );
-    // Left to TDLib's cache, as is the default: named only, for Pidgin's log to save no copy of it,
-    // and shown in Pidgin's tab, which it is written into after that
+    // Left to TDLib's cache, as is the default: named only, with its file there, for Pidgin's log to
+    // save no copy of it, and shown in Pidgin's tab, which it is written into after that
     prpl.verifyEvents(
         ServGotImEvent(
             connection,
             purpleUserName(0),
-            "\n<!--tdlib-img " + std::to_string(getLastImgstoreId()) + "-->\n"
+            "\n<!--tdlib-img " + std::to_string(getLastImgstoreId()) + " file://" TEST_SOURCE_DIR "/test.webp-->\n"
             "photo",
             (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
             date

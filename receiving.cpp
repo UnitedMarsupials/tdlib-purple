@@ -494,6 +494,7 @@ int addImageFile(gchar *data, size_t length, const std::string &filePath)
     gchar *name = g_path_get_basename(filePath.c_str());
     int    id   = purple_imgstore_add_with_id(data, length, name);
     g_free(name);
+    rememberImageFile(id, filePath);
     return id;
 }
 

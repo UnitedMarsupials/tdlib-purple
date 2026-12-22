@@ -46,10 +46,17 @@ bool                keepsDeletedMessages(PurpleAccount *account, PurpleBlistNode
 // to TDLib's cache: as the conversation's entry says, or else as the account does
 bool                logsMedia(PurpleAccount *account, PurpleBlistNode *node);
 void                setLogsMedia(PurpleBlistNode *node, bool keep);
-// A message's pictures as comments that name them, which Pidgin's log saves no files for, and back,
-// for the tab, which it is written into after it is logged
+// A message's pictures as comments that name them, by their ids in the image store and the files
+// in TDLib's cache they were read from, which Pidgin's log saves no copies of; and back, for the
+// tab, which it is written into after it is logged
 std::string         hideImagesFromLog(const std::string &html);
 bool                showHiddenImages(std::string &html);
+// The file a picture in the image store was read from, for the log to name it by
+void                rememberImageFile(int imageId, const std::string &path);
+// The next picture named in a logged message, at or after from: where its comment begins and ends,
+// and its file, if the comment names one
+bool                findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end,
+                                    std::string &path);
 void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
 // Whether the pictures of the contact's or chat's messages are fetched unasked: as chosen for it,
 // or else as for the account, but for a stranger or a chat not joined, whose aren't

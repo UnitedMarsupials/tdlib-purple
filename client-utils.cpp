@@ -14,6 +14,7 @@
 #include <glib/gstdio.h>
 #include <functional>
 #include <set>
+#include <map>
 #include <ctime>
 
 enum {
@@ -296,6 +297,17 @@ static const char IMG_ID[]          = "<img id=\"";
 static const char HIDDEN_IMG[]      = "<!--tdlib-img ";
 static const char HIDDEN_IMG_END[]  = "-->";
 
+// The files pictures were read from, by their ids in the image store, which are not used again
+static std::map<int, std::string> g_imageFiles;
+
+void rememberImageFile(int imageId, const std::string &path)
+{
+    if (imageId)
+        g_imageFiles[imageId] = path;
+}
+
+// "<!--tdlib-img 15 file:///...-->": the id for the tab, written after the log while the picture
+// is in the store, and the file in TDLib's cache, for the log read later; a URI, as it has no "-->"
 std::string hideImagesFromLog(const std::string &html)
 {
     std::string result;
@@ -306,7 +318,11 @@ std::string hideImagesFromLog(const std::string &html)
             break;
         int id = atoi(html.c_str() + img + sizeof(IMG_ID) - 1);
         result.append(html, from, img - from);
-        result += HIDDEN_IMG + std::to_string(id) + HIDDEN_IMG_END;
+        auto   file = g_imageFiles.find(id);
+        gchar *uri  = (file != g_imageFiles.end()) ? g_filename_to_uri(file->second.c_str(), nullptr, nullptr)
+                                                   : nullptr;
+        result += HIDDEN_IMG + std::to_string(id) + (uri ? std::string(" ") + uri : std::string()) + HIDDEN_IMG_END;
+        g_free(uri);
         from = end + 1;
     }
     return result.append(html, from, std::string::npos);
@@ -323,6 +339,24 @@ bool showHiddenImages(std::string &html)
         html.replace(at, end + sizeof(HIDDEN_IMG_END) - 1 - at, IMG_ID + std::to_string(id) + "\">");
     }
     return shown;
+}
+
+bool findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end, std::string &path)
+{
+    start = html.find(HIDDEN_IMG, from);
+    end   = (start == std::string::npos) ? std::string::npos : html.find(HIDDEN_IMG_END, start);
+    if (end == std::string::npos)
+        return false;
+    size_t space = html.find(' ', start + sizeof(HIDDEN_IMG) - 1);
+    path.clear();
+    if (space < end) {
+        gchar *name = g_filename_from_uri(html.substr(space + 1, end - space - 1).c_str(), nullptr, nullptr);
+        if (name)
+            path = name;
+        g_free(name);
+    }
+    end += sizeof(HIDDEN_IMG_END) - 1;
+    return true;
 }
 
 static const char DOWNLOAD_MEDIA_SETTING[] = "tdlib-download-media";

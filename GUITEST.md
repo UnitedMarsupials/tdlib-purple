@@ -957,9 +957,16 @@ photo in the test group; then pick "Keep pictures in the log" in the group's men
 another.
 
 * Both show in the tab as ever.
-* The log's folder has no picture file of the first, and the log has `<!--tdlib-img N-->` where it
-  was; the second has its file beside the log, as before.
+* The log's folder has no picture file of the first, and the log has `<!--tdlib-img N file:///…-->`
+  where it was, naming the file in TDLib's cache; the second has its file beside the log, as before.
 * The group's menu now says "Leave pictures out of the log".
+
+Edit the first photo's caption, from its menu, then click "edited" after it.
+
+* The window of its versions shows the photo above each caption, read from TDLib's cache, not
+  "tdlib-img N" in its place.
+
+Since: a picture left out of the log was shown in that window as the text of its comment.
 
 ## Polls
 
