@@ -178,6 +178,64 @@ TEST_F(MessageLinkTest, DragAnimatedStickerWithoutPicture)
     EXPECT_FALSE(picture);
 }
 
+// The sticker's own file, opened where its picture cannot be had, is checked against its own size,
+// not its picture's: nothing is said of it, and it is opened at the first click
+TEST_F(MessageLinkTest, OpenAnimatedStickerWithoutPicture)
+{
+    loginWithOneContact();
+    gchar *dir = g_dir_make_tmp("sticker-original-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    std::string original = std::string(dir) + "/sticker.tgs";
+    ASSERT_TRUE(g_file_set_contents(original.c_str(), std::string(10000, 'x').c_str(), 10000, nullptr));
+    auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000, original),
+                                     makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                   ::makeFile(fileId + 1, 1000)));
+    stickerObject->format_ = make_object<stickerFormatTgs>();
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
+    tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
+    prpl.discardEvents();
+    tgl.reply(make_object<error>(400, "FILE_REFERENCE_EXPIRED"));
+    prpl.verifyEvents(NotifyUriEvent("file://" + original));
+
+    g_unlink(original.c_str());
+    g_rmdir(dir);
+    g_free(dir);
+}
+
+// An animated sticker of which neither the picture nor its own file is here: its own file is
+// downloaded where the picture cannot be, for a drop to have something
+TEST_F(MessageLinkTest, DragAnimatedStickerDownloadedWithoutPicture)
+{
+    loginWithOneContact();
+    auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000),
+                                     makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                   ::makeFile(fileId + 1, 1000)));
+    stickerObject->format_ = make_object<stickerFormatTgs>();
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    std::string path;
+    bool        picture = true;
+    client->dragMessageFile(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"),
+                            std::string(), [&](const std::string &found, bool isPicture) {
+                                path    = found;
+                                picture = isPicture;
+                            });
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
+    tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
+    prpl.discardEvents();
+    tgl.reply(make_object<error>(400, "FILE_REFERENCE_EXPIRED"));
+    tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
+    EXPECT_TRUE(path.empty());
+    tgl.reply(::makeFile(fileId, 10000, "/path/sticker.tgs"));
+    EXPECT_EQ("/path/sticker.tgs", path);
+    EXPECT_FALSE(picture);
+}
+
 // The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where
 // the link was clicked, with what it said; another click tries again
 TEST_F(MessageLinkTest, OpenerFailed)

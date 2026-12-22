@@ -449,6 +449,7 @@ private:
                           bool picture = false);
     void fetchMessageFileResponse(ChatId chatId, const std::string &variant, bool wantPicture, FileFetched fetched,
                                   TdObjectPtr object);
+    void downloadStickerOriginal(int32_t fileId, const std::string &description, FileFetched fetched);
     void showFileError(ChatId chatId, FileUse use, const std::string &description, const std::string &reason);
     void sendPaidReaction(ChatId chatId, MessageId messageId, int64_t starCount);
     void reportMenuError(ChatId chatId, const std::string &failure, const TdObjectPtr &object);
