@@ -142,10 +142,6 @@ void deleteData(void *data, PurpleRequestFields *fields)
         if (!purple_request_fields_get_bool(fields, KindIds[kind]))
             continue;
         any = true;
-        // The ways of live locations kept with the chat logs are charted no more, whatever is kept
-        // there anew; the account's alone, not another's whose folder's name begins the same
-        if (Kind(kind) == Kind::Logs)
-            forgetLiveTracks(plan->databaseDirectory + G_DIR_SEPARATOR_S);
         for (const std::string &file: found.files)
             if (g_remove(file.c_str()) != 0)
                 failures.push_back(file + ": " + g_strerror(errno));
@@ -186,6 +182,10 @@ void deleteData(void *data, PurpleRequestFields *fields)
 
 void offerToDeleteAccountData(PurpleAccount *account, const std::string &databaseDirectory, void *handle)
 {
+    // The account's live locations' ways are charted no more, whatever of them is kept: a page given
+    // one's address is not shown what an account added again under the same name is told. The
+    // account's alone, not another's whose folder's name begins the same.
+    forgetLiveTracks(databaseDirectory + G_DIR_SEPARATOR_S);
     auto *plan = new RemovalPlan;
     // Any conversation's log folder is in the account's, as libpurple names them
     char *conversationLogs  = purple_log_get_log_dir(PURPLE_LOG_IM, "-", account);

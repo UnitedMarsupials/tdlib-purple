@@ -480,3 +480,31 @@ TEST_F(LocationTest, LiveRouteLoggingTurnedOn)
     ASSERT_FALSE(url.empty());
     wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
 }
+
+// The account removed, its routes' addresses are let go, even with its logs kept: an account added
+// again under the same name begins them anew
+TEST_F(LocationTest, LiveRouteForgottenWithAccount)
+{
+    loginWithOneContact();
+    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
+                              "/live-locations/" + std::to_string(chatIds[0]) + "-8.gpx";
+    remove(track.c_str());
+    tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    if (!canChartLiveRoutes())
+        return;
+    std::string url = serveLiveRoute(track);
+    ASSERT_FALSE(url.empty());
+    EXPECT_EQ(url, serveLiveRoute(track));
+
+    // Connected once the program is running
+    while (g_main_context_iteration(nullptr, FALSE)) {}
+    emitAccountRemoved(account);
+    takeRequestCheckBoxes();
+    takeLastNotifyMessage();
+    prpl.discardEvents();
+    EXPECT_TRUE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    std::string again = serveLiveRoute(track);
+    EXPECT_FALSE(again.empty());
+    EXPECT_NE(url, again);
+    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
+}
