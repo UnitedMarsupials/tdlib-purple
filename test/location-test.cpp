@@ -386,6 +386,18 @@ TEST_F(LocationTest, LiveRouteWithoutDownloads)
     remove(track.c_str());
     tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
     tgl.verifyNoRequests();
+
+    // One shown fetches no map either
+    const std::string shownTrack = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" +
+                                   selfPhoneNumber + "/live-locations/" + std::to_string(chatIds[0]) + "-" +
+                                   std::to_string(messageId) + ".gpx";
+    remove(shownTrack.c_str());
+    tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                            makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF))));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    tgl.verifyNoRequests();
+
     if (!canChartLiveRoutes())
         return;
     gchar *data = nullptr;
@@ -394,6 +406,10 @@ TEST_F(LocationTest, LiveRouteWithoutDownloads)
     g_free(data);
     EXPECT_NE(std::string::npos, gpx.find("<trkpt lat=\"50.450200\" lon=\"30.523500\">"));
     EXPECT_FALSE(serveLiveRoute(track).empty());
+    ASSERT_TRUE(g_file_get_contents(shownTrack.c_str(), &data, nullptr, nullptr));
+    gpx = data;
+    g_free(data);
+    EXPECT_NE(std::string::npos, gpx.find("<trkpt lat=\"50.450100\" lon=\"30.523400\">"));
     wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
 }
 
