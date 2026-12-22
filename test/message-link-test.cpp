@@ -173,7 +173,7 @@ TEST_F(MessageLinkTest, DragAnimatedStickerWithoutPicture)
     tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
     tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
     prpl.discardEvents();
-    tgl.reply(make_object<error>(400, "FILE_REFERENCE_EXPIRED"));
+    tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
     EXPECT_EQ("/path/sticker.tgs", path);
     EXPECT_FALSE(picture);
 }
@@ -197,7 +197,7 @@ TEST_F(MessageLinkTest, OpenAnimatedStickerWithoutPicture)
     tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
     tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
     prpl.discardEvents();
-    tgl.reply(make_object<error>(400, "FILE_REFERENCE_EXPIRED"));
+    tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
     prpl.verifyEvents(NotifyUriEvent("file://" + original));
 
     g_unlink(original.c_str());
@@ -228,7 +228,7 @@ TEST_F(MessageLinkTest, DragAnimatedStickerDownloadedWithoutPicture)
     tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
     tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
     prpl.discardEvents();
-    tgl.reply(make_object<error>(400, "FILE_REFERENCE_EXPIRED"));
+    tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
     tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
     EXPECT_TRUE(path.empty());
     tgl.reply(::makeFile(fileId, 10000, "/path/sticker.tgs"));
@@ -832,7 +832,7 @@ TEST_F(MessageLinkTest, MessageMenu)
     // A failure is told in the conversation
     client->deleteMessage(chat, message, false);
     tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {messageId}, false));
-    tgl.reply(make_object<error>(400, "MESSAGE_DELETE_FORBIDDEN"));
+    tgl.reply(makeError(400, "MESSAGE_DELETE_FORBIDDEN"));
     prpl.verifyEvents(NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
                       ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "Cannot delete the message: code 400 (MESSAGE_DELETE_FORBIDDEN)",
@@ -966,7 +966,7 @@ TEST_F(MessageLinkTest, BlockUser)
     ASSERT_EQ(1u, g_slist_length(account->deny));
     client->setUserBlocked(UserId::fromString(std::to_string(userIds[0]).c_str()), false);
     tgl.verifyRequest(setMessageSenderBlockList(make_object<messageSenderUser>(userIds[0]), nullptr));
-    tgl.reply(make_object<error>(400, "FAILED"));
+    tgl.reply(makeError(400, "FAILED"));
     ASSERT_EQ(1u, g_slist_length(account->deny));
     prpl.discardEvents();
 
@@ -2224,7 +2224,7 @@ TEST_F(ConversationInfoTest, FromMenu)
     // Telegram failing, the tab says so, and chosen again, it asks again
     chooseInfoTab(window, 4);
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));
-    tgl.reply(make_object<error>(500, "Internal error"));
+    tgl.reply(makeError(500, "Internal error"));
     EXPECT_NE("Asking Telegram…", getInfoTabText(window, 4));
     chooseInfoTab(window, 4);
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));

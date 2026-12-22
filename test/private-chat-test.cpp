@@ -1599,6 +1599,22 @@ TEST_F(PrivateChatTest, BlockedSender)
     tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
 }
 
+// Pidgin told to take messages from no one, as it can be while the account is connected: a message
+// from someone blocked in no other way is dropped, as libpurple drops it
+TEST_F(PrivateChatTest, DroppedByPrivacyMode)
+{
+    loginWithOneContact();
+    account->perm_deny = PURPLE_PRIVACY_DENY_ALL;
+    prpl.discardEvents();
+
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, 10001,
+                                                         makeTextMessage("Buy now"))));
+    // Its tab opened, but nothing written in it
+    prpl.verifyEvents(NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)));
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    account->perm_deny = PURPLE_PRIVACY_DENY_USERS;
+}
+
 // TODO: test moving from main to archive or vice versa now that it's not atomic
 
 // A contact written to by their username, in any case, with or without the "@"; a name that could be

@@ -575,10 +575,12 @@ void showMessageTextIm(TdAccountData &account, const char *purpleUserName, const
             purple_conv_im_write(purple_conversation_get_im_data(conv),
                                  purple_account_get_name_for_display(account.purpleAccount),
                                  text, flags, timestamp);
-        } else if (!purple_privacy_check(account.purpleAccount, purpleUserName)) {
+        } else if ((account.purpleAccount->perm_deny == PURPLE_PRIVACY_DENY_USERS) &&
+                   !purple_privacy_check(account.purpleAccount, purpleUserName)) {
             // From someone blocked, which is blocking them in Telegram too: Telegram sends nothing of
             // theirs since, so it was sent before, as their chat's history is when it is opened, and
-            // is shown, which serv_got_im would not
+            // is shown, which serv_got_im would not. Only for the block list, the mode the plugin
+            // sets: in another one Pidgin was told to drop more, such as all but buddies.
             conv = getImConversation(account.purpleAccount, purpleUserName);
             purple_conv_im_write(purple_conversation_get_im_data(conv), purpleUserName, text, flags, timestamp);
         } else {
