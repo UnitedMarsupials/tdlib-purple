@@ -1,11 +1,13 @@
 #include "buildopt.h"
 #include "client-utils.h"
+#include "config.h"
 #include "fixture.h"
 #include "sticker.h"
 #include "libpurple-mock.h"
 #include "purple-info.h"
 #include "td-client.h"
 #include <fmt/format.h>
+#include <glib/gstdio.h>
 #include <algorithm>
 
 class PrivateChatTest: public CommTest {
@@ -1000,16 +1002,63 @@ TEST_F(PrivateChatTest, Photo)
 }
 #endif
 
+// A copy of a test file where TDLib keeps the account's files, named by its full path, as TDLib's are;
+// removed with the folders made for it however the test ends, for none to find it after
+class TdlibFileCopy {
+public:
+    TdlibFileCopy(const std::string &phoneNumber, const char *source)
+    {
+        gchar *current = g_get_current_dir();
+        gchar *top     = g_build_filename(current, purple_user_dir(), config::configSubdir, nullptr);
+        gchar *account = g_build_filename(top, ("+" + phoneNumber).c_str(), nullptr);
+        gchar *dir     = g_build_filename(account, "photos", nullptr);
+        // Those there before are left
+        for (const gchar *folder: {top, account, dir})
+            if (!g_file_test(folder, G_FILE_TEST_IS_DIR))
+                m_made.insert(m_made.begin(), folder);
+        g_mkdir_with_parents(dir, 0700);
+        gchar *base = g_path_get_basename(source);
+        gchar *path = g_build_filename(dir, base, nullptr);
+        gchar *data = nullptr;
+        gsize  size = 0;
+        if (g_file_get_contents(source, &data, &size, nullptr))
+            g_file_set_contents(path, data, size, nullptr);
+        m_path = path;
+        g_free(data);
+        g_free(path);
+        g_free(base);
+        g_free(dir);
+        g_free(account);
+        g_free(top);
+        g_free(current);
+    }
+    ~TdlibFileCopy()
+    {
+        g_remove(m_path.c_str());
+        for (const std::string &folder: m_made)
+            g_rmdir(folder.c_str());
+    }
+    TdlibFileCopy(const TdlibFileCopy &) = delete;
+    TdlibFileCopy &operator=(const TdlibFileCopy &) = delete;
+    const std::string &path() const { return m_path; }
+
+private:
+    std::string              m_path;
+    std::vector<std::string> m_made; // the deepest first
+};
+
 TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
 {
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
     loginWithOneContact();
+    TdlibFileCopy     copy(selfPhoneNumber, TEST_SOURCE_DIR "/test.webp");
+    const std::string &downloaded = copy.path();
 
     std::vector<object_ptr<photoSize>> sizes;
     sizes.push_back(makePhotoSize(make_object<file>(
             fileId, 10000, 10000,
-            make_object<localFile>(TEST_SOURCE_DIR "/test.webp", true, true, false, true, 0, 10000, 10000),
+            make_object<localFile>(downloaded, true, true, false, true, 0, 10000, 10000),
             make_object<remoteFile>("beh", "bleh", false, true, 10000)
         ), 640, 480));
     tgl.update(make_object<updateNewMessage>(makeMessage(
@@ -1030,7 +1079,7 @@ TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
     // Left to TDLib's cache, as is the default: named only, with its file there, for Pidgin's log to
     // save no copy of it, and shown in Pidgin's tab, which it is written into after that
     int    imageId = getLastImgstoreId();
-    gchar *uri     = g_filename_to_uri(TEST_SOURCE_DIR "/test.webp", nullptr, nullptr);
+    gchar *uri     = g_filename_to_uri(downloaded.c_str(), nullptr, nullptr);
     prpl.verifyEvents(
         ServGotImEvent(
             connection,
@@ -2839,13 +2888,15 @@ TEST_F(PrivateChatTest, RichMessagePicturesLeftOutWhileHeld)
     purple_account_set_string(account, "media-size-threshold", "0");
     setLogMarkersEnabled(true);
     loginWithOneContact();
+    TdlibFileCopy     copy(selfPhoneNumber, TEST_SOURCE_DIR "/test.webp");
+    const std::string &downloaded = copy.path();
 
     auto collage = make_object<pageBlockCollage>();
     for (bool here: {true, false}) {
         auto photoBlock = make_object<pageBlockPhoto>();
         photoBlock->photo_ = make_object<photo>();
         photoBlock->photo_->sizes_.push_back(makePhotoSize(::makeFile(here ? 101 : 102, 10000,
-                                                                       here ? TEST_SOURCE_DIR "/test.webp" : ""),
+                                                                       here ? downloaded : ""),
                                                            640, 480));
         collage->blocks_.push_back(std::move(photoBlock));
     }

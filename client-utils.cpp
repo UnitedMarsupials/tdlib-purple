@@ -344,8 +344,25 @@ void forgetImageFiles()
     g_imageFiles.clear();
 }
 
+// Whether a file is TDLib's, in an account's folder, kept there as long as the account is: not one of
+// the user's, as a picture sent from it, which may be changed or deleted any time
+static bool isTdlibFile(const std::string &path)
+{
+    // TDLib names its files by their full paths
+    std::string base = purple_user_dir();
+    if (!g_path_is_absolute(base.c_str())) {
+        gchar *current = g_get_current_dir();
+        base           = std::string(current) + G_DIR_SEPARATOR_S + base;
+        g_free(current);
+    }
+    base += std::string(G_DIR_SEPARATOR_S) + config::configSubdir + G_DIR_SEPARATOR_S;
+    return !path.compare(0, base.size(), base);
+}
+
 // "<!--tdlib-img 15 file:///...-->": the id for the tab, written after the log while the picture
-// is in the store, and the file in TDLib's cache, for the log read later; a URI, as it has no "-->"
+// is in the store, and the file in TDLib's cache, for the log read later; a URI, as it has no "-->".
+// A picture of a file of the user's is copied beside the log all the same: the log would show what
+// is there later instead, or nothing.
 std::string hideImagesFromLog(const std::string &html)
 {
     std::string result;
@@ -357,6 +374,11 @@ std::string hideImagesFromLog(const std::string &html)
         int id = atoi(html.c_str() + img + sizeof(IMG_ID) - 1);
         result.append(html, from, img - from);
         auto   file = g_imageFiles.find(id);
+        if ((file != g_imageFiles.end()) && !isTdlibFile(file->second.path)) {
+            result.append(html, img, end + 1 - img);
+            from = end + 1;
+            continue;
+        }
         gchar *uri  = (file != g_imageFiles.end()) ? g_filename_to_uri(file->second.path.c_str(), nullptr, nullptr)
                                                    : nullptr;
         result += HIDDEN_IMG + std::to_string(id) + (uri ? std::string(" ") + uri : std::string()) + HIDDEN_IMG_END;

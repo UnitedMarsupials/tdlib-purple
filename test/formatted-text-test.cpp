@@ -1,6 +1,7 @@
 #include "fixture.h"
 #include "receiving.h"
 #include "client-utils.h"
+#include "config.h"
 #include "log-history.h"
 #include "message-versions.h"
 
@@ -401,19 +402,26 @@ TEST(LoggedImages, Hidden)
     EXPECT_FALSE(showHiddenImages(plain));
 }
 
-// A picture read from a file is named by it too, for the log read after the image store lets go of it
+// A picture read from a file of TDLib's is named by it too, for the log read after the image store lets
+// go of it
 TEST(LoggedImages, HiddenWithFile)
 {
-    rememberImageFile(41, "/cache/photos/file 7.jpg");
+    gchar      *current = g_get_current_dir();
+    std::string file    = std::string(current) + "/" + purple_user_dir() + "/" + config::configSubdir +
+                          "/+1234567/photos/file 7.jpg";
+    g_free(current);
+    rememberImageFile(41, file);
     std::string hidden = hideImagesFromLog("<img id=\"41\">\nCaption");
-    EXPECT_EQ("<!--tdlib-img 41 file:///cache/photos/file%207.jpg-->\nCaption", hidden);
+    gchar      *uri    = g_filename_to_uri(file.c_str(), nullptr, nullptr);
+    EXPECT_EQ(std::string("<!--tdlib-img 41 ") + uri + "-->\nCaption", hidden);
+    g_free(uri);
 
     size_t      start, end;
     std::string path;
     ASSERT_TRUE(findHiddenImage(hidden, 0, start, end, path));
     EXPECT_EQ(0u, start);
     EXPECT_EQ(hidden.find('\n'), end);
-    EXPECT_EQ("/cache/photos/file 7.jpg", path);
+    EXPECT_EQ(file, path);
     EXPECT_FALSE(findHiddenImage(hidden, end, start, end, path));
 
     // As logged before files were named: no file
@@ -424,4 +432,13 @@ TEST(LoggedImages, HiddenWithFile)
     std::string shown = hidden;
     ASSERT_TRUE(showHiddenImages(shown));
     EXPECT_EQ("<img id=\"41\">\nCaption", shown);
+}
+
+// One of a file of the user's, as a picture sent from it, is left for Pidgin's log to copy: the file
+// may be changed or deleted later
+TEST(LoggedImages, UsersFileKept)
+{
+    rememberImageFile(42, "/home/someone/Pictures/winter.jpg");
+    EXPECT_EQ("<img id=\"42\">\nCaption", hideImagesFromLog("<img id=\"42\">\nCaption"));
+    forgetImageFile(42);
 }

@@ -963,6 +963,8 @@ pictures in the log" in the group's menu, and receive another.
 * The log's folder has no picture file of the first, and the log has `<!--tdlib-img N file:///…-->`
   where it was, naming the file in TDLib's cache; the second has its file beside the log, as before.
 * The group's menu now says "Leave pictures out of the log".
+* A picture pasted into the group's tab while it leaves pictures out has its file beside the log
+  all the same: the file it was pasted from may be changed or deleted later.
 
 Edit the first photo's caption, from its menu, then click "edited" after it.
 
