@@ -9,6 +9,7 @@
 #include "pidgin-ui.h"
 #include "pidgin-tray.h"
 #include "pidgin-member-menu.h"
+#include "pidgin-poll-window.h"
 #include "member-mute.h"
 #include "receiving.h"
 #include "clipboard.h"
@@ -358,6 +359,24 @@ static void addInfoAction(GList *&menu, PurpleBlistNode *node)
                                                           PURPLE_CALLBACK(showBlistNodeInfo), nullptr, nullptr));
 }
 
+static void createBlistNodePoll(PurpleBlistNode *node, gpointer)
+{
+    PurpleTdClient *tdClient = getTdClient(getBlistNodeAccount(node));
+    ChatId          chatId   = tdClient ? getBlistNodeChatId(tdClient, node) : ChatId();
+    if (chatId.valid())
+        tdClient->createPoll(chatId);
+}
+
+// Where a poll may be sent, and there is a window to make it in
+static void addPollAction(GList *&menu, PurpleBlistNode *node)
+{
+    PurpleTdClient *tdClient = getTdClient(getBlistNodeAccount(node));
+    if (tdClient && canShowPollWindow() && tdClient->canSendPoll(getBlistNodeChatId(tdClient, node)))
+        // TRANSLATOR: Contact and group menu item; it opens a window to make a poll in, and send it to the chat.
+        menu = g_list_append(menu, purple_menu_action_new(_("New poll…"), PURPLE_CALLBACK(createBlistNodePoll),
+                                                          nullptr, nullptr));
+}
+
 // Where Telegram takes a report about the chat as a whole
 static void addReportAction(GList *&menu, PurpleBlistNode *node)
 {
@@ -402,6 +421,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_chat_get_account(chat)));
+        addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
     } else if ( PURPLE_BLIST_NODE_IS_BUDDY(node) &&
@@ -417,6 +437,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
     }
@@ -1665,6 +1686,15 @@ static void reactionClicked(PurpleConversation *conv, MessageId messageId, const
         tdClient->reactionClicked(conv, messageId, key);
 }
 
+// Something done with a poll in a tab
+static void pollActionDone(PurpleConversation *conv, MessageId messageId, PollAction action,
+                           const std::vector<int> &indices, const std::string &text)
+{
+    PurpleTdClient *tdClient = getTdClient(conv);
+    if (tdClient)
+        tdClient->pollAction(conv, messageId, action, indices, text);
+}
+
 // The menu of a tab's text, opened on a message
 static bool messagePopupOpened(PurpleConversation *conv, MessageId messageId, const OpenMenuRef &menu)
 {
@@ -1720,6 +1750,7 @@ static void registerMessageLinks()
     setTabMenuHandler(tabMenuAsked);
     setReactionTipHandler(reactionTipAsked);
     setReactionClickHandler(reactionClicked);
+    setPollActionHandler(pollActionDone);
     setShownHandler(conversationShown);
     setViewedHandler(messagesViewed);
 }
@@ -1923,6 +1954,7 @@ static gboolean tgprpl_unload (PurplePlugin *)
         }
     pidginMemberMenuUnload();
     pidginTrayUnload();
+    pidginPollWindowUnload();
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;
@@ -1935,6 +1967,8 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     pidginUiLoad(plugin);
     pidginTrayLoad(plugin, tgprpl_chat_muted);
     pidginMemberMenuLoad(plugin);
+    pidginPollLoad();
+    pidginPollWindowLoad();
     registerMessageLinks();
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);

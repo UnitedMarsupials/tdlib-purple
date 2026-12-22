@@ -117,6 +117,11 @@ TEST(LogOnly, Taken)
     ASSERT_TRUE(takeLogOnly(html));
     ASSERT_EQ(std::string("Meow and"), html);
     ASSERT_FALSE(takeLogOnly(html));
+
+    // A sent poll, its answers log-only already: all of it taken
+    html = makeLogOnly("Tea or coffee?" + makeLogOnly("\nTea\nCoffee") + "<!--tdlib-message 1 2-->");
+    ASSERT_TRUE(takeLogOnly(html));
+    ASSERT_EQ(std::string(), html);
 }
 
 TEST(LoggedLines, Parse)

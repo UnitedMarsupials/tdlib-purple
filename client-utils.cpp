@@ -2233,7 +2233,12 @@ static const char LOG_ONLY_END[]   = "<!--/tdlib-log-only-->";
 
 std::string makeLogOnly(const std::string &html)
 {
-    return LOG_ONLY_START + html + LOG_ONLY_END;
+    // Not nested: what is log-only within it, as a poll's answers, would end it early
+    std::string inner = html;
+    for (const char *marker: {LOG_ONLY_START, LOG_ONLY_END})
+        for (size_t pos; (pos = inner.find(marker)) != std::string::npos;)
+            inner.erase(pos, strlen(marker));
+    return LOG_ONLY_START + inner + LOG_ONLY_END;
 }
 
 bool takeLogOnly(std::string &html)
@@ -2466,15 +2471,20 @@ std::string getDownloadXferPeerName(ChatId chatId,
 void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdAccountData &account)
 {
     if (sendFailed.message_ && sendFailed.error_) {
-        const td::td_api::chat *chat = account.getChat(getChatId(*sendFailed.message_));
-        if (chat) {
-            std::string errorMessage = formatMessage(errorCodeMessage(), {std::to_string(sendFailed.error_->code_),
-                                                     sendFailed.error_->message_});
-            // TRANSLATOR: In-chat error message, argument will be text.
-            errorMessage = formatMessage(_("Failed to send message: {}"), errorMessage);
+        // Not one deleted here meanwhile, whose tab shows nothing more
+        ChatId                  chatId = getChatId(*sendFailed.message_);
+        const td::td_api::chat *chat   = account.isChatDeleted(chatId) ? nullptr : account.getChat(chatId);
+        std::string errorMessage = formatMessage(errorCodeMessage(), {std::to_string(sendFailed.error_->code_),
+                                                 sendFailed.error_->message_});
+        // TRANSLATOR: In-chat error message, argument will be text.
+        errorMessage = formatMessage(_("Failed to send message: {}"), errorMessage);
+        if (chat)
             showChatNotification(account, *chat, errorMessage.c_str(), sendFailed.message_->date_,
                                  (PurpleMessageFlags)0);
-        }
+        else
+            // Removed while it was being sent, as a buddy deleted meanwhile: said all the same
+            purple_notify_error(purple_account_get_connection(account.purpleAccount), _("Failed to send message"),
+                                errorMessage.c_str(), nullptr);
     }
 }
 
@@ -2489,6 +2499,12 @@ void updateOption(const td::td_api::updateOption &option, TdAccountData &account
         account.options.maxCaptionLength = std::max<int64_t>(integer->value_, 0);
     else if ((option.name_ == "message_text_length_max") && integer)
         account.options.maxMessageLength = std::max<int64_t>(integer->value_, 0);
+    else if ((option.name_ == "poll_answer_count_max") && integer)
+        account.options.maxPollOptions = std::max<int64_t>(integer->value_, 0);
+    else if ((option.name_ == "poll_open_period_max") && integer)
+        account.options.maxPollPeriod = std::max<int64_t>(integer->value_, 0);
+    else if ((option.name_ == "poll_country_count_max") && integer)
+        account.options.maxPollCountries = std::max<int64_t>(integer->value_, 0);
     else if ((option.name_ == "my_id") && integer)
         account.options.myUserId = integer->value_;
     else

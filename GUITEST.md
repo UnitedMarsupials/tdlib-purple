@@ -397,9 +397,11 @@ one of ours, then a picture without a caption; then a message in a private chat.
 ### M9. An edited message's versions
 
 Edit a message of ours twice, then edit a picture's caption of ours and remove it, or have the
-other account do so. Click "edited" after each.
+other account do so. Click "edited" after each, once, with the conversation's window not the active
+one; then choose "View revision history" in the message's menu.
 
-* A window opens with the message's versions, oldest first: "Sent", then each "Edited", each with
+* A window opens at the first click, in front of the others, with the message's versions, oldest
+  first: "Sent", then each "Edited", each with
   its date and time, and the words added and removed marked as in the tab. The picture is shown
   with each version of its caption, right under the version's header, and once the caption is
   removed, with the caption after it, marked as removed.
@@ -409,7 +411,9 @@ Leave the window open, edit the message once more, and click "edited" again.
 * The same window comes up, with the new version too.
 
 Since: a picture fetched again after its caption was edited was shown over the message without its
-"edited", so there was nothing to click; a removed caption was put before the picture.
+"edited", so there was nothing to click; a removed caption was put before the picture. The window
+opened behind the others, so that it seemed to open only at a second click, which brought it up;
+the message's menu had no way to it.
 
 ## History
 
@@ -913,6 +917,15 @@ From the other account, send links inviting elsewhere: `https://t.me/addlist/<sl
   chat"), "click to review it in the browser"; the invitation's words are a link, to `https://t.me/`
   for the `tg:` one as well, which the web browser opens. Nothing follows the channel's link.
 
+Then send a message after them, close the tab, and open it again from the buddy list.
+
+* Each notice is under its own message again, with that message's date and time, after its
+  reactions, if any; not at the end of the tab, under the newest message. None is in the log.
+* Reacting to one of those messages puts the reactions between it and its notice.
+
+Since: an invitation in a message from the history was told of at the end of the tab, as if it came
+with the newest message.
+
 ### G8. Muting a member
 
 Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its
@@ -947,3 +960,64 @@ another.
 * The log's folder has no picture file of the first, and the log has `<!--tdlib-img N-->` where it
   was; the second has its file beside the log, as before.
 * The group's menu now says "Leave pictures out of the log".
+
+## Polls
+
+### P1. Making a poll
+
+Open the test group's tab menu (right button on its title), or its buddy list entry's.
+
+* It has "New poll…", which opens a window titled "New poll in Перевірка зв'язку", the question
+  field focused, two empty answers under it. A contact's menu has no such item; a bot's and Saved
+  Messages' do.
+* Enter in the question goes to the first answer, Enter in an answer to the next, and in the last
+  adds another. "Remove" takes its answer away, but not the last one left; "Add an answer" is
+  greyed out at Telegram's limit.
+* "Quiz" shows a check box before each answer and the explanation field; "Poll" hides them.
+  "Voters may add answers" is greyed out, and unticked, while voting is anonymous or it is a quiz.
+  "After" and "At" make their fields usable, "When stopped" neither.
+* "Send" with the question empty, a single answer, the same answer twice, a quiz with no correct
+  answer, or "At" a time past or not as 2026-12-31 18:00 keeps the window open, the reason under
+  it in red.
+
+Send a regular poll, then a quiz with an explanation and "After" 1 hour.
+
+* The window closes, and each poll is in the group, on the phone as made: anonymous or not, its
+  answers, several choosable or not, the quiz's correct answer and explanation, and its closing
+  time.
+* Refused by Telegram, "Failed to send message: ..." is said in the tab.
+
+### P2. Voting in a poll
+
+Have the other account post, in the test group, a regular poll of one answer, one of several
+answers with "Voters may add answers", and a quiz; and post a poll of your own, with "New poll…"
+in the group's menu.
+
+* Each shows its question in bold and its description, then a line per answer with a radio button
+  (one answer) or a check box (several), greyed out where it cannot be voted in, and under them
+  how many voted, and "anonymous" where it is.
+* A radio button clicked votes: the counts appear as bars, "N · P%", the answer stays chosen, and
+  "Retract vote" takes the vote back. The phone shows the same.
+* The poll of several answers is voted by ticking two, then "Vote", greyed out while nothing is
+  ticked. Voted, the button says "Change vote", greyed out until the boxes differ from the vote,
+  and "Retract vote" once all are unticked; clicked, the vote is what the boxes show. An answer
+  typed in its field and "Add an answer" appears in it, and leaves the field, with a ✕ that
+  removes it again; one Telegram refuses (as one already there) stays in the field; a line
+  says who added the answer, and one who removed it, each with the poll's time as a link to it.
+* The quiz, answered, marks its correct answer with ✓, and shows the explanation under it.
+* Your own poll, sent from "New poll…", is greyed out while it is being sent, and can be voted in
+  as soon as Telegram has it, with no line of your name alone under it, and after Pidgin is
+  restarted, too. One that fails to be sent (as with the network off) stays greyed out. It has "Stop poll", after which it says "Closed",
+  and nothing can be chosen; it is not said to be edited.
+* Votes from the phone change the counts in place, nothing written again in the tab, and a tab at
+  its end stays there as a poll is drawn again. A line, with no time and not in the log, says who
+  voted for what, or took the vote back, or changed it, in a poll that is not anonymous; in an
+  anonymous one, how the counts changed; and when a poll is closed. Votes from the phone while another tab is shown,
+  or Pidgin is idle, show once the group's tab is shown again.
+* With boxes ticked in the poll of several answers but not yet voted, and an answer half typed in
+  its field, a vote from the phone changes the counts, and leaves the boxes and the field as they
+  were.
+* A vote Telegram refuses, as in the quiz voted in from the phone first, says why in the tab, and
+  the poll shows the vote Telegram has; the answer can be clicked again.
+* The log viewer has each poll as text: the question, its answers as they stood, ● before the one
+  chosen.

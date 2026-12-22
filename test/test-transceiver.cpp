@@ -372,6 +372,12 @@ static void compare(const object_ptr<InputMessageContent> &actual,
             compare(actualVoice.caption_, expectedVoice.caption_);
             break;
         }
+#if TDLIB_API_POLL_MEDIA
+        case inputMessagePoll::ID:
+            // All of it, as made from what the user filled in
+            ASSERT_EQ(to_string(*expected), to_string(*actual));
+            break;
+#endif
         default:
             ASSERT_TRUE(false) << "Unsupported input message content";
     }
@@ -972,6 +978,18 @@ static void compareRequests(const Function &actual, const Function &expected,
             compare(static_cast<const editMessageText &>(actual), static_cast<const editMessageText &>(expected),
                     m_inputPhotoPaths);
             break;
+        case getMessages::ID:
+            ASSERT_EQ(to_string(expected), to_string(actual));
+            break;
+#if TDLIB_API_POLL_MEDIA
+        // Nothing in them made up on the way: all of each
+        case setPollAnswer::ID:
+        case stopPoll::ID:
+        case addPollOption::ID:
+        case deletePollOption::ID:
+            ASSERT_EQ(to_string(expected), to_string(actual));
+            break;
+#endif
         default: ASSERT_TRUE(false) << "Unsupported request " << requestToString(actual);
     }
 }

@@ -5,6 +5,8 @@
 #include "buildopt.h"
 #include "client-utils.h"
 #include "pidgin-ui.h"
+#include "pidgin-poll.h"
+#include "poll-draft.h"
 #include <td/telegram/Client.h>
 #include <purple.h>
 #include <functional>
@@ -66,6 +68,10 @@ public:
     // A reaction on a message's line clicked: ours taken back, or given if not; the paid one asked
     // for, as from the message's menu
     void reactionClicked(PurpleConversation *conv, MessageId messageId, const std::string &key);
+    // Something done with a poll shown in the conversation: a vote, taking it back, stopping the
+    // poll, adding an answer or removing one; what Telegram refuses is said in the conversation
+    void pollAction(PurpleConversation *conv, MessageId messageId, PollAction action,
+                    const std::vector<int> &indices, const std::string &text);
     void buttonClicked(ChatId chatId, MessageId messageId, const std::string &key);
     bool hasUnreadReactions(PurpleBuddy *buddy);
 
@@ -213,6 +219,13 @@ public:
     static std::string getReportLabel(const std::string &name);
     // The chat's name, a person's as their buddy has it
     std::string getChatTitle(ChatId chatId);
+    // Whether a poll may be sent to the chat: a group's or channel's that takes them, a bot's, or
+    // Saved Messages
+    bool canSendPoll(ChatId chatId) const;
+    // A window to make a poll in, sent to the chat once made
+    void createPoll(ChatId chatId);
+    // Why it cannot be sent, or nothing if it is
+    std::string sendPoll(ChatId chatId, const PollDraft &draft);
     // Whether the chat is muted in Telegram's apps
     bool isChatMuted(ChatId chatId) const { return m_data.isChatMuted(chatId); }
     // The private chat with the user, if there is one
@@ -248,6 +261,7 @@ private:
     using ResponseCb    = void (PurpleTdClient::*)(uint64_t requestId, TdObjectPtr object);
 
     void       processUpdate(td::td_api::Object &update);
+    void       fetchShownPolls(ChatId chatId);
     void       processAuthorizationState(td::td_api::AuthorizationState &authState);
 
     // Login sequence start
@@ -481,6 +495,7 @@ private:
         SentMedia                  media;
         bool                       hasFile          = false;
         bool                       picture          = false; // the file is
+        bool                       edited           = false;
     };
     void requestMessageReactions(ChatId chatId, MessageId messageId, const MessageMenu &menu,
                                  const OpenMenuRef &openMenu);
