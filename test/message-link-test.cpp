@@ -12,6 +12,7 @@
 #include "thumbnail.h"
 #include <glib/gstdio.h>
 #include <algorithm>
+#include <memory>
 #if defined(HAVE_EXTATTR_SET_FILE)
 #include <sys/types.h>
 #include <sys/extattr.h>
@@ -183,9 +184,15 @@ TEST_F(MessageLinkTest, DragAnimatedStickerWithoutPicture)
 TEST_F(MessageLinkTest, OpenAnimatedStickerWithoutPicture)
 {
     loginWithOneContact();
-    gchar *dir = g_dir_make_tmp("sticker-original-XXXXXX", nullptr);
+    // Removed however the test ends
+    std::unique_ptr<gchar, void (*)(gchar *)> dir(g_dir_make_tmp("sticker-original-XXXXXX", nullptr),
+                                                  [](gchar *path) {
+                                                      g_unlink((std::string(path) + "/sticker.tgs").c_str());
+                                                      g_rmdir(path);
+                                                      g_free(path);
+                                                  });
     ASSERT_NE(nullptr, dir);
-    std::string original = std::string(dir) + "/sticker.tgs";
+    std::string original = std::string(dir.get()) + "/sticker.tgs";
     ASSERT_TRUE(g_file_set_contents(original.c_str(), std::string(10000, 'x').c_str(), 10000, nullptr));
     auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000, original),
                                      makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
@@ -199,10 +206,6 @@ TEST_F(MessageLinkTest, OpenAnimatedStickerWithoutPicture)
     prpl.discardEvents();
     tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
     prpl.verifyEvents(NotifyUriEvent("file://" + original));
-
-    g_unlink(original.c_str());
-    g_rmdir(dir);
-    g_free(dir);
 }
 
 // An animated sticker of which neither the picture nor its own file is here: its own file is

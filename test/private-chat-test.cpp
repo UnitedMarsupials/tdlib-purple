@@ -1599,6 +1599,34 @@ TEST_F(PrivateChatTest, BlockedSender)
     tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
 }
 
+// As are those of the chat's history, caught up with
+TEST_F(PrivateChatTest, BlockedSenderHistory)
+{
+    purple_account_set_string(account, ("last-message-chat" + std::to_string(chatIds[0])).c_str(), "1");
+    loginWithOneContact();
+    account->perm_deny = PURPLE_PRIVACY_DENY_USERS;
+    purple_privacy_deny_add(account, purpleUserName(0).c_str(), TRUE);
+    prpl.discardEvents();
+
+    tgl.update(make_object<updateChatLastMessage>(chatIds[0], nullptr, std::vector<object_ptr<chatPosition>>()));
+    tgl.update(makeUpdateNewMessage(makeMessage(3, userIds[0], chatIds[0], false, 10003, makeTextMessage("Last call"))));
+    tgl.verifyRequest(getChatHistory(chatIds[0], 3, 0, 30, false));
+    std::vector<object_ptr<message>> history;
+    history.push_back(makeMessage(2, userIds[0], chatIds[0], false, 10002, makeTextMessage("Buy now")));
+    tgl.reply(make_object<messages>(history.size(), std::move(history)));
+    tgl.verifyRequest(getChatHistory(chatIds[0], 2, 0, 30, false));
+    history.clear();
+    history.push_back(makeMessage(1, userIds[0], chatIds[0], false, 10001, makeTextMessage("Shown before")));
+    tgl.reply(make_object<messages>(history.size(), std::move(history)));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Buy now",
+                               (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_DELAYED), 10002),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Last call", PURPLE_MESSAGE_RECV, 10003)
+    );
+    tgl.verifyRequest(viewMessages(chatIds[0], {2, 3}, nullptr, true));
+}
+
 // Pidgin told to take messages from no one, as it can be while the account is connected: a message
 // from someone blocked in no other way is dropped, as libpurple drops it
 TEST_F(PrivateChatTest, DroppedByPrivacyMode)
