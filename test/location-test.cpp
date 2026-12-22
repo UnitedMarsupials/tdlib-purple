@@ -394,7 +394,10 @@ TEST_F(LocationTest, LiveRouteWithoutDownloads)
     remove(shownTrack.c_str());
     tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, date,
                                             makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF))));
-    prpl.discardEvents();
+    prpl.verifyEvents(ServGotImEvent(
+        connection, purpleUserName(0),
+        "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>", PURPLE_MESSAGE_RECV,
+        date));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
     tgl.verifyNoRequests();
 
