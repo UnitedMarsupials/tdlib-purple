@@ -1742,6 +1742,14 @@ object_ptr<updateNewMessage> makeUpdateNewMessage(object_ptr<message> &&message)
     return result;
 }
 
+object_ptr<updateChatLastMessage> makeUpdateChatLastMessage(std::int64_t chatId, object_ptr<message> &&lastMessage)
+{
+    auto result           = make_object<updateChatLastMessage>();
+    result->chat_id_      = chatId;
+    result->last_message_ = std::move(lastMessage);
+    return result;
+}
+
 object_ptr<messageSticker> makeMessageSticker(object_ptr<sticker> &&sticker)
 {
     auto result      = make_object<messageSticker>();
