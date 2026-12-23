@@ -569,6 +569,106 @@ TEST_F(PollVoteTest, FetchedWhenOpened)
     prpl.verifyNoEvents();
 }
 
+// Our own vote, as by clicking an answer, is no news to be told of under the polls
+TEST_F(PollVoteTest, OwnVoteNotTold)
+{
+    auto makeVoted = [](bool voted) {
+        auto content = makePollContent(voted, false);
+        auto &poll   = *static_cast<messagePoll &>(*content).poll_;
+        for (auto &option: poll.options_)
+            option->voter_count_ = option->is_chosen_ ? 1 : 0;
+        poll.total_voter_count_ = voted ? 1 : 0;
+        return content;
+    };
+    loginWithOneContact();
+    auto received      = make_object<updateNewMessage>();
+    received->message_ = makeMessage(messageId, userIds[0], chatIds[0], false, date, makeVoted(false));
+    tgl.update(std::move(received));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeVoted(true)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+    // ...nor taking it back
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeVoted(false)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+}
+
+// Where TDLib names only the most recent voters, our vote may push another off the list: no news, but
+// our own vote
+TEST_F(PollVoteTest, OwnVotePushesVoterOffList)
+{
+    loginWithOneContact();
+    auto received      = make_object<updateNewMessage>();
+    received->message_ = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                     makePublicPollContent({userIds[0], userIds[1]}, {}, 5));
+    received->message_->content_ = [&]() {
+        auto content = makePublicPollContent({userIds[0], userIds[1]}, {}, 5);
+        auto &before = *static_cast<messagePoll &>(*content).poll_;
+        before.options_[1]->is_chosen_ = false;
+        before.total_voter_count_      = 5;
+        return content;
+    }();
+    tgl.update(std::move(received));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    auto voted = makePublicPollContent({selfId, userIds[0]}, {}, 6);
+    auto &poll = *static_cast<messagePoll &>(*voted).poll_;
+    poll.options_[0]->is_chosen_ = true;
+    poll.options_[1]->is_chosen_ = false;
+    poll.total_voter_count_      = 6;
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, std::move(voted)));
+    prpl.verifyNoEvents();
+}
+
+// The same, with the counts seen before and after: our vote moved from coffee to tea, the list of
+// tea's latest voters shorter than its votes both times, one of them pushed off by ours
+TEST_F(PollVoteTest, OwnVoteMovedPushesVoterOffList)
+{
+    loginWithOneContact();
+    auto received      = make_object<updateNewMessage>();
+    received->message_ = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                     makePublicPollContent({userIds[0], userIds[1], 200, 201}, {selfId}, 5));
+    // Coffee is ours, as makeShownPollObject has it
+    static_cast<messagePoll &>(*received->message_->content_).poll_->total_voter_count_ = 6;
+    tgl.update(std::move(received));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    auto voted = makePublicPollContent({selfId, userIds[0], userIds[1], 200}, {}, 6);
+    auto &poll = *static_cast<messagePoll &>(*voted).poll_;
+    poll.options_[0]->is_chosen_ = true;
+    poll.options_[1]->is_chosen_ = false;
+    poll.total_voter_count_      = 6;
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, std::move(voted)));
+    prpl.verifyNoEvents();
+}
+
+// One voter taking theirs back as another votes for the same answer leaves every count as it was, but
+// is news all the same, not our own vote
+TEST_F(PollVoteTest, VotersSwapped)
+{
+    loginWithOneContact();
+    auto received      = make_object<updateNewMessage>();
+    received->message_ = makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                     makePublicPollContent({userIds[0]}, {selfId}));
+    tgl.update(std::move(received));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makePublicPollContent({userIds[1]}, {selfId})));
+    // The one who votes is no contact, and has no name here
+    std::string from = " in the poll from " + messageTime(date);
+    prpl.verifyEvents(
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), " voted for \"Чай\"" + from, PURPLE_MESSAGE_NO_LOG, 0),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                               userFirstNames[0] + " " + userLastNames[0] + " took back the vote for \"Чай\"" + from,
+                               PURPLE_MESSAGE_NO_LOG, 0));
+}
+
 // Changed while no tab shows it: told once one does, the poll fetched again then
 TEST_F(PollVoteTest, ChangedWhileClosed)
 {

@@ -2356,7 +2356,8 @@ static ShownPollAnswers getPollAnswers(const td::td_api::poll &poll, bool outgoi
         TdAccountData::ShownPollMessage::Answer answer;
         answer.id    = option.id_.empty() ? std::to_string(i) : option.id_;
         answer.text  = option.text_ ? option.text_->text_ : std::string();
-        answer.votes = countsShown ? option.voter_count_ : -1;
+        answer.votes  = countsShown ? option.voter_count_ : -1;
+        answer.chosen = option.is_chosen_;
         if (!poll.is_anonymous_)
             for (const auto &voter: option.recent_voter_ids_) {
                 if (voter && (voter->get_id() == td::td_api::messageSenderUser::ID))
@@ -2405,6 +2406,44 @@ static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPo
         return true;
     if (!findMessageConversation(account, *chat))
         return false;
+
+    // Our own vote, given here or elsewhere, is no news: the change is ours alone if the voters are
+    // more or fewer by our vote, and each answer's votes by our choosing it or not
+    auto votedIn = [](const ShownPollAnswers &list) {
+        return std::any_of(list.begin(), list.end(),
+                           [](const TdAccountData::ShownPollMessage::Answer &answer) { return answer.chosen; });
+    };
+    // Where all who voted are named, any of them but us changing is news, whatever the counts are. Where
+    // only some are, as the most recent, one may drop off the list as we vote, which is no news
+    const std::string self = "u" + std::to_string(account.options.myUserId);
+    auto othersChanged = [&self](const std::vector<std::string> &now, const std::vector<std::string> &then) {
+        for (const std::string &voter: now)
+            if ((voter != self) && (std::find(then.begin(), then.end(), voter) == then.end()))
+                return true;
+        for (const std::string &voter: then)
+            if ((voter != self) && (std::find(now.begin(), now.end(), voter) == now.end()))
+                return true;
+        return false;
+    };
+    bool ours = !closed || before.closed;
+    ours      = ours && (total - before.total == int32_t(votedIn(answers)) - int32_t(votedIn(before.answers)));
+    for (const auto &answer: answers) {
+        auto old = std::find_if(before.answers.begin(), before.answers.end(),
+                                [&answer](const TdAccountData::ShownPollMessage::Answer &oldAnswer) {
+                                    return oldAnswer.id == answer.id;
+                                });
+        if (old == before.answers.end())
+            continue;
+        const bool allNamed = (answer.votes >= 0) && (old->votes >= 0) &&
+                              (answer.voters.size() == size_t(answer.votes)) &&
+                              (old->voters.size() == size_t(old->votes));
+        ours = ours && !(allNamed && othersChanged(answer.voters, old->voters));
+        if ((answer.votes < 0) || (old->votes < 0))
+            continue;
+        ours = ours && (answer.votes - old->votes == int32_t(answer.chosen) - int32_t(old->chosen));
+    }
+    if (ours)
+        return true;
     std::string sentAt = linkToMessage(account.purpleAccount, before.chatId, before.messageId,
                                        formatMessageTime(shown->timestamp));
     std::vector<std::string> notices;
