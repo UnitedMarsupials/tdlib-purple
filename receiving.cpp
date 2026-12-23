@@ -734,6 +734,14 @@ void showMessageTextIm(TdAccountData &account, const char *purpleUserName, const
             purple_conv_im_write(purple_conversation_get_im_data(conv),
                                  purple_account_get_name_for_display(account.purpleAccount),
                                  text, flags, timestamp);
+        } else if ((account.purpleAccount->perm_deny == PURPLE_PRIVACY_DENY_USERS) &&
+                   !purple_privacy_check(account.purpleAccount, purpleUserName)) {
+            // From someone blocked, which is blocking them in Telegram too: Telegram sends nothing of
+            // theirs since, so it was sent before, as their chat's history is when it is opened, and
+            // is shown, which serv_got_im would not. Only for the block list, the mode the plugin
+            // sets: in another one Pidgin was told to drop more, such as all but buddies.
+            conv = getImConversation(account.purpleAccount, purpleUserName);
+            purple_conv_im_write(purple_conversation_get_im_data(conv), purpleUserName, text, flags, timestamp);
         } else {
             serv_got_im(purple_account_get_connection(account.purpleAccount), purpleUserName, text,
                         flags, timestamp);
@@ -1786,6 +1794,8 @@ static void convertSticker(TdAccountData &account, const TgMessageInfo &message,
 {
     if (!account.startStickerConversion(fileId, chatId, message.id))
         return;
+    purple_debug_misc(config::pluginId, "Converting sticker (file id %d) of message %" G_GINT64_FORMAT "\n",
+                      (int)fileId, message.id.value());
     StickerConversionThread *thread = new StickerConversionThread(account.purpleAccount, path, chatId, &message);
     thread->fileId = fileId;
     thread->owner  = account.lifetime;
@@ -1794,6 +1804,8 @@ static void convertSticker(TdAccountData &account, const TgMessageInfo &message,
 
 void stickerConverted(TdAccountData &account, int32_t fileId, int imageId)
 {
+    purple_debug_misc(config::pluginId, "Sticker (file id %d) %s\n", (int)fileId,
+                      imageId ? "converted" : "not converted");
     if (!imageId)
         account.setConversionFailed(fileId);
     std::vector<std::pair<ChatId, MessageId>> waiting;
@@ -3839,12 +3851,19 @@ static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId
         [&account, chatId, messageId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             const td::td_api::chat *chat = account.getChat(chatId);
             // Shown later, as it is by then
-            if (account.pendingMessages.findPendingMessage(chatId, messageId))
+            if (account.pendingMessages.findPendingMessage(chatId, messageId)) {
+                purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " still queued: shown later\n",
+                                  messageId.value());
                 return;
+            }
             // With nowhere to show it again, it is logged as it was shown, if it waited for that
-            if (!chat || !object || (object->get_id() != td::td_api::message::ID) ||
-                !canReplaceMessage(findMessageConversation(account, *chat), messageId))
-            {
+            const char *why = !chat ? "no chat" :
+                              (!object || (object->get_id() != td::td_api::message::ID)) ? "not fetched" :
+                              !canReplaceMessage(findMessageConversation(account, *chat), messageId) ?
+                              "not in a tab to write over" : nullptr;
+            if (why) {
+                purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " not shown again: %s\n",
+                                  messageId.value(), why);
                 logSentMessage(account, chatId, messageId, messageId);
                 return;
             }

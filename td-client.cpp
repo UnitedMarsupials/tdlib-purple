@@ -1646,11 +1646,12 @@ void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const st
 
     purple_debug_misc(config::pluginId, "%s file of message %" G_GINT64_FORMAT "\n",
                       (use == FileUse::Copy) ? "Copying" : "Opening", messageId.value());
+    // Copied, it is the file itself, as an animated sticker's animation, to be passed on
     fetchMessageFile(chatId, messageId, variant,
         [this, chatId, messageId, variant, key, use](const std::string &path, const std::string &description,
                                                      bool picture, const std::string &error) {
             finishOpeningFile(chatId, messageId, variant, key, use, description, path, picture, error);
-        });
+        }, use != FileUse::Copy);
 }
 
 void PurpleTdClient::dragMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant,
@@ -1664,7 +1665,7 @@ void PurpleTdClient::dragMessageFile(ChatId chatId, MessageId linkedId, const st
             if (path.empty())
                 showFileError(chatId, FileUse::Copy, description, error);
             found(path, picture);
-        });
+        }, true);
 }
 
 void PurpleTdClient::dragConversationFile(PurpleConversation *conv, MessageId messageId,
@@ -1678,12 +1679,12 @@ void PurpleTdClient::dragConversationFile(PurpleConversation *conv, MessageId me
 }
 
 void PurpleTdClient::fetchMessageFile(ChatId chatId, MessageId messageId, const std::string &variant,
-                                      FileFetched fetched)
+                                      FileFetched fetched, bool picture)
 {
     auto request = makeGetMessage(chatId, messageId);
     m_transceiver.sendQuery(std::move(request),
-        [this, chatId, variant, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
-            fetchMessageFileResponse(chatId, variant, fetched, std::move(object));
+        [this, chatId, variant, picture, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
+            fetchMessageFileResponse(chatId, variant, picture, fetched, std::move(object));
         });
 }
 
@@ -3244,8 +3245,8 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
     });
 }
 
-void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &variant, FileFetched fetched,
-                                              TdObjectPtr object)
+void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &variant, bool wantPicture,
+                                              FileFetched fetched, TdObjectPtr object)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
     if (!chat || !object || (object->get_id() != td::td_api::message::ID)) {
@@ -3269,6 +3270,33 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         if (biggest)
             fileInfo.file = biggest;
     }
+    // An animated sticker's own file is Telegram's gzipped Lottie, which no desktop program opens:
+    // its picture instead, as the thumbnail Telegram makes of it
+    bool        stickerPicture = false;
+    std::string original;
+    int64_t     originalSize = 0;
+    int32_t     originalId   = 0;
+    if (wantPicture && variant.empty() && fullMessage.message->content_ &&
+        (fullMessage.message->content_->get_id() == td::td_api::messageSticker::ID)) {
+        const auto &message = static_cast<const td::td_api::messageSticker &>(*fullMessage.message->content_);
+        const td::td_api::sticker *sticker = message.sticker_.get();
+        // Taken out of the sticker into the message's own, as it was made
+        if (sticker && sticker->format_ && (sticker->format_->get_id() == td::td_api::stickerFormatTgs::ID) &&
+            sticker->thumbnail_ && sticker->thumbnail_->format_ &&
+            (sticker->thumbnail_->format_->get_id() != td::td_api::thumbnailFormatTgs::ID) &&
+            fullMessage.thumbnail) {
+            // The original, where it is here already, if the picture cannot be had
+            if (fileInfo.file) {
+                originalSize = getFileSize64(*fileInfo.file);
+                if (fileInfo.file->local_ && fileInfo.file->local_->is_downloading_completed_)
+                    original = fileInfo.file->local_->path_;
+                else
+                    originalId = fileInfo.file->id_;
+            }
+            fileInfo.file  = fullMessage.thumbnail.get();
+            stickerPicture = true;
+        }
+    }
     if (!fileInfo.file) {
         // Unlikely error message not worth translating
         // TRANSLATOR: In-chat error message, the reason in "Could not open {0}: {1}".
@@ -3277,6 +3305,7 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     }
     bool hasFile, picture;
     getMessageFileKind(*fullMessage.message->content_, hasFile, picture);
+    picture = picture || stickerPicture;
 
     // What the message says of the file, to check it against: a photo's sizes are JPEG, and of a
     // video's other sizes nothing is said
@@ -3284,13 +3313,15 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     std::string  statedType;
     if (fullMessage.message->content_->get_id() == td::td_api::messagePhoto::ID)
         statedType = "image/jpeg";
-    else if (variant.empty() && getContentParts(*fullMessage.message->content_, parts) && parts.mimeType)
+    else if (variant.empty() && !stickerPicture && getContentParts(*fullMessage.message->content_, parts) &&
+             parts.mimeType)
         statedType = *parts.mimeType;
     MessageId   messageId    = fullMessage.messageInfo.id;
     int64_t     size         = getFileSize64(*fileInfo.file);
     std::string origin       = getFileOrigin(*fullMessage.message, m_data);
     unsigned    replacements = m_data.countFileReplacements(chatId, messageId);
-    fetched = [this, chatId, messageId, variant, statedType, size, origin, replacements,
+    fetched = [this, chatId, messageId, variant, statedType, size, stickerPicture, originalSize, origin,
+               replacements,
                fetched = std::move(fetched)]
               (const std::string &path, const std::string &description, bool picture, const std::string &error) {
         // Replaced while it came, it is not what the message has any more, and not what was clicked
@@ -3299,8 +3330,10 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
             fetched(std::string(), description, picture, _("the file was replaced meanwhile"));
             return;
         }
+        // The sticker's own file, where its picture could not be had, is checked against its own size
         if (!path.empty())
-            checkFetchedFile(chatId, messageId, variant, path, statedType, size, origin);
+            checkFetchedFile(chatId, messageId, variant, path, statedType,
+                             (stickerPicture && !picture) ? originalSize : size, origin);
         fetched(path, description, picture, error);
     };
 
@@ -3316,12 +3349,30 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     std::string description = fileInfo.description;
     auto downloadReq = makeDownloadFile(fileInfo.file->id_, OPEN_DOWNLOAD_PRIORITY, true);
     m_transceiver.sendQuery(std::move(downloadReq),
-        [fetched, description, picture](uint64_t, TdObjectPtr object) {
+        [this, fetched, description, picture, original, originalId](uint64_t, TdObjectPtr object) {
             const td::td_api::file *file = objectAs<td::td_api::file>(object);
             if (file && file->local_ && file->local_->is_downloading_completed_)
                 fetched(file->local_->path_, description, picture, std::string());
+            else if (!original.empty())
+                fetched(original, description, false, std::string());
+            else if (originalId != 0)
+                downloadStickerOriginal(originalId, description, fetched);
             else
                 fetched(std::string(), description, picture, getDisplayedError(object));
+        });
+}
+
+// An animated sticker's own file, downloaded where its picture could not be: Telegram's gzipped
+// Lottie, which a drop can still take
+void PurpleTdClient::downloadStickerOriginal(int32_t fileId, const std::string &description, FileFetched fetched)
+{
+    m_transceiver.sendQuery(makeDownloadFile(fileId, OPEN_DOWNLOAD_PRIORITY, true),
+        [fetched, description](uint64_t, TdObjectPtr object) {
+            const td::td_api::file *file = objectAs<td::td_api::file>(object);
+            if (file && file->local_ && file->local_->is_downloading_completed_)
+                fetched(file->local_->path_, description, false, std::string());
+            else
+                fetched(std::string(), description, false, getDisplayedError(object));
         });
 }
 
