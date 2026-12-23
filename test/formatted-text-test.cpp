@@ -4,6 +4,11 @@
 #include "config.h"
 #include "log-history.h"
 #include "message-versions.h"
+#include <glib/gstdio.h>
+#ifndef _WIN32
+#include <stdlib.h>
+#include <unistd.h>
+#endif
 
 // Telegram's formatting, as markup Pidgin draws
 TEST(FormattedText, Entities)
@@ -442,3 +447,42 @@ TEST(LoggedImages, UsersFileKept)
     EXPECT_EQ("<img id=\"42\">\nCaption", hideImagesFromLog("<img id=\"42\">\nCaption"));
     forgetImageFile(42);
 }
+
+#ifndef _WIN32
+// TDLib names its files from its folder with links resolved: one there is TDLib's, by either name
+TEST(LoggedImages, HiddenThroughLink)
+{
+    gchar *current = g_get_current_dir();
+    gchar *top     = g_build_filename(current, purple_user_dir(), nullptr);
+    gchar *real    = g_build_filename(top, "tdlib-real", nullptr);
+    gchar *link    = g_build_filename(top, config::configSubdir, nullptr);
+    bool   madeTop = !g_file_test(top, G_FILE_TEST_IS_DIR);
+    bool   existed = g_file_test(link, G_FILE_TEST_IS_DIR);
+    // TDLib's folder, as other tests leave it, moved under the link and back
+    ASSERT_FALSE(g_file_test(real, G_FILE_TEST_EXISTS));
+    if (existed)
+        ASSERT_EQ(0, g_rename(link, real));
+    else
+        g_mkdir_with_parents(real, 0700);
+    ASSERT_EQ(0, symlink("tdlib-real", link));
+    char       *resolved = realpath(real, nullptr);
+    std::string file     = std::string(resolved) + "/+1234567/photos/file 8.jpg";
+    free(resolved);
+
+    rememberImageFile(43, file);
+    std::string hidden = hideImagesFromLog("<img id=\"43\">");
+    forgetImageFile(43);
+    g_remove(link);
+    if (existed)
+        g_rename(real, link);
+    else
+        g_rmdir(real);
+    if (madeTop)
+        g_rmdir(top);
+    g_free(link);
+    g_free(real);
+    g_free(top);
+    g_free(current);
+    EXPECT_EQ(0u, hidden.find("<!--tdlib-img 43 "));
+}
+#endif

@@ -1056,11 +1056,7 @@ TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
     const std::string &downloaded = copy.path();
 
     std::vector<object_ptr<photoSize>> sizes;
-    sizes.push_back(makePhotoSize(make_object<file>(
-            fileId, 10000, 10000,
-            make_object<localFile>(downloaded, true, true, false, true, 0, 10000, 10000),
-            make_object<remoteFile>("beh", "bleh", false, true, 10000)
-        ), 640, 480));
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000, downloaded, "bleh"), 640, 480));
     tgl.update(make_object<updateNewMessage>(makeMessage(
         1,
         userIds[0],
@@ -2836,13 +2832,16 @@ TEST_F(PrivateChatTest, RichMessagePicturesKeptWhileHeld)
     purple_account_set_string(account, "media-size-threshold", "0");
     setLogMarkersEnabled(true);
     loginWithOneContact();
+    // In TDLib's folder: a file of the user's would be kept in the log in any case
+    TdlibFileCopy     copy(selfPhoneNumber, TEST_SOURCE_DIR "/test.webp");
+    const std::string &downloaded = copy.path();
 
     auto collage = make_object<pageBlockCollage>();
     for (bool here: {true, false}) {
         auto photoBlock = make_object<pageBlockPhoto>();
         photoBlock->photo_ = make_object<photo>();
         photoBlock->photo_->sizes_.push_back(makePhotoSize(::makeFile(here ? 101 : 102, 10000,
-                                                                       here ? TEST_SOURCE_DIR "/test.webp" : ""),
+                                                                       here ? downloaded : ""),
                                                            640, 480));
         collage->blocks_.push_back(std::move(photoBlock));
     }
@@ -2851,12 +2850,12 @@ TEST_F(PrivateChatTest, RichMessagePicturesKeptWhileHeld)
     auto content = make_object<messageRichMessage>();
     content->message_ = std::move(rich);
     tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date, std::move(content))));
-    int shown = getLastImgstoreId();
+    int         shown  = getLastImgstoreId();
+    std::string hidden = hideImagesFromLog("<img id=\"" + std::to_string(shown) + "\">");
+    ASSERT_EQ(0u, hidden.find("<!--tdlib-img "));
     prpl.verifyEvents(
         NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
-        ServGotImEvent(connection, purpleUserName(0),
-                       hideImagesFromLog("<img id=\"" + std::to_string(shown) + "\">") +
-                       " [photo]<!--tdlib-message 1-->",
+        ServGotImEvent(connection, purpleUserName(0), hidden + " [photo]<!--tdlib-message 1-->",
                        (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date)
     );
     tgl.verifyRequests({

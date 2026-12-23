@@ -355,8 +355,18 @@ static bool isTdlibFile(const std::string &path)
         base           = std::string(current) + G_DIR_SEPARATOR_S + base;
         g_free(current);
     }
-    base += std::string(G_DIR_SEPARATOR_S) + config::configSubdir + G_DIR_SEPARATOR_S;
-    return !path.compare(0, base.size(), base);
+    base += std::string(G_DIR_SEPARATOR_S) + config::configSubdir;
+    if (!path.compare(0, base.size() + 1, base + G_DIR_SEPARATOR_S))
+        return true;
+#ifndef _WIN32
+    // As TDLib has it, with links resolved, as in /usr/home for /home
+    char *real   = realpath(base.c_str(), nullptr);
+    bool  inReal = real && !path.compare(0, strlen(real) + 1, std::string(real) + G_DIR_SEPARATOR_S);
+    free(real);
+    return inReal;
+#else
+    return false;
+#endif
 }
 
 // "<!--tdlib-img 15 file:///...-->": the id for the tab, written after the log while the picture
