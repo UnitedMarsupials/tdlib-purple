@@ -98,6 +98,8 @@ std::string getSenderDisplayName(const td::td_api::chat &chat, const TgMessageIn
 // front-end lets the plugin handle a scheme of its own, which Pidgin does; elsewhere, files are
 // linked to directly.
 constexpr const char *MESSAGE_LINK_SCHEME = "tdlib://";
+// The last part of a link to a live location's message, charting its way rather than opening a file
+constexpr const char *ROUTE_VARIANT = "route";
 // Whether a link a sender gave may be clicked: to the web, to Telegram, or to write or call;
 // not to a file, nor to a scheme of the plugin's own
 bool        isLinkSchemeAllowed(const std::string &url);
@@ -258,5 +260,10 @@ std::string deriveKey(const std::string &password, const std::string &salt, unsi
 // Whether the file is an SQLite database in the clear: TDLib built with plain SQLite rather than
 // SQLCipher ignores the key given for it. An encrypted one starts with random bytes instead.
 bool isPlainSqliteFile(const std::string &path);
+
+// The library whose plain SQLite this process finds sqlite3_* in before SQLCipher's, which TDLib's
+// database is opened with, or empty if there is none: as libsoup's libsqlite3, loaded first, which
+// cannot read the encrypted database, and has TDLib destroy it
+std::string findForeignSqlite();
 
 #endif

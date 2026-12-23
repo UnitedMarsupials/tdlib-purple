@@ -7,6 +7,7 @@
 #include "format.h"
 #include "buildopt.h"
 #include "pidgin-ui.h"
+#include "live-route.h"
 #include "pidgin-tray.h"
 #include "pidgin-member-menu.h"
 #include "pidgin-poll-window.h"
@@ -1392,6 +1393,17 @@ void tgprpl_open_message_link(const char *link)
         purple_debug_warning(config::pluginId, "Not a link to a message: %s\n", link);
         return;
     }
+    // A live location's way, charted from the file it is kept in, the account connected or not
+    if (!userPhoto && (variant == ROUTE_VARIANT)) {
+        PurpleAccount *account = purple_accounts_find(accountName.c_str(), config::pluginId);
+        std::string    url     = account ? serveLiveRoute(getTrackPath(account, chatId, messageId)) : std::string();
+        if (url.empty())
+            // TRANSLATOR: Error dialog, primary content, after a live location's "route" link was clicked
+            purple_notify_error(nullptr, config::pluginName, _("The route cannot be shown."), nullptr);
+        else
+            purple_notify_uri(nullptr, url.c_str());
+        return;
+    }
 
     PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
     if (!client) {
@@ -1488,7 +1500,8 @@ static gboolean messageLinkContextMenu(PidginIMHtml *imhtml, PidginIMHtmlLink *l
         addLinkMenuItems(linkMenu, {item});
         return TRUE;
     }
-    if (!url || !parseMessageLink(url, accountName, chatId, messageId, variant))
+    // A route is no file to copy
+    if (!url || !parseMessageLink(url, accountName, chatId, messageId, variant) || (variant == ROUTE_VARIANT))
         return TRUE;
     item.action = [accountName, chatId, messageId, variant]() {
         PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
@@ -1936,6 +1949,7 @@ static gboolean tgprpl_unload (PurplePlugin *)
     pidginMemberMenuUnload();
     pidginTrayUnload();
     pidginPollWindowUnload();
+    stopLiveRoutes();
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;

@@ -42,6 +42,8 @@
 
 #cmakedefine NoLottie
 
+#cmakedefine NoLibsoup
+
 #cmakedefine NoTranslations
 
 #define LOCALE_DIR "${LOCALE_DIR}"

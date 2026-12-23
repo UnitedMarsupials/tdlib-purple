@@ -1,4 +1,5 @@
 #include "client-utils.h"
+#include <dlfcn.h>
 #include "custom-emoji.h"
 #include "purple-info.h"
 #include "buildopt.h"
@@ -904,6 +905,8 @@ void wipeChatTraces(PurpleAccount *purpleAccount, ChatId chatId, const std::stri
     if (chatId.valid()) {
         std::string setting = lastMessageSetting(chatId);
         purple_account_remove_setting(purpleAccount, setting.c_str());
+        // Its live locations' ways, as its log
+        wipeChatLiveTracks(purpleAccount, chatId);
     }
 
     gchar      *logDir = purple_log_get_log_dir((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM,
@@ -2610,4 +2613,19 @@ bool isPlainSqliteFile(const std::string &path)
         fclose(f);
     // The header's terminating NUL included
     return read && !memcmp(start, HEADER, sizeof(HEADER));
+}
+
+std::string findForeignSqlite()
+{
+    // Only where TDLib takes SQLite from SQLCipher's library, rather than having its own
+    void *cipher = dlopen("libsqlcipher.so.0", RTLD_LAZY | RTLD_NOLOAD);
+    if (!cipher)
+        return std::string();
+    void *own  = dlsym(cipher, "sqlite3_open_v2");
+    void *used = dlsym(RTLD_DEFAULT, "sqlite3_open_v2");
+    dlclose(cipher);
+    if (!own || !used || (own == used))
+        return std::string();
+    Dl_info info;
+    return (dladdr(used, &info) && info.dli_fname) ? info.dli_fname : "another library";
 }

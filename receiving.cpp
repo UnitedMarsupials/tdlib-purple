@@ -14,7 +14,12 @@
 #include "log-history.h"
 #include "message-versions.h"
 #include "member-mute.h"
+#include "gpx-track.h"
+#include "live-route.h"
 #include <algorithm>
+#include <cerrno>
+#include <map>
+#include <glib/gstdio.h>
 #include <cmath>
 #include <limits>
 #include <tuple>
@@ -163,6 +168,150 @@ static std::string makeLocationLink(const td::td_api::location &location)
     return "<a href=\"" + escapeForDisplay(makeLinkTarget(uri)) + "\">" + coordinates + "</a>";
 }
 
+// Where a live location's way is kept, beside what TDLib keeps of the account
+std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    gchar *path = g_build_filename(purple_user_dir(), config::configSubdir, purple_account_get_username(account),
+                                   "live-locations",
+                                   (std::to_string(chatId.value()) + "-" + std::to_string(messageId.value()) +
+                                    ".gpx").c_str(),
+                                   nullptr);
+    std::string result = path;
+    g_free(path);
+    return result;
+}
+
+namespace {
+struct TrackPoint {
+    double latitude, longitude;
+    time_t when;
+};
+}
+
+// Points that could not be written, by their file, to be tried again with the next one: a way left
+// short would be drawn straight across what is missing
+static std::map<std::string, std::vector<TrackPoint>> g_unwrittenPoints;
+// When each way was last told where it is, written or not, as a point the same as the last is not
+static std::map<std::string, time_t> g_lastObserved;
+
+template <typename Map> static void eraseByPrefix(Map &map, const std::string &prefix)
+{
+    for (auto it = map.begin(); it != map.end();)
+        it = it->first.compare(0, prefix.size(), prefix) ? std::next(it) : map.erase(it);
+}
+
+// Whether what is said in the chat is logged: by its conversation's own switch, or by Pidgin's for a
+// conversation opened now
+static bool logsChat(TdAccountData &account, const td::td_api::chat &chat)
+{
+    PurpleConversation *conv = findMessageConversation(account, chat);
+    if (conv)
+        return purple_conversation_is_logging(conv);
+    bool im = chat.type_ && ((chat.type_->get_id() == td::td_api::chatTypePrivate::ID) ||
+                             (chat.type_->get_id() == td::td_api::chatTypeSecret::ID));
+    return purple_prefs_get_bool(im ? "/purple/logging/log_ims" : "/purple/logging/log_chats");
+}
+
+// Each point a live location is told to be at, moves let be by the minute included, for its way. As
+// a message is shown, its place only if it is newer than the way's end: an older one shown again,
+// after the moves since, is not. Kept as the conversation is: in memory, charted from there, and in a
+// file as well while the chat is logged, its history kept.
+static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId messageId,
+                            const ShownLocation &location, time_t when, bool shown = false)
+{
+    // Not for a chat deleted here, whose traces are wiped
+    const td::td_api::chat *chat = account.getChat(chatId);
+    if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes() || !chat ||
+        account.isChatDeleted(chatId))
+        return;
+    std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
+    time_t      last = 0;
+    if (!getLiveRouteEnd(path, last))
+        last = 0;
+    auto observed = g_lastObserved.find(path);
+    if (observed != g_lastObserved.end())
+        last = std::max(last, observed->second);
+    if (shown && last && (when <= last))
+        return;
+    g_lastObserved[path] = std::max(last, when);
+    // Kept in memory, in the order it came, charted from there; written to the file as well only
+    // while the conversation is logged, its history kept
+    addLiveRoutePoint(path, location.location->latitude_, location.location->longitude_, when);
+    if (!logsChat(account, *chat))
+        return;
+    std::vector<TrackPoint> &unwritten = g_unwrittenPoints[path];
+    unwritten.push_back({location.location->latitude_, location.location->longitude_, when});
+    while (!unwritten.empty() &&
+           appendTrackPoint(path, unwritten.front().latitude, unwritten.front().longitude, unwritten.front().when))
+        unwritten.erase(unwritten.begin());
+    if (unwritten.empty())
+        g_unwrittenPoints.erase(path);
+    else
+        purple_debug_warning(config::pluginId, "Cannot write the way of live location %" G_GINT64_FORMAT
+                             ": %u points waiting\n", messageId.value(), (unsigned)unwritten.size());
+}
+
+void forgetLiveTracks(const std::string &pathPrefix)
+{
+    eraseByPrefix(g_unwrittenPoints, pathPrefix);
+    eraseByPrefix(g_lastObserved, pathPrefix);
+    forgetLiveRoutes(pathPrefix);
+}
+
+static void removeTrackFile(const char *path)
+{
+    if ((g_remove(path) != 0) && (errno != ENOENT))
+        purple_debug_warning(config::pluginId, "Cannot remove the route %s: %s\n", path, g_strerror(errno));
+}
+
+void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
+    forgetLiveTracks(path);
+    removeTrackFile(path.c_str());
+}
+
+void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId)
+{
+    gchar      *dir    = g_path_get_dirname(getTrackPath(account, chatId, MessageId::invalid).c_str());
+    std::string prefix = std::to_string(chatId.value()) + "-";
+    std::string start  = std::string(dir) + G_DIR_SEPARATOR_S + prefix;
+    forgetLiveTracks(start);
+    GDir       *files = g_dir_open(dir, 0, nullptr);
+    const char *name;
+    while (files && (name = g_dir_read_name(files)))
+        if (g_str_has_prefix(name, prefix.c_str())) {
+            gchar *path = g_build_filename(dir, name, nullptr);
+            removeTrackFile(path);
+            g_free(path);
+        }
+    if (files)
+        g_dir_close(files);
+    g_free(dir);
+}
+
+// " (route)", charting the way kept, where it can be: through a link of the plugin's own, as the
+// address it is served at changes with each start
+static std::string makeRouteLink(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    std::string path = getTrackPath(account, chatId, messageId);
+    time_t      end  = 0;
+    if (!canChartLiveRoutes() || !messageLinksEnabled() || !getLiveRouteEnd(path, end))
+        return std::string();
+    // TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
+    std::string links = "<a href=\"" + escapeForDisplay(makeMessageLink(account, chatId, messageId, ROUTE_VARIANT)) +
+                        "\">" + std::string(_("route")) + "</a>";
+    // The way so far in the desktop's own program for GPS tracks, where it has one: none follows a file
+    // as it grows, but it may do more with it than the page
+    // Only a way kept in a file, as the conversation is logged, is there for another program to open
+    std::string program = g_file_test(path.c_str(), G_FILE_TEST_EXISTS) ? getGpxProgramName() : std::string();
+    if (!program.empty())
+        // TRANSLATOR: In-chat notification, after "route": a link opening the way so far in the program named, as "in GpsPrune"
+        links += ", <a href=\"" + escapeForDisplay(makeFileLinkTarget(path)) + "\">" +
+                 escapeForDisplay(formatMessage(_("in {}"), program)) + "</a>";
+    return " (" + links + ")";
+}
+
 static std::string makeLocationText(const ShownLocation &shown)
 {
     std::string link = makeLocationLink(*shown.location);
@@ -290,7 +439,7 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
         case td::td_api::messageLiveLocation::ID:
 #endif
         {
-            // A live location moves all the time, which is no edit; that it no longer does is shown
+            // A live location's moves are shown as edits, as is its stopping
             ShownLocation location;
             // TRANSLATOR: What a message is, as in "reacted with 👍 to location from 12:00".
             result.kind = _("location");
@@ -299,6 +448,8 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
                     result.content = makeLocationText(location);
                 else if (isStoppedLiveLocation(location))
                     result.content = "stopped";
+                else
+                    result.content = makeLocationLink(*location.location);
             }
             break;
         }
@@ -2003,7 +2154,16 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
     ShownLocation location;
     std::string   notice;
     bool          complete = true;
-    if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
+    if (getShownLocation(content, location) && (location.livePeriod != 0) && !isStoppedLiveLocation(location)) {
+        std::string link = makeLocationLink(*location.location);
+        if (anonymous)
+            // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+            notice = formatMessage(_("The live location from {0} moved: {1}"), {sentAt, link});
+        else
+            // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+            notice = formatMessage(_("{0} moved the live location from {1}: {2}"), {sender, sentAt, link});
+        notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id);
+    } else if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
         std::string link = makeLocationLink(*location.location);
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
@@ -2012,6 +2172,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
             // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
             notice = formatMessage(_("{0} stopped sharing the live location from {1}: {2}"),
                                    {sender, sentAt, link});
+        notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id);
     } else if (fullMessage.captionOnly && fileInfo.caption.empty()) {
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
@@ -3022,8 +3183,13 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVenue::ID: {
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
+                // The map above the place's name and coordinates, as a photo is above its caption
                 std::string text = makeLocationText(location);
-                showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
+                std::string map  = makePreviewImageText(fullMessage);
+                if (!map.empty())
+                    text = map + "\n" + text;
+                showMessageText(account, chat, messageInfo, text.c_str(), nullptr,
+                                map.empty() ? 0 : PURPLE_MESSAGE_IMAGES);
             } else
                 // Not supposed to be possible, but just in case
                 showUnsupportedMessage(chat, messageInfo, *message.content_, account);
@@ -3313,6 +3479,16 @@ bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *a
 
 static bool waitsForPreview(const IncomingMessage &fullMessage);
 
+// A location is shown with a map, as Telegram's apps show it, on the same terms as a video's
+// thumbnail: where pictures can be, and the chat's media are fetched unasked
+static bool showsMap(const IncomingMessage &fullMessage)
+{
+    ShownLocation location;
+    return fullMessage.message && fullMessage.message->content_ && !fullMessage.previewFileId &&
+           getShownLocation(*fullMessage.message->content_, location) && canShowImages() &&
+           fullMessage.downloadsMedia;
+}
+
 void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td_api::message> message,
                      IncomingMessage &fullMessage, const TdAccountData &account)
 {
@@ -3398,6 +3574,8 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
     fullMessage.message = std::move(message);
     fullMessage.downloadsMedia = downloadsChatMedia(account, chat);
     fullMessage.previewWaited = waitsForPreview(fullMessage);
+    fullMessage.mapWaited     = showsMap(fullMessage);
+    fullMessage.mapLookupDone = false;
 }
 
 static const td::td_api::file *getSelectedPhotoSize(const IncomingMessage &fullMessage,
@@ -3627,6 +3805,8 @@ bool isMessageReady(const IncomingMessage &fullMessage, const TdAccountData &acc
 
     if (fullMessage.previewWaited && !fullMessage.previewFetchDone)
         return false;
+    if (fullMessage.mapWaited && !fullMessage.mapLookupDone)
+        return false;
 
     if (message.content_)
     {
@@ -3725,6 +3905,74 @@ static void previewDownloadResponse(TdAccountData &account, ChatId chatId, Messa
     checkMessageReady(pendingMessage, account);
 }
 
+// A map as tall as a picture in Pidgin's tab, or as Telegram's thumbnails elsewhere, and a third
+// wider, as its apps show maps. Telegram draws one of at most 1024 pixels either way, which its
+// scale, up to 3, multiplies.
+static void getMapSize(int32_t &width, int32_t &height, int32_t &scale)
+{
+    unsigned lineHeight = getTextLineHeight();
+    int32_t  wanted     = (lineHeight > 0) ? int32_t(lineHeight * PICTURE_LINES) : 240;
+    scale  = std::max(1, std::min(3, (wanted * 4 / 3 + 1023) / 1024));
+    height = std::max(16, std::min(1024, wanted / scale));
+    width  = std::max(16, std::min(1024, height * 4 / 3));
+}
+
+enum {
+    MAP_ZOOM       = 15, // streets, and the blocks around
+    VENUE_MAP_ZOOM = 16  // a place, and its street
+};
+
+static void mapThumbnailResponse(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t width,
+                                 int32_t height, td::td_api::object_ptr<td::td_api::Object> object)
+{
+    IncomingMessage *pendingMessage = account.pendingMessages.findPendingMessage(chatId, messageId);
+    if (!pendingMessage) return;
+
+    pendingMessage->mapLookupDone = true;
+    // Without it, the location is shown as it was before there were maps
+    if (object && (object->get_id() == td::td_api::file::ID)) {
+        const auto &file = static_cast<const td::td_api::file &>(*object);
+        pendingMessage->previewFileId = file.id_;
+        pendingMessage->previewWidth  = width;
+        pendingMessage->previewHeight = height;
+        pendingMessage->previewSizeKb = getFileSizeKb(file);
+        if (file.local_ && file.local_->is_downloading_completed_) {
+            pendingMessage->previewPath      = file.local_->path_;
+            pendingMessage->previewFetchDone = true;
+        }
+    } else
+        purple_debug_misc(config::pluginId, "No map for message %" G_GINT64_FORMAT "\n", messageId.value());
+
+    checkMessageReady(pendingMessage, account);
+}
+
+static void fetchMap(IncomingMessage &fullMessage, TdAccountData &account)
+{
+    ShownLocation location;
+    if (!getShownLocation(*fullMessage.message->content_, location))
+        return;
+    MessageId messageId = getId(*fullMessage.message);
+    ChatId    chatId    = getChatId(*fullMessage.message);
+    int32_t   width, height, scale;
+    getMapSize(width, height, scale);
+
+    auto request = td::td_api::make_object<td::td_api::getMapThumbnailFile>();
+    request->location_            = td::td_api::make_object<td::td_api::location>();
+    request->location_->latitude_  = location.location->latitude_;
+    request->location_->longitude_ = location.location->longitude_;
+    request->zoom_    = location.venue ? VENUE_MAP_ZOOM : MAP_ZOOM;
+    request->width_   = width;
+    request->height_  = height;
+    request->scale_   = scale;
+    request->chat_id_ = chatId.value();
+    purple_debug_misc(config::pluginId, "Asking for a map for message %" G_GINT64_FORMAT "\n", messageId.value());
+    account.transceiver.sendQueryWithTimeout(std::move(request),
+        [&account, chatId, messageId, width, height, scale](uint64_t,
+                                                             td::td_api::object_ptr<td::td_api::Object> object) {
+            mapThumbnailResponse(account, chatId, messageId, width * scale, height * scale, std::move(object));
+        }, getMessageWaitSeconds(fullMessage.messageInfo));
+}
+
 void fetchExtras(IncomingMessage &fullMessage, TdAccountData &account,
                  TdTransceiver::ResponseCb2 onFetchReply)
 {
@@ -3753,6 +4001,9 @@ void fetchExtras(IncomingMessage &fullMessage, TdAccountData &account,
                 previewDownloadResponse(account, chatId, messageId, std::move(object));
             }, getMessageWaitSeconds(fullMessage.messageInfo));
     }
+
+    if (fullMessage.mapWaited && !fullMessage.mapLookupDone && message.content_)
+        fetchMap(fullMessage, account);
 
     FileInfo fileInfo;
     getFileFromMessage(fullMessage, fileInfo);
@@ -4130,10 +4381,19 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         for (const GivenReaction &reaction: reactions)
             shownMessage.reactions.emplace(reaction.key, reaction.self);
         shownMessage.givers = getReactionGivers(message->interaction_info_.get());
+        // Drawn again, it keeps when a live location's move was last shown, by the minute
+        const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
+        if (earlier)
+            shownMessage.moved = earlier->moved;
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 
     MessageId messageId = getId(*message);
+    // Where a live one is, as it comes, before it waits for anything: its way's start, or a later
+    // place, where it was last edited, as when it is fetched again since moving
+    ShownLocation location;
+    if (message->content_ && getShownLocation(*message->content_, location))
+        recordLivePoint(account, chatId, messageId, location, std::max(message->date_, message->edit_date_), true);
     IncomingMessage fullMessage;
     makeFullMessage(chat, std::move(message), fullMessage, account);
     fullMessage.messageInfo.fromHistory = (action == PendingMessageQueue::Prepend) || redrawn;
@@ -4200,6 +4460,9 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
     IncomingMessage fullMessage;
     makeFullMessage(*chat, std::move(message), fullMessage, account);
     fullMessage.editedMessageTime     = edit.messageTime;
+    // A live location moved or stopped, the one edit of a place, is said in a notice; its map is
+    // drawn anew only where the message is written over
+    fullMessage.mapWaited             = fullMessage.mapWaited && replacing;
     fullMessage.captionOnly           = edit.captionOnly;
     fullMessage.replacing             = replacing;
     fullMessage.formattingOnly        = edit.formattingOnly;
@@ -4226,12 +4489,22 @@ static void showPendingEdit(TdAccountData &account, ChatId chatId, MessageId mes
         requestEditedMessage(account, edit);
 }
 
+enum { LIVE_LOCATION_MOVE_INTERVAL = 60 }; // seconds
+
 void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::MessageContent> content)
 {
+    if (!content)
+        return;
+    // A live location's way is kept whether the message is shown or not
+    ShownLocation location;
+    bool   live = getShownLocation(*content, location) && (location.livePeriod != 0);
+    time_t now  = time(nullptr);
+    if (live)
+        recordLivePoint(account, chatId, messageId, location, now);
     // A message not shown in this session is in no conversation window to be corrected
     ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
-    if (!shownMessage || !content)
+    if (!shownMessage)
         return;
 #if TDLIB_API_POLL_MEDIA
     // A poll's question and answers cannot be edited: what changes is its votes
@@ -4248,6 +4521,14 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
 
     ShownMessage editedMessage;
     getShownContent(*content, editedMessage);
+    // A live location may move every few seconds: shown once a minute at most, each move with a new
+    // map. The one shown after is the latest; its stopping is shown whenever it comes.
+    bool   moved = live && !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
+    if (moved && (now - shownMessage->moved < LIVE_LOCATION_MOVE_INTERVAL)) {
+        purple_debug_misc(config::pluginId, "Live location %" G_GINT64_FORMAT " moved again within a minute\n",
+                          messageId.value());
+        return;
+    }
     // A file of ours, uploaded as the message is sent, is the same, only known by its remote
     // identifier from then on
     bool uploaded = g_str_has_prefix(shownMessage->file.c_str(), LOCAL_FILE_KEY) && !editedMessage.file.empty();
@@ -4275,6 +4556,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
     editedMessage.deletedHere = shownMessage->deletedHere;
+    editedMessage.moved       = moved ? now : shownMessage->moved;
     // Edits leave reactions be
     editedMessage.reactions = shownMessage->reactions;
     editedMessage.givers    = shownMessage->givers;

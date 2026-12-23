@@ -196,6 +196,8 @@ TEST_F(ReactionTest, LongTextWithMarkup)
 
 TEST_F(ReactionTest, NoText)
 {
+    // Without a map, which LocationTest is about
+    purple_account_set_bool(account, "download-media", FALSE);
     loginWithOneContact();
     receive(makeMessageLocation(50.4501, 30.5234, 0),
             "Location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>");
@@ -208,6 +210,8 @@ TEST_F(ReactionTest, NoText)
 
 TEST_F(ReactionTest, Venue)
 {
+    // Without a map, which LocationTest is about
+    purple_account_set_bool(account, "download-media", FALSE);
     loginWithOneContact();
     receive(makeMessageVenue(50.4501, 30.5234, "Mriya", "Khreshchatyk 1"),
             "<b>Mriya</b>\nKhreshchatyk 1\n"

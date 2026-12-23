@@ -1,4 +1,6 @@
 #include "account-removal.h"
+#include "live-route.h"
+#include "receiving.h"
 #include "format.h"
 #include "translate.h"
 #include <glib/gstdio.h>
@@ -79,7 +81,10 @@ void findData(RemovalPlan &plan)
     while (const char *name = g_dir_read_name(dir)) {
         std::string path = plan.databaseDirectory + G_DIR_SEPARATOR_S + name;
         Kind        kind = Kind::Database;
-        if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) && !g_file_test(path.c_str(), G_FILE_TEST_IS_SYMLINK))
+        // Live locations' routes, kept where the conversation's history is: with the chat logs
+        if (!strcmp(name, "live-locations"))
+            kind = Kind::Logs;
+        else if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) && !g_file_test(path.c_str(), G_FILE_TEST_IS_SYMLINK))
             kind = (std::find_if(std::begin(MediaFolders), std::end(MediaFolders), [name](const char *media) {
                        return !strcmp(media, name);
                    }) != std::end(MediaFolders))
@@ -177,6 +182,10 @@ void deleteData(void *data, PurpleRequestFields *fields)
 
 void offerToDeleteAccountData(PurpleAccount *account, const std::string &databaseDirectory, void *handle)
 {
+    // The account's live locations' ways are charted no more, whatever of them is kept: a page given
+    // one's address is not shown what an account added again under the same name is told. The
+    // account's alone, not another's whose folder's name begins the same.
+    forgetLiveTracks(databaseDirectory + G_DIR_SEPARATOR_S);
     auto *plan = new RemovalPlan;
     // Any conversation's log folder is in the account's, as libpurple names them
     char *conversationLogs  = purple_log_get_log_dir(PURPLE_LOG_IM, "-", account);
@@ -210,9 +219,10 @@ void offerToDeleteAccountData(PurpleAccount *account, const std::string &databas
     std::string primary = formatMessage(_("Delete what is kept of {} on this computer?"), accountName);
     std::string secondary =
         // TRANSLATOR: Dialog offered as a Telegram account is deleted, secondary content. Arguments are the full paths of two folders: the account's data, and its chat logs.
-        formatMessage(_("Only what is ticked is deleted. All but the chat logs is in {0}: deleting that folder "
-                        "wipes it all out at once. The chat logs are in {1}. This computer also stays among the "
-                        "account's active sessions in Telegram until it is ended there, as from the phone."),
+        formatMessage(_("Only what is ticked is deleted. All but the chat logs is in {0}, live locations' routes "
+                        "too, which are kept with the chat logs: deleting that folder wipes it all out at once. "
+                        "The chat logs are in {1}. This computer also stays among the account's active sessions "
+                        "in Telegram until it is ended there, as from the phone."),
                       {plan->databaseDirectory, plan->logsDirectory});
     // TRANSLATOR: Dialog offered as a Telegram account is deleted, title.
     purple_request_fields(handle, _("Account deleted"), primary.c_str(), secondary.c_str(), fields,

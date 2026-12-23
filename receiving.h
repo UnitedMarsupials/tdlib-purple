@@ -28,6 +28,15 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
 std::string escapeForDisplay(const std::string &text);
 // A file:// URI for the path
 std::string makeFileUri(const std::string &filePath);
+// The GPX file a live location's way is kept in, as it is charted
+std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId);
+// A live location's way, from its file or memory, wiped as its message is from the log, by request,
+// its page's address leading nowhere from then on; or all the ways of a chat whose traces are wiped
+void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId);
+// What is kept of the ways whose files' paths begin so, in memory and to be written, forgotten, their
+// pages' addresses leading nowhere: as an account's data is deleted
+void forgetLiveTracks(const std::string &pathPrefix);
+void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId);
 void sendConversationReadReceipts(TdAccountData &account, PurpleConversation *conv);
 void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &message,
                      const char *text, const char *notification, uint32_t extraFlags = 0);
