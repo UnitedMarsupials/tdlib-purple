@@ -221,8 +221,10 @@ void offerToDeleteAccountData(PurpleAccount *account, const std::string &databas
         // TRANSLATOR: Dialog offered as a Telegram account is deleted, secondary content. Arguments are the full paths of two folders: the account's data, and its chat logs.
         formatMessage(_("Only what is ticked is deleted. All but the chat logs is in {0}, live locations' routes "
                         "too, which are kept with the chat logs: deleting that folder wipes it all out at once. "
-                        "The chat logs are in {1}. This computer also stays among the account's active sessions "
-                        "in Telegram until it is ended there, as from the phone."),
+                        "The chat logs are in {1}. A log shows its pictures from the downloaded ones, unless it "
+                        "was told to keep copies of its own: those deleted, a log kept is left without them. This "
+                        "computer also stays among the account's active sessions in Telegram until it is ended "
+                        "there, as from the phone."),
                       {plan->databaseDirectory, plan->logsDirectory});
     // TRANSLATOR: Dialog offered as a Telegram account is deleted, title.
     purple_request_fields(handle, _("Account deleted"), primary.c_str(), secondary.c_str(), fields,

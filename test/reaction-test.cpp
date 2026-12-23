@@ -341,6 +341,8 @@ void CustomEmojiReactionTest::verifyReaction(const std::string &reaction, bool i
 
 TEST_F(CustomEmojiReactionTest, Webp)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     setImageLoaders({"webp"});
     loginWithOneContact();
     receive(makeTextMessage("hi"), "hi");
@@ -369,6 +371,8 @@ TEST_F(CustomEmojiReactionTest, Webp_NoLoader)
 
 TEST_F(CustomEmojiReactionTest, NotDownloadedYet)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     loginWithOneContact();
     receive(makeTextMessage("hi"), "hi");
 
@@ -383,6 +387,8 @@ TEST_F(CustomEmojiReactionTest, NotDownloadedYet)
 
 TEST_F(CustomEmojiReactionTest, Animated)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     loginWithOneContact();
     receive(makeTextMessage("hi"), "hi");
 
@@ -421,6 +427,8 @@ TEST_F(CustomEmojiReactionTest, Webm)
 
 TEST_F(CustomEmojiReactionTest, Webm_Loader)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const std::string path = makeWebmFile();
     setImageLoaders({"webp", "webm"});
     loginWithOneContact();

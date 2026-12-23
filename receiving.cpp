@@ -645,6 +645,7 @@ int addImageFile(gchar *data, size_t length, const std::string &filePath)
     gchar *name = g_path_get_basename(filePath.c_str());
     int    id   = purple_imgstore_add_with_id(data, length, name);
     g_free(name);
+    rememberImageFile(id, filePath);
     return id;
 }
 
@@ -984,7 +985,7 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
     return nullptr;
 }
 
-static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId);
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId chatId, MessageId newId);
 static void holdImages(UnloggedSent &waiting);
 static void releaseImages(UnloggedSent &waiting);
 
@@ -1052,8 +1053,14 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     }
     if (!newText.empty())
         text = newText.c_str();
-
+    // Logged later, its pictures are left out then, or kept, as the conversation has it by that time
     std::string forLog = text ? text : "";
+    // Its pictures left to TDLib's cache: in the tab, but not copied beside the log
+    std::string withoutImages;
+    if (text && !logsMedia(account.purpleAccount, findChatBlistNode(account, chat))) {
+        withoutImages = hideImagesFromLog(text);
+        text          = withoutImages.c_str();
+    }
 
     // Which message it is, for the log, once it has its id for good: whatever the front-end now, a
     // tab of Pidgin's may be filled from the log later
@@ -1089,7 +1096,7 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
                             purple_conversation_get_name(unloggedConv)};
     };
     if (unsent)
-        account.addUnloggedSent(getId(chat), message.id, makeUnlogged(text));
+        account.addUnloggedSent(getId(chat), message.id, makeUnlogged(forLog.c_str()));
     if (deferred && unloggedConv) {
         UnloggedSent shown = makeUnlogged(forLog.c_str());
         shown.awaitingPictures = true;
@@ -1104,7 +1111,7 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
             holdImages(shown);
             account.addUnloggedSent(getId(chat), message.id, std::move(shown));
         } else
-            writeLog(account, shown, message.id);
+            writeLog(account, shown, getId(chat), message.id);
     }
 }
 
@@ -1144,7 +1151,7 @@ void logMessagesAwaitingPictures(TdAccountData &account)
     account.extractAwaitingPictures(messages);
     for (auto &message: messages) {
         if (!account.isChatDeleted(std::get<0>(message)))
-            writeLog(account, std::get<2>(message), std::get<1>(message));
+            writeLog(account, std::get<2>(message), std::get<0>(message), std::get<1>(message));
         releaseImages(std::get<2>(message));
     }
 }
@@ -1156,15 +1163,20 @@ void logSentMessage(TdAccountData &account, ChatId chatId, MessageId oldId, Mess
     if (!account.extractUnloggedSent(chatId, oldId, sent))
         return;
     if (!account.isChatDeleted(chatId))
-        writeLog(account, sent, newId);
+        writeLog(account, sent, chatId, newId);
     releaseImages(sent);
 }
 
 // Into the log alone, under the message's id: of the conversation it was written into, if still open,
 // or else a log of its own
-static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId)
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId chatId, MessageId newId)
 {
-    std::string             marked = sent.text + makeLogMarker(newId, sent.timestamp);
+    // Its pictures left out as the conversation has them now: it may have been told so while the
+    // message waited
+    const td::td_api::chat *chat   = account.getChat(chatId);
+    std::string             marked = ((chat && !logsMedia(account.purpleAccount, findChatBlistNode(account, *chat)))
+                                          ? hideImagesFromLog(sent.text) : sent.text) +
+                                     makeLogMarker(newId, sent.timestamp);
     PurpleMessageFlags      flags  = (PurpleMessageFlags)sent.flags;
     const char             *self   = !sent.who.empty() ? sent.who.c_str()
                                                            : purple_account_get_name_for_display(account.purpleAccount);
@@ -1836,6 +1848,8 @@ static void showSticker(const td::td_api::chat &chat, IncomingMessage &fullMessa
     if (here && convert) {
         int converted = account.getConvertedSticker(file.id_);
         if (converted) {
+            // Named by its own file, for the log read while the conversion is still at hand
+            rememberImageFile(converted, file.local_->path_);
             text = makeInlineImageText(converted);
             showMessageText(account, chat, message, text.c_str(), nullptr, PURPLE_MESSAGE_IMAGES);
             return;

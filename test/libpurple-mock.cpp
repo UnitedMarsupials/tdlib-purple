@@ -2569,6 +2569,20 @@ void purple_signal_disconnect(void *, const char *signal,
                            g_signalHandlers.end());
 }
 
+void *purple_imgstore_get_handle()
+{
+    static int handle;
+    return &handle;
+}
+
+void deleteStoredImage(int id)
+{
+    PurpleStoredImage *image = purple_imgstore_find_by_id(id);
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
+        if (handler.signal == "image-deleting")
+            reinterpret_cast<void (*)(PurpleStoredImage *, void *)>(handler.func)(image, handler.data);
+}
+
 void *purple_blist_get_handle()
 {
     static int handle;

@@ -683,7 +683,9 @@ Since: such a post was shown as TDLib's description of it, cut short.
 
 With the network slowed (a slow proxy, or pulled out for a moment), open a channel whose recent
 posts have photos, stickers, animated ones too, and videos with covers, not fetched on this
-computer before; then have the test group sent a photo, and the same animated sticker twice.
+computer before; then have the test group sent a photo, and the same animated sticker twice. Pick
+"Keep pictures in the log" in the channel's menu and the group's first, for the log viewer to have
+the pictures (L1 checks them left out).
 
 * Each message shows at once, in order with those around it, each picture as a stand-in of its
   size: blurred, as the phone shows it while loading, or a grey box; a sticker's clear.
@@ -975,6 +977,29 @@ front.
   spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
   nobody is muted. The commands' answers are grey, with no time before them (not one of 1969 or
   1970).
+
+## The log
+
+### L1. Pictures left out of the log
+
+With "Keep pictures in the log" off in the account's settings, as it is unless changed, and the
+group's menu saying "Keep pictures in the log" (else pick "Leave pictures out of the log" there, as
+an earlier run or F8 left it keeping them), receive a photo in the test group; then pick "Keep
+pictures in the log" in the group's menu, and receive another.
+
+* Both show in the tab as ever.
+* The log's folder has no picture file of the first, and the log has `<!--tdlib-img N file:///…-->`
+  where it was, naming the file in TDLib's cache; the second has its file beside the log, as before.
+* The group's menu now says "Leave pictures out of the log".
+* A picture pasted into the group's tab while it leaves pictures out has its file beside the log
+  all the same: the file it was pasted from may be changed or deleted later.
+
+Edit the first photo's caption, from its menu, then click "edited" after it.
+
+* The window of its versions shows the photo above each caption, read from TDLib's cache, not
+  "tdlib-img N" in its place.
+
+Since: a picture left out of the log was shown in that window as the text of its comment.
 
 ## Polls
 

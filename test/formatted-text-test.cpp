@@ -1,8 +1,14 @@
 #include "fixture.h"
 #include "receiving.h"
 #include "client-utils.h"
+#include "config.h"
 #include "log-history.h"
 #include "message-versions.h"
+#include <glib/gstdio.h>
+#ifndef _WIN32
+#include <stdlib.h>
+#include <unistd.h>
+#endif
 
 // Telegram's formatting, as markup Pidgin draws
 TEST(FormattedText, Entities)
@@ -385,3 +391,98 @@ TEST(LoggedLines, PastTabEnd)
     ASSERT_NE(std::string::npos, lines[1].html.find("Me reacts"));
     ASSERT_NE(std::string::npos, lines[2].html.find("Me deletes"));
 }
+
+TEST(LoggedImages, Hidden)
+{
+    // Not read from files, whatever earlier tests had under these ids
+    forgetImageFile(12);
+    forgetImageFile(3);
+    std::string html   = "\n<img id=\"12\">\nCaption <a href=\"x\"><img id=\"3\" alt=\"\"></a>";
+    std::string hidden = hideImagesFromLog(html);
+    // Named, but no picture for Pidgin's log to save beside it
+    EXPECT_EQ("\n<!--tdlib-img 12-->\nCaption <a href=\"x\"><!--tdlib-img 3--></a>", hidden);
+    ASSERT_TRUE(showHiddenImages(hidden));
+    EXPECT_EQ("\n<img id=\"12\">\nCaption <a href=\"x\"><img id=\"3\"></a>", hidden);
+    std::string plain = "No pictures";
+    EXPECT_FALSE(showHiddenImages(plain));
+}
+
+// A picture read from a file of TDLib's is named by it too, for the log read after the image store lets
+// go of it
+TEST(LoggedImages, HiddenWithFile)
+{
+    gchar      *current = g_get_current_dir();
+    std::string file    = std::string(current) + "/" + purple_user_dir() + "/" + config::configSubdir +
+                          "/+1234567/photos/file 7.jpg";
+    g_free(current);
+    rememberImageFile(41, file);
+    std::string hidden = hideImagesFromLog("<img id=\"41\">\nCaption");
+    gchar      *uri    = g_filename_to_uri(file.c_str(), nullptr, nullptr);
+    EXPECT_EQ(std::string("<!--tdlib-img 41 ") + uri + "-->\nCaption", hidden);
+    g_free(uri);
+
+    size_t      start, end;
+    std::string path;
+    ASSERT_TRUE(findHiddenImage(hidden, 0, start, end, path));
+    EXPECT_EQ(0u, start);
+    EXPECT_EQ(hidden.find('\n'), end);
+    EXPECT_EQ(file, path);
+    EXPECT_FALSE(findHiddenImage(hidden, end, start, end, path));
+
+    // As logged before files were named: no file
+    ASSERT_TRUE(findHiddenImage("x<!--tdlib-img 3-->", 0, start, end, path));
+    EXPECT_EQ(1u, start);
+    EXPECT_TRUE(path.empty());
+
+    std::string shown = hidden;
+    ASSERT_TRUE(showHiddenImages(shown));
+    EXPECT_EQ("<img id=\"41\">\nCaption", shown);
+}
+
+// One of a file of the user's, as a picture sent from it, is left for Pidgin's log to copy: the file
+// may be changed or deleted later
+TEST(LoggedImages, UsersFileKept)
+{
+    rememberImageFile(42, "/home/someone/Pictures/winter.jpg");
+    EXPECT_EQ("<img id=\"42\">\nCaption", hideImagesFromLog("<img id=\"42\">\nCaption"));
+    forgetImageFile(42);
+}
+
+#ifndef _WIN32
+// TDLib names its files from its folder with links resolved: one there is TDLib's, by either name
+TEST(LoggedImages, HiddenThroughLink)
+{
+    gchar *current = g_get_current_dir();
+    gchar *top     = g_build_filename(current, purple_user_dir(), nullptr);
+    gchar *real    = g_build_filename(top, "tdlib-real", nullptr);
+    gchar *link    = g_build_filename(top, config::configSubdir, nullptr);
+    bool   madeTop = !g_file_test(top, G_FILE_TEST_IS_DIR);
+    bool   existed = g_file_test(link, G_FILE_TEST_IS_DIR);
+    // TDLib's folder, as other tests leave it, moved under the link and back
+    ASSERT_FALSE(g_file_test(real, G_FILE_TEST_EXISTS));
+    if (existed)
+        ASSERT_EQ(0, g_rename(link, real));
+    else
+        g_mkdir_with_parents(real, 0700);
+    ASSERT_EQ(0, symlink("tdlib-real", link));
+    char       *resolved = realpath(real, nullptr);
+    std::string file     = std::string(resolved) + "/+1234567/photos/file 8.jpg";
+    free(resolved);
+
+    rememberImageFile(43, file);
+    std::string hidden = hideImagesFromLog("<img id=\"43\">");
+    forgetImageFile(43);
+    g_remove(link);
+    if (existed)
+        g_rename(real, link);
+    else
+        g_rmdir(real);
+    if (madeTop)
+        g_rmdir(top);
+    g_free(link);
+    g_free(real);
+    g_free(top);
+    g_free(current);
+    EXPECT_EQ(0u, hidden.find("<!--tdlib-img 43 "));
+}
+#endif

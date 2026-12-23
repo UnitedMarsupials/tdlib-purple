@@ -15,6 +15,7 @@
 #include <glib/gstdio.h>
 #include <functional>
 #include <set>
+#include <map>
 #include <ctime>
 
 enum {
@@ -276,6 +277,157 @@ bool keepsDeletedMessages(PurpleAccount *account, PurpleBlistNode *node)
 void setKeepsDeletedMessages(PurpleBlistNode *node, bool keep)
 {
     purple_blist_node_set_string(node, DELETED_MESSAGES_SETTING, keep ? "keep" : "remove");
+}
+
+static const char LOG_MEDIA_SETTING[] = "tdlib-log-media";
+
+bool logsMedia(PurpleAccount *account, PurpleBlistNode *node)
+{
+    bool keep;
+    if (getNodeChoice(node, LOG_MEDIA_SETTING, "keep", keep))
+        return keep;
+    return purple_account_get_bool(account, AccountOptions::LogMedia, AccountOptions::LogMediaDefault);
+}
+
+void setLogsMedia(PurpleBlistNode *node, bool keep)
+{
+    purple_blist_node_set_string(node, LOG_MEDIA_SETTING, keep ? "keep" : "leave");
+}
+
+static const char IMG_ID[]          = "<img id=\"";
+static const char HIDDEN_IMG[]      = "<!--tdlib-img ";
+static const char HIDDEN_IMG_END[]  = "-->";
+
+// The files pictures were read from, by their ids in the image store, which are not used again:
+// each kept while its picture is there, as only a message that shows it can name it
+struct ImageFile {
+    PurpleStoredImage *image;
+    std::string        path;
+};
+static std::map<int, ImageFile> g_imageFiles;
+
+void rememberImageFile(int imageId, const std::string &path)
+{
+    if (imageId)
+        g_imageFiles[imageId] = {purple_imgstore_find_by_id(imageId), path};
+}
+
+int findImageFile(const std::string &path)
+{
+    for (const auto &file: g_imageFiles)
+        if (file.second.path == path)
+            return file.first;
+    return 0;
+}
+
+void forgetImageFile(int imageId)
+{
+    g_imageFiles.erase(imageId);
+}
+
+static void imageDeleting(PurpleStoredImage *image)
+{
+    for (auto it = g_imageFiles.begin(); it != g_imageFiles.end(); )
+        if (it->second.image == image)
+            it = g_imageFiles.erase(it);
+        else
+            ++it;
+}
+
+void hookImageFiles(PurplePlugin *plugin)
+{
+    purple_signal_connect(purple_imgstore_get_handle(), "image-deleting", plugin, PURPLE_CALLBACK(imageDeleting),
+                          nullptr);
+}
+
+void forgetImageFiles()
+{
+    g_imageFiles.clear();
+}
+
+// Whether a file is TDLib's, in an account's folder, kept there as long as the account is: not one of
+// the user's, as a picture sent from it, which may be changed or deleted any time
+static bool isTdlibFile(const std::string &path)
+{
+    // TDLib names its files by their full paths
+    std::string base = purple_user_dir();
+    if (!g_path_is_absolute(base.c_str())) {
+        gchar *current = g_get_current_dir();
+        base           = std::string(current) + G_DIR_SEPARATOR_S + base;
+        g_free(current);
+    }
+    base += std::string(G_DIR_SEPARATOR_S) + config::configSubdir;
+    if (!path.compare(0, base.size() + 1, base + G_DIR_SEPARATOR_S))
+        return true;
+#ifndef _WIN32
+    // As TDLib has it, with links resolved, as in /usr/home for /home
+    char *real   = realpath(base.c_str(), nullptr);
+    bool  inReal = real && !path.compare(0, strlen(real) + 1, std::string(real) + G_DIR_SEPARATOR_S);
+    free(real);
+    return inReal;
+#else
+    return false;
+#endif
+}
+
+// "<!--tdlib-img 15 file:///...-->": the id for the tab, written after the log while the picture
+// is in the store, and the file in TDLib's cache, for the log read later; a URI, as it has no "-->".
+// A picture of a file of the user's is copied beside the log all the same: the log would show what
+// is there later instead, or nothing.
+std::string hideImagesFromLog(const std::string &html)
+{
+    std::string result;
+    size_t      from = 0;
+    for (size_t img; (img = html.find(IMG_ID, from)) != std::string::npos; ) {
+        size_t end = html.find('>', img);
+        if (end == std::string::npos)
+            break;
+        int id = atoi(html.c_str() + img + sizeof(IMG_ID) - 1);
+        result.append(html, from, img - from);
+        auto   file = g_imageFiles.find(id);
+        if ((file != g_imageFiles.end()) && !isTdlibFile(file->second.path)) {
+            result.append(html, img, end + 1 - img);
+            from = end + 1;
+            continue;
+        }
+        gchar *uri  = (file != g_imageFiles.end()) ? g_filename_to_uri(file->second.path.c_str(), nullptr, nullptr)
+                                                   : nullptr;
+        result += HIDDEN_IMG + std::to_string(id) + (uri ? std::string(" ") + uri : std::string()) + HIDDEN_IMG_END;
+        g_free(uri);
+        from = end + 1;
+    }
+    return result.append(html, from, std::string::npos);
+}
+
+bool showHiddenImages(std::string &html)
+{
+    bool shown = false;
+    for (size_t at; (at = html.find(HIDDEN_IMG)) != std::string::npos; shown = true) {
+        size_t end = html.find(HIDDEN_IMG_END, at);
+        if (end == std::string::npos)
+            break;
+        int id = atoi(html.c_str() + at + sizeof(HIDDEN_IMG) - 1);
+        html.replace(at, end + sizeof(HIDDEN_IMG_END) - 1 - at, IMG_ID + std::to_string(id) + "\">");
+    }
+    return shown;
+}
+
+bool findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end, std::string &path)
+{
+    start = html.find(HIDDEN_IMG, from);
+    end   = (start == std::string::npos) ? std::string::npos : html.find(HIDDEN_IMG_END, start);
+    if (end == std::string::npos)
+        return false;
+    size_t space = html.find(' ', start + sizeof(HIDDEN_IMG) - 1);
+    path.clear();
+    if (space < end) {
+        gchar *name = g_filename_from_uri(html.substr(space + 1, end - space - 1).c_str(), nullptr, nullptr);
+        if (name)
+            path = name;
+        g_free(name);
+    }
+    end += sizeof(HIDDEN_IMG_END) - 1;
+    return true;
 }
 
 static const char DOWNLOAD_MEDIA_SETTING[] = "tdlib-download-media";

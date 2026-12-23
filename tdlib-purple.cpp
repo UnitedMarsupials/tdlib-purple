@@ -257,6 +257,23 @@ static PurpleMenuAction *makeDownloadMediaAction(PurpleBlistNode *node, PurpleAc
                                   PURPLE_CALLBACK(toggleDownloadMedia), nullptr, nullptr);
 }
 
+static void toggleLogMedia(PurpleBlistNode *node, gpointer)
+{
+    PurpleAccount *account = getBlistNodeAccount(node);
+    setLogsMedia(node, !logsMedia(account, node));
+}
+
+static PurpleMenuAction *makeLogMediaAction(PurpleBlistNode *node, PurpleAccount *account)
+{
+    // What picking it does, there being no check items here
+    return purple_menu_action_new(logsMedia(account, node) ?
+                                  // TRANSLATOR: Contact and conversation menu item, while pictures shown are copied beside Pidgin's log. It has them left to Telegram's cache from now on, the log naming them only.
+                                  _("Leave pictures out of the log") :
+                                  // TRANSLATOR: Contact and conversation menu item, while pictures are left out of Pidgin's log. It has them copied beside the log from now on, kept should Telegram's cache let go of them.
+                                  _("Keep pictures in the log"),
+                                  PURPLE_CALLBACK(toggleLogMedia), nullptr, nullptr);
+}
+
 static PurpleMenuAction *makeDeletedMessagesAction(PurpleBlistNode *node, PurpleAccount *account)
 {
     // What picking it does, there being no check items here
@@ -404,6 +421,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_chat_get_account(chat)));
+        menu = g_list_append(menu, makeLogMediaAction(node, purple_chat_get_account(chat)));
         addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
@@ -419,6 +437,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        menu = g_list_append(menu, makeLogMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
@@ -1936,6 +1955,7 @@ bool tgprpl_chat_muted(PurpleAccount *account, const char *chatName)
 static gboolean tgprpl_unload (PurplePlugin *)
 {
     unregisterMessageLinks();
+    forgetImageFiles();
     PurpleTdClient::forgetEnteringChats();
     // Disconnected with the plugin
     g_chatJoinedHooked     = false;
@@ -1965,6 +1985,7 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     pidginPollLoad();
     pidginPollWindowLoad();
     registerMessageLinks();
+    hookImageFiles(plugin);
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
@@ -2172,6 +2193,11 @@ static void tgprpl_init (PurplePlugin *)
     // TRANSLATOR: Account settings, key (boolean)
     opt = purple_account_option_bool_new(_("Download media automatically (each conversation can override this)"),
                                          AccountOptions::DownloadMedia, AccountOptions::DownloadMediaDefault);
+    addOption(opt);
+
+    // TRANSLATOR: Account settings, key (boolean)
+    opt = purple_account_option_bool_new(_("Keep pictures in the log too, copied beside it (each conversation can override this)"),
+                                         AccountOptions::LogMedia, AccountOptions::LogMediaDefault);
     addOption(opt);
 
     // TRANSLATOR: Account settings, key (choice)
