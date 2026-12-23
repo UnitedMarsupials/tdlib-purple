@@ -684,14 +684,15 @@ Since: such a post was shown as TDLib's description of it, cut short.
 With the network slowed (a slow proxy, or pulled out for a moment), open a channel whose recent
 posts have photos, stickers, animated ones too, and videos with covers, not fetched on this
 computer before; then have the test group sent a photo, and the same animated sticker twice. Pick
-"Keep pictures in the log" in the channel's menu and the group's first, for the log viewer to have
-the pictures (L1 checks them left out).
+"Keep pictures in the log" in the channel's menu and the group's first, for the log to keep the
+pictures (L1 checks them left out).
 
 * Each message shows at once, in order with those around it, each picture as a stand-in of its
   size: blurred, as the phone shows it while loading, or a grey box; a sticker's clear.
 * As each picture comes, it takes its stand-in's place; what is below it does not move.
-* The log viewer has each message once, with its picture, also for one whose picture came after
-  the tab was closed (then as its stand-in), or did not come before Pidgin quit.
+* The log has each message once, with its picture's file beside it, also for one whose picture came
+  after the tab was closed (then as its stand-in), or did not come before Pidgin quit. Pidgin's log
+  viewer shows no pictures, even copied ones: look in the log's folder, or fill a tab from the log.
 * A photo past the account's limit on what is fetched unasked stays as its stand-in, with no
   dialog or notice; its size links below fetch it.
 * Both messages of the animated sticker sent twice show its animation, the second at once.
