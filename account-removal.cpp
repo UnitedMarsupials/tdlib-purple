@@ -81,10 +81,7 @@ void findData(RemovalPlan &plan)
     while (const char *name = g_dir_read_name(dir)) {
         std::string path = plan.databaseDirectory + G_DIR_SEPARATOR_S + name;
         Kind        kind = Kind::Database;
-        // Live locations' routes, kept where the conversation's history is: with the chat logs
-        if (!strcmp(name, "live-locations"))
-            kind = Kind::Logs;
-        else if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) && !g_file_test(path.c_str(), G_FILE_TEST_IS_SYMLINK))
+        if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) && !g_file_test(path.c_str(), G_FILE_TEST_IS_SYMLINK))
             kind = (std::find_if(std::begin(MediaFolders), std::end(MediaFolders), [name](const char *media) {
                        return !strcmp(media, name);
                    }) != std::end(MediaFolders))
@@ -219,9 +216,9 @@ void offerToDeleteAccountData(PurpleAccount *account, const std::string &databas
     std::string primary = formatMessage(_("Delete what is kept of {} on this computer?"), accountName);
     std::string secondary =
         // TRANSLATOR: Dialog offered as a Telegram account is deleted, secondary content. Arguments are the full paths of two folders: the account's data, and its chat logs.
-        formatMessage(_("Only what is ticked is deleted. All but the chat logs is in {0}, live locations' routes "
-                        "too, which are kept with the chat logs: deleting that folder wipes it all out at once. "
-                        "The chat logs are in {1}. A log shows its pictures from the downloaded ones, unless it "
+        formatMessage(_("Only what is ticked is deleted. All but the chat logs is in {0}: deleting that folder "
+                        "wipes it all out at once. The chat logs, live locations' routes among them, are in {1}. "
+                        "A log shows its pictures from the downloaded ones, unless it "
                         "was told to keep copies of its own: those deleted, a log kept is left without them. This "
                         "computer also stays among the account's active sessions in Telegram until it is ended "
                         "there, as from the phone."),

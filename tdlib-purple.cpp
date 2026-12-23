@@ -644,6 +644,8 @@ static void tgprpl_close (PurpleConnection *gc)
     PurpleAccount *account = purple_connection_get_account(gc);
     for (const AccountSignal &signal: AccountSignals)
         purple_signal_disconnect(signal.handle(), signal.name, account, signal.callback);
+    // Where live locations went since they were last logged, logged
+    logUnloggedRoutes(account);
     delete getTdClient(gc);
     purple_connection_set_protocol_data(gc, nullptr);
 }
@@ -1412,10 +1414,20 @@ void tgprpl_open_message_link(const char *link)
         purple_debug_warning(config::pluginId, "Not a link to a message: %s\n", link);
         return;
     }
-    // A live location's way, charted from the file it is kept in, the account connected or not
-    if (!userPhoto && (variant == ROUTE_VARIANT)) {
-        PurpleAccount *account = purple_accounts_find(accountName.c_str(), config::pluginId);
-        std::string    url     = account ? serveLiveRoute(getTrackPath(account, chatId, messageId)) : std::string();
+    // A live location's way, charted, or opened in the desktop's program for GPS tracks: as logged
+    // before, if the account is connected, and as kept in memory since
+    if (!userPhoto && ((variant == ROUTE_VARIANT) || (variant == GPX_VARIANT))) {
+        PurpleAccount  *account = purple_accounts_find(accountName.c_str(), config::pluginId);
+        PurpleTdClient *client  = PurpleTdClient::findConnected(accountName.c_str());
+        if (client)
+            client->loadLiveRoute(chatId, messageId);
+        std::string url;
+        if (account && (variant == ROUTE_VARIANT))
+            url = serveLiveRoute(getRouteName(account, chatId, messageId));
+        else if (account && writeLiveTrack(account, chatId, messageId, url))
+            url = makeFileUri(url);
+        else
+            url.clear();
         if (url.empty())
             // TRANSLATOR: Error dialog, primary content, after a live location's "route" link was clicked
             purple_notify_error(nullptr, config::pluginName, _("The route cannot be shown."), nullptr);
@@ -1520,7 +1532,8 @@ static gboolean messageLinkContextMenu(PidginIMHtml *imhtml, PidginIMHtmlLink *l
         return TRUE;
     }
     // A route is no file to copy
-    if (!url || !parseMessageLink(url, accountName, chatId, messageId, variant) || (variant == ROUTE_VARIANT))
+    if (!url || !parseMessageLink(url, accountName, chatId, messageId, variant) || (variant == ROUTE_VARIANT) ||
+        (variant == GPX_VARIANT))
         return TRUE;
     item.action = [accountName, chatId, messageId, variant]() {
         PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());

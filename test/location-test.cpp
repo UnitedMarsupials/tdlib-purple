@@ -6,6 +6,7 @@
 #include "client-utils.h"
 #include "gpx-track.h"
 #include "live-route.h"
+#include "log-history.h"
 #include <glib.h>
 #include <clocale>
 #include <ctime>
@@ -47,6 +48,34 @@ static object_ptr<MessageContent> makeLocation(double latitude, double longitude
                                                int32_t livePeriod = 0, int32_t expiresIn = 0)
 {
     return makeMessageLocation(latitude, longitude, accuracy, livePeriod, expiresIn);
+}
+
+static ChatId chatIdOf(int64_t id)
+{
+    return ChatId::fromString(std::to_string(id).c_str());
+}
+
+static MessageId messageIdOf(int64_t id)
+{
+    return MessageId::fromString(std::to_string(id).c_str());
+}
+
+// The latitudes of a way, in the order they came
+static std::vector<std::string> getLatitudes(const std::vector<RoutePoint> &points)
+{
+    std::vector<std::string> latitudes;
+    for (const RoutePoint &point: points)
+        latitudes.push_back(point.latitude);
+    return latitudes;
+}
+
+// The way's points the lines logged give
+static std::vector<RoutePoint> getLoggedPoints(const std::vector<std::string> &logged, int64_t messageId)
+{
+    std::vector<RoutePoint> points;
+    for (const std::string &line: logged)
+        parseLoggedRoute(line, messageIdOf(messageId), points);
+    return points;
 }
 
 // Without a map, as where Telegram has none to give
@@ -101,19 +130,16 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
 {
     loginWithOneContact();
     // Its way, each point it was told to be at
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-" + std::to_string(messageId) +
-                              ".gpx";
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(messageId));
     // Charted through a link of the plugin's own, where Pidgin takes them; the desktop here has no
     // program for GPS tracks, whatever the one the tests run on has
     setMessageLinksEnabled(true);
     overrideGpxProgramName("");
     // Built without libsoup, no route is kept, nor linked to: the moves are told by their coordinates
     const bool        charted = canChartLiveRoutes();
-    const std::string route   = !charted ? std::string() :
+    const std::string links   = !charted ? std::string() :
                                 " (<a href=\"tdlib://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
                                 std::to_string(messageId) + "/route\">route</a>)";
-    remove(track.c_str());
     receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
             "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
             makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
@@ -132,7 +158,7 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " moved the live location from " + sentAt +
-        ": <a href=\"file://geo:50.450200,30.523500\">50.450200, 30.523500</a>" + route,
+        ": <a href=\"file://geo:50.450200,30.523500\">50.450200, 30.523500</a>" + links,
         PURPLE_MESSAGE_SYSTEM, editDate - 50
     ));
     tgl.verifyNoRequests();
@@ -158,8 +184,8 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
         purpleUserName(0), purpleUserName(0),
         userFirstNames[0] + " " + userLastNames[0] + " stopped sharing the live location from " +
         sentAt + ": <a href=\"file://geo:50.450300,30.523600\">50.450300, 30.523600</a>" +
-        (charted ? route.substr(0, route.size() - 1) + ", <a href=\"file://" + makeFileUri(track) +
-                   "\">in GpsPrune</a>)"
+        (charted ? links.substr(0, links.size() - 1) + ", <a href=\"tdlib://%2B" + selfPhoneNumber + "/" +
+                   std::to_string(chatIds[0]) + "/" + std::to_string(messageId) + "/gpx\">in GpsPrune</a>)"
                  : std::string()),
         PURPLE_MESSAGE_SYSTEM, editDate
     ));
@@ -167,21 +193,11 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
 
     setMessageLinksEnabled(false);
     overrideGpxProgramName(nullptr);
-    if (!charted) {
-        EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
-        return;
-    }
     // The move let be within the minute is in it too
-    gchar *data = nullptr;
-    ASSERT_TRUE(g_file_get_contents(track.c_str(), &data, nullptr, nullptr));
-    std::string gpx = data;
-    g_free(data);
-    std::vector<std::string> points;
-    for (size_t pos = gpx.find("<trkpt lat=\""); pos != std::string::npos; pos = gpx.find("<trkpt lat=\"", pos + 1))
-        points.push_back(gpx.substr(pos + 12, gpx.find('"', pos + 12) - pos - 12));
-    EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200", "50.450400", "50.450300"}), points);
-    EXPECT_NE(std::string::npos, gpx.find("</trkseg></trk>\n</gpx>\n"));
-    remove(track.c_str());
+    EXPECT_EQ(charted ? std::vector<std::string>({"50.450100", "50.450200", "50.450400", "50.450300"})
+                      : std::vector<std::string>(),
+              getLatitudes(getLiveRoutePoints(route)));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
 TEST_F(LocationTest, ReplyToLocation)
@@ -260,75 +276,161 @@ TEST_F(LocationTest, MapComing)
     tgl.verifyRequests({std::move(view), std::move(download)});
 }
 
-// Each point is added, one at the same place as the last too, as a way come back where it was
-TEST(GpxTrack, Append)
-{
-    gchar      *dir  = g_build_filename(g_get_tmp_dir(), "gpx-track-test-XXXXXX", nullptr);
-    ASSERT_NE(nullptr, g_mkdtemp(dir));
-    std::string path = std::string(dir) + "/new/walk.gpx";
-    ASSERT_TRUE(appendTrackPoint(path, 50.45, 30.52, 1000));
-    ASSERT_TRUE(appendTrackPoint(path, 50.45, 30.52, 1060));
-    ASSERT_TRUE(appendTrackPoint(path, 50.46, 30.53, 1120));
-    gchar *data = nullptr;
-    ASSERT_TRUE(g_file_get_contents(path.c_str(), &data, nullptr, nullptr));
-    std::string gpx = data;
-    g_free(data);
-    EXPECT_EQ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-              "<gpx version=\"1.1\" creator=\"tdlib-purple\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
-              "<trk><trkseg>\n"
-              "<trkpt lat=\"50.450000\" lon=\"30.520000\"><time>1970-01-01T00:16:40Z</time></trkpt>\n"
-              "<trkpt lat=\"50.450000\" lon=\"30.520000\"><time>1970-01-01T00:17:40Z</time></trkpt>\n"
-              "<trkpt lat=\"50.460000\" lon=\"30.530000\"><time>1970-01-01T00:18:40Z</time></trkpt>\n"
-              "</trkseg></trk>\n</gpx>\n", gpx);
-    remove(path.c_str());
-    rmdir((std::string(dir) + "/new").c_str());
-    rmdir(dir);
-    g_free(dir);
-}
-
-// A track there that is not one of ours, or cannot be read, keeps its points: nothing is written
-// over it
-TEST(GpxTrack, NotOurs)
-{
-    gchar *dir = g_build_filename(g_get_tmp_dir(), "gpx-track-test-XXXXXX", nullptr);
-    ASSERT_NE(nullptr, g_mkdtemp(dir));
-    std::string path  = std::string(dir) + "/walk.gpx";
-    const char  other[] = "<gpx><trk><trkseg><trkpt lat=\"1\" lon=\"2\"/></trkseg></trk></gpx>";
-    ASSERT_TRUE(g_file_set_contents(path.c_str(), other, -1, nullptr));
-    EXPECT_FALSE(appendTrackPoint(path, 50.45, 30.52, 1000));
-    gchar *data = nullptr;
-    ASSERT_TRUE(g_file_get_contents(path.c_str(), &data, nullptr, nullptr));
-    EXPECT_STREQ(other, data);
-    g_free(data);
-    remove(path.c_str());
-    rmdir(dir);
-    g_free(dir);
-}
-
 // A move of a live location not shown since the account connected is kept in its way all the same,
 // which outlives what the conversation shows
 TEST_F(LocationTest, MoveOfUnshownMessage)
 {
     loginWithOneContact();
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-7.gpx";
-    remove(track.c_str());
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(7));
     tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
-    EXPECT_EQ(canChartLiveRoutes(), g_file_test(track.c_str(), G_FILE_TEST_EXISTS) != FALSE);
-    remove(track.c_str());
+    time_t end = 0;
+    EXPECT_EQ(canChartLiveRoutes(), getLiveRouteEnd(route, end));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// A logged conversation's notices of a live location's moves have its points since the last notice,
+// for the log alone: those let be within the minute too
+TEST_F(LocationTest, LiveRouteLoggedWithNotices)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                            makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF))));
+    tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    tgl.reply(makeError(400, "No map"));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    takeLoggedMessages();
+
+    time_t before = time(nullptr);
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                          makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    prpl.discardEvents();
+    std::vector<std::string> logged = takeLoggedMessages();
+    ASSERT_EQ(1u, logged.size());
+    EXPECT_NE(std::string::npos, logged[0].find("moved the live location"));
+    std::vector<RoutePoint> points = getLoggedPoints(logged, messageId);
+    if (!canChartLiveRoutes()) {
+        EXPECT_TRUE(points.empty());
+        return;
+    }
+    EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200"}), getLatitudes(points));
+    EXPECT_EQ("30.523500", points[1].longitude);
+    EXPECT_EQ(date, points[0].when);
+    EXPECT_LE(before, points[1].when);
+    EXPECT_GE(time(nullptr), points[1].when);
+    // Not shown in the tab
+    std::string shown = logged[0];
+    EXPECT_TRUE(takeLogOnly(shown));
+    EXPECT_EQ(std::string::npos, shown.find("tdlib-route"));
+
+    // Within the minute: nothing logged, till the next notice
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.4504, 30.5237, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyNoRequests();
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0)));
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                          makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0)));
+    prpl.discardEvents();
+    logged = takeLoggedMessages();
+    ASSERT_EQ(1u, logged.size());
+    EXPECT_NE(std::string::npos, logged[0].find("stopped sharing the live location"));
+    EXPECT_EQ(std::vector<std::string>({"50.450400", "50.450300"}), getLatitudes(getLoggedPoints(logged, messageId)));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// One not shown has a line of the log alone, with its place, once its points not logged span a minute,
+// or as it stops; the conversation not open, in a log of its own
+TEST_F(LocationTest, LiveRouteOfUnshownMessageLogged)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4504, 30.5237, 0, 0x7FFFFFFF, 0)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+    std::vector<std::string> logged = takeLoggedMessages();
+    if (!canChartLiveRoutes()) {
+        EXPECT_TRUE(logged.empty());
+        return;
+    }
+    ASSERT_EQ(1u, logged.size());
+    EXPECT_EQ(0u, logged[0].find("Location: <a href=\"file://geo:50.450400,30.523700\">50.450400, 30.523700</a>"
+                                 "<!--tdlib-route 7 "));
+    EXPECT_EQ(std::vector<std::string>({"50.450200", "50.450300", "50.450400"}),
+              getLatitudes(getLoggedPoints(logged, 7)));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// Points not logged yet as the account disconnects are logged then
+TEST_F(LocationTest, LiveRouteLoggedOnDisconnect)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    std::vector<std::string> logged = takeLoggedMessages();
+    if (!canChartLiveRoutes()) {
+        EXPECT_TRUE(logged.empty());
+        return;
+    }
+    ASSERT_EQ(1u, logged.size());
+    EXPECT_EQ(0u, logged[0].find("Live location: <a href=\"file://geo:50.450200,30.523500\">"));
+    EXPECT_EQ(std::vector<std::string>({"50.450200"}), getLatitudes(getLoggedPoints(logged, 7)));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// The way as logged before is read as the message is shown, and charted before what comes now
+TEST_F(LocationTest, LiveRouteReadFromLog)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    setLogContent("<html><body>(00:00:01) <!--tdlib-route 1 50.440000,30.510000,9000-->"
+                  "<!--tdlib-route 2 1.000000,2.000000,9000--><br/>\n"
+                  "(00:01:00) <!--tdlib-route 1 50.445000,30.515000,9500--><br/>\n", 5000);
+    tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                            makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF))));
+    tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    tgl.reply(makeError(400, "No map"));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    setLogContent("", 0);
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(messageId));
+    EXPECT_EQ(canChartLiveRoutes() ? std::vector<std::string>({"50.440000", "50.445000", "50.450100"})
+                                   : std::vector<std::string>(),
+              getLatitudes(getLiveRoutePoints(route)));
+
+    // Written whole for the desktop's program for GPS tracks
+    std::string path;
+    EXPECT_EQ(canChartLiveRoutes(), writeLiveTrack(account, chatIdOf(chatIds[0]), messageIdOf(messageId), path));
+    gchar *data = nullptr;
+    if (canChartLiveRoutes() && g_file_get_contents(path.c_str(), &data, nullptr, nullptr)) {
+        EXPECT_NE(nullptr, strstr(data, "<trkpt lat=\"50.440000\" lon=\"30.510000\">"));
+        EXPECT_NE(nullptr, strstr(data, "<trkpt lat=\"50.450100\" lon=\"30.523400\">"));
+    }
+    g_free(data);
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+    EXPECT_FALSE(g_file_test(path.c_str(), G_FILE_TEST_EXISTS));
 }
 
 // A live location's way: its start as it comes, kept to where it went since when an older copy of the
-// message is shown again; the minute between moves shown kept across that; gone with the message
+// message is shown again; the minute between moves shown kept across that; gone with the message's
+// traces, as its chat's are wiped
 TEST_F(LocationTest, LiveRouteKept)
 {
     loginWithOneContact();
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-" + std::to_string(messageId) +
-                              ".gpx";
-    remove(track.c_str());
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(messageId));
     receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
             "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
             makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
@@ -341,8 +443,6 @@ TEST_F(LocationTest, LiveRouteKept)
     tgl.verifyNoRequests();
     if (!canChartLiveRoutes())
         return;
-    time_t last = 0;
-    ASSERT_TRUE(getLastTrackPointTime(track, last));
 
     // The message as it was first, from the chat's history
     tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, date,
@@ -352,14 +452,7 @@ TEST_F(LocationTest, LiveRouteKept)
     tgl.reply(makeError(400, "No map"));
     prpl.discardEvents();
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
-    time_t still = 0;
-    ASSERT_TRUE(getLastTrackPointTime(track, still));
-    EXPECT_EQ(last, still);
-    gchar *data = nullptr;
-    ASSERT_TRUE(g_file_get_contents(track.c_str(), &data, nullptr, nullptr));
-    std::string gpx = data;
-    g_free(data);
-    EXPECT_EQ(gpx.rfind("50.450200"), gpx.rfind("<trkpt lat=\"") + 12);
+    EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200"}), getLatitudes(getLiveRoutePoints(route)));
 
     // Not shown again within the minute, drawn again or not
     tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
@@ -370,28 +463,21 @@ TEST_F(LocationTest, LiveRouteKept)
     // Deleted, its way stays, as its lines in the log do, unless they are wiped
     tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
     prpl.discardEvents();
-    EXPECT_TRUE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
-    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
-    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    time_t end = 0;
+    EXPECT_TRUE(getLiveRouteEnd(route, end));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+    EXPECT_FALSE(getLiveRouteEnd(route, end));
 }
 
-// Media not downloaded unasked: no map is fetched, but the way is kept as the conversation is, logged
-// here, in its file, and charted
+// Media not downloaded unasked: no map is fetched, but the way is kept and charted
 TEST_F(LocationTest, LiveRouteWithoutDownloads)
 {
     purple_account_set_bool(account, "download-media", FALSE);
     loginWithOneContact();
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-8.gpx";
-    remove(track.c_str());
     tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
     tgl.verifyNoRequests();
 
     // One shown fetches no map either
-    const std::string shownTrack = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" +
-                                   selfPhoneNumber + "/live-locations/" + std::to_string(chatIds[0]) + "-" +
-                                   std::to_string(messageId) + ".gpx";
-    remove(shownTrack.c_str());
     tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, date,
                                             makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF))));
     prpl.verifyEvents(ServGotImEvent(
@@ -403,82 +489,70 @@ TEST_F(LocationTest, LiveRouteWithoutDownloads)
 
     if (!canChartLiveRoutes())
         return;
-    gchar *data = nullptr;
-    ASSERT_TRUE(g_file_get_contents(track.c_str(), &data, nullptr, nullptr));
-    std::string gpx = data;
-    g_free(data);
-    EXPECT_NE(std::string::npos, gpx.find("<trkpt lat=\"50.450200\" lon=\"30.523500\">"));
-    EXPECT_FALSE(serveLiveRoute(track).empty());
-    ASSERT_TRUE(g_file_get_contents(shownTrack.c_str(), &data, nullptr, nullptr));
-    gpx = data;
-    g_free(data);
-    EXPECT_NE(std::string::npos, gpx.find("<trkpt lat=\"50.450100\" lon=\"30.523400\">"));
-    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
+    const std::string unshown = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(8));
+    const std::string shown   = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(messageId));
+    EXPECT_EQ(std::vector<std::string>({"50.450200"}), getLatitudes(getLiveRoutePoints(unshown)));
+    EXPECT_FALSE(serveLiveRoute(unshown).empty());
+    EXPECT_EQ(std::vector<std::string>({"50.450100"}), getLatitudes(getLiveRoutePoints(shown)));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
-// Logging turned off, a route whose file is there from before is written to no more: its new points
-// are kept in memory, charted all the same
+// Logging turned off, a route's points are logged no more: kept in memory, charted all the same
 TEST_F(LocationTest, LiveRouteLoggingTurnedOff)
 {
+    setLogMarkersEnabled(true);
     loginWithOneContact();
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-8.gpx";
-    remove(track.c_str());
     tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    setLoggingPreferred(false);
+    tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0)));
+    // Nothing logged once logging is off, not even the point that waited for a line
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    std::vector<std::string> logged = takeLoggedMessages();
+    setLoggingPreferred(true);
     if (!canChartLiveRoutes())
         return;
-    gchar *before = nullptr;
-    ASSERT_TRUE(g_file_get_contents(track.c_str(), &before, nullptr, nullptr));
-    setLoggingPreferred(false);
-    tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
-    gchar *after = nullptr;
-    ASSERT_TRUE(g_file_get_contents(track.c_str(), &after, nullptr, nullptr));
-    EXPECT_STREQ(before, after);
-    g_free(before);
-    g_free(after);
-    std::string url = serveLiveRoute(track);
-    ASSERT_FALSE(url.empty());
-    setLoggingPreferred(true);
-    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
+    EXPECT_TRUE(logged.empty());
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(8));
+    EXPECT_EQ(std::vector<std::string>({"50.450200", "50.450300"}), getLatitudes(getLiveRoutePoints(route)));
+    EXPECT_FALSE(serveLiveRoute(route).empty());
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
 // In a conversation not logged, a live location's way is kept in memory only, as the rest of the
-// conversation is: charted all the same, written nowhere, gone with the plugin
+// conversation is: charted all the same, logged nowhere, gone with the plugin
 TEST_F(LocationTest, LiveRouteNotLogged)
 {
+    setLogMarkersEnabled(true);
     setLoggingPreferred(false);
     loginWithOneContact();
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-9.gpx";
-    remove(track.c_str());
-    tgl.update(makeUpdateMessageContent(chatIds[0], 9, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
-    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(9));
+    tgl.update(makeUpdateMessageContent(chatIds[0], 9, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0)));
+    EXPECT_TRUE(takeLoggedMessages().empty());
     time_t end = 0;
-    EXPECT_EQ(canChartLiveRoutes(), getLiveRouteEnd(track, end));
-    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
-    EXPECT_FALSE(getLiveRouteEnd(track, end));
+    EXPECT_EQ(canChartLiveRoutes(), getLiveRouteEnd(route, end));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+    EXPECT_FALSE(getLiveRouteEnd(route, end));
     setLoggingPreferred(true);
 }
 
 // Logging turned on in the middle of a live location's way: what was kept in memory before is
-// charted with what is written to its file since, in the order it came
+// charted with what is logged since, in the order it came; only the points since are logged
 TEST_F(LocationTest, LiveRouteLoggingTurnedOn)
 {
+    setLogMarkersEnabled(true);
     setLoggingPreferred(false);
     loginWithOneContact();
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-11.gpx";
-    remove(track.c_str());
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(11));
     tgl.update(makeUpdateMessageContent(chatIds[0], 11, makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
-    EXPECT_FALSE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
     setLoggingPreferred(true);
-    tgl.update(makeUpdateMessageContent(chatIds[0], 11, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], 11, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0)));
     if (!canChartLiveRoutes())
         return;
-    EXPECT_TRUE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
-    std::string url = serveLiveRoute(track);
-    ASSERT_FALSE(url.empty());
-    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
+    EXPECT_EQ(std::vector<std::string>({"50.450200"}), getLatitudes(getLoggedPoints(takeLoggedMessages(), 11)));
+    EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200"}), getLatitudes(getLiveRoutePoints(route)));
+    ASSERT_FALSE(serveLiveRoute(route).empty());
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
 // The account removed, its routes' addresses are let go, even with its logs kept: an account added
@@ -486,15 +560,13 @@ TEST_F(LocationTest, LiveRouteLoggingTurnedOn)
 TEST_F(LocationTest, LiveRouteForgottenWithAccount)
 {
     loginWithOneContact();
-    const std::string track = std::string(purple_user_dir()) + "/" + config::configSubdir + "/+" + selfPhoneNumber +
-                              "/live-locations/" + std::to_string(chatIds[0]) + "-8.gpx";
-    remove(track.c_str());
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(8));
     tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
     if (!canChartLiveRoutes())
         return;
-    std::string url = serveLiveRoute(track);
+    std::string url = serveLiveRoute(route);
     ASSERT_FALSE(url.empty());
-    EXPECT_EQ(url, serveLiveRoute(track));
+    EXPECT_EQ(url, serveLiveRoute(route));
 
     // Connected once the program is running
     while (g_main_context_iteration(nullptr, FALSE)) {}
@@ -502,9 +574,10 @@ TEST_F(LocationTest, LiveRouteForgottenWithAccount)
     takeRequestCheckBoxes();
     takeLastNotifyMessage();
     prpl.discardEvents();
-    EXPECT_TRUE(g_file_test(track.c_str(), G_FILE_TEST_EXISTS));
-    std::string again = serveLiveRoute(track);
+    time_t end = 0;
+    EXPECT_FALSE(getLiveRouteEnd(route, end));
+    std::string again = serveLiveRoute(route);
     EXPECT_FALSE(again.empty());
     EXPECT_NE(url, again);
-    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(chatIds[0]).c_str()));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }

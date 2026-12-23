@@ -1628,6 +1628,11 @@ static std::string makeOpenedFileKey(ChatId chatId, MessageId messageId, const s
            ((use == PurpleTdClient::FileUse::Copy) ? "/copy" : "");
 }
 
+void PurpleTdClient::loadLiveRoute(ChatId chatId, MessageId messageId)
+{
+    loadLoggedRoute(m_data, chatId, messageId);
+}
+
 void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant, FileUse use)
 {
     MessageId   messageId = m_data.getSentMessageId(chatId, linkedId);
