@@ -53,6 +53,9 @@ int makeShrunkPicture(const std::string &data, int size);
 // takes, into the file named; false, and nothing made, without Pidgin's GdkPixbuf
 bool canMakeJpegThumbnail();
 bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::string &jpeg, int &width, int &height);
+// A copy of a map with a pin at its middle, both files named; false, and nothing made, without
+// Pidgin's GdkPixbuf
+bool makePinnedMap(const std::string &map, const std::string &pinned);
 
 // Each message shown is bracketed in its tab by two marks, found again by its id; those of a
 // message shown again are moved. While an object of this class lives, what is written into a

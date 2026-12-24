@@ -1,4 +1,5 @@
 #include "pidgin-ui.h"
+#include "map-pin.h"
 #include "thumbnail.h"
 #include <gio/gio.h>
 #include <glib/gstdio.h>
@@ -262,6 +263,9 @@ FRONT_END_FUNCTION(gtk_image_get_pixbuf);
 FRONT_END_FUNCTION(gdk_pixbuf_scale_simple);
 FRONT_END_FUNCTION(gdk_pixbuf_get_width);
 FRONT_END_FUNCTION(gdk_pixbuf_get_height);
+FRONT_END_FUNCTION(gdk_pixbuf_get_rowstride);
+FRONT_END_FUNCTION(gdk_pixbuf_get_n_channels);
+FRONT_END_FUNCTION(gdk_pixbuf_get_pixels);
 FRONT_END_FUNCTION(gdk_pixbuf_new);
 FRONT_END_FUNCTION(gdk_pixbuf_fill);
 FRONT_END_FUNCTION(gdk_pixbuf_composite_color_simple);
@@ -1677,6 +1681,29 @@ bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::str
     p_g_object_unref(flat);
     GStatBuf file;
     return saved && !g_stat(jpeg.c_str(), &file) && (file.st_size <= MAX_BYTES);
+}
+
+bool makePinnedMap(const std::string &map, const std::string &pinned)
+{
+    static bool found = LOOK_UP(gdk_pixbuf_new_from_file) && LOOK_UP(gdk_pixbuf_get_width) &&
+                        LOOK_UP(gdk_pixbuf_get_height) && LOOK_UP(gdk_pixbuf_get_rowstride) &&
+                        LOOK_UP(gdk_pixbuf_get_n_channels) && LOOK_UP(gdk_pixbuf_get_pixels) &&
+                        LOOK_UP(gdk_pixbuf_save) && LOOK_UP(g_object_unref);
+    if (!g_pidginUi || !found)
+        return false;
+    GdkPixbuf *pixbuf = p_gdk_pixbuf_new_from_file(map.c_str(), nullptr);
+    if (!pixbuf)
+        return false;
+    drawMapPin(p_gdk_pixbuf_get_pixels(pixbuf), p_gdk_pixbuf_get_width(pixbuf), p_gdk_pixbuf_get_height(pixbuf),
+               p_gdk_pixbuf_get_rowstride(pixbuf), p_gdk_pixbuf_get_n_channels(pixbuf));
+    // Whole or not at all: a file there is taken as made
+    std::string part  = pinned + ".part";
+    bool        saved = p_gdk_pixbuf_save(pixbuf, part.c_str(), "png", nullptr, nullptr) &&
+                        (g_rename(part.c_str(), pinned.c_str()) == 0);
+    if (!saved)
+        g_remove(part.c_str());
+    p_g_object_unref(pixbuf);
+    return saved;
 }
 
 int makeShrunkPicture(const std::string &data, int size)
@@ -5505,6 +5532,11 @@ bool canMakeJpegThumbnail()
 }
 
 bool makeJpegThumbnail(const std::string &, unsigned, const std::string &, int &, int &)
+{
+    return false;
+}
+
+bool makePinnedMap(const std::string &, const std::string &)
 {
     return false;
 }

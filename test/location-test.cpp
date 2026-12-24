@@ -7,6 +7,7 @@
 #include "client-utils.h"
 #include "gpx-track.h"
 #include "live-route.h"
+#include "map-pin.h"
 #include "log-history.h"
 #include <glib.h>
 #include <clocale>
@@ -115,6 +116,42 @@ TEST_F(LocationTest, Location_NotPidgin)
     receive(makeLocation(-33.8568, 151.2153, 0),
             "Location: <a href=\"geo:-33.856800,151.215300\">-33.856800, 151.215300</a>",
             makeMapRequest(-33.8568, 151.2153, 15, chatIds[0]));
+}
+
+// Its tip is at the middle, where the place is; the rest of the map is left alone, as is what lies
+// between the rows
+TEST_F(LocationTest, MapPin)
+{
+    enum { WIDTH = 320, HEIGHT = 240, GREY = 200 };
+    for (int channels = 3; channels <= 4; channels++) {
+        const int                  rowstride = WIDTH * channels + 8;
+        std::vector<unsigned char> pixels(rowstride * HEIGHT, GREY);
+        drawMapPin(pixels.data(), WIDTH, HEIGHT, rowstride, channels);
+
+        int left = WIDTH, right = 0, top = HEIGHT, bottom = 0;
+        for (int y = 0; y < HEIGHT; y++) {
+            for (int x = 0; x < WIDTH; x++)
+                if (pixels[y * rowstride + x * channels + 1] != GREY) {
+                    left   = std::min(left, x);
+                    right  = std::max(right, x);
+                    top    = std::min(top, y);
+                    bottom = std::max(bottom, y);
+                }
+            for (int x = WIDTH * channels; x < rowstride; x++)
+                ASSERT_EQ(GREY, pixels[y * rowstride + x]);
+        }
+        EXPECT_NEAR(WIDTH / 2.0, (left + right + 1) / 2.0, 0.5);
+        EXPECT_NEAR(HEIGHT / 2, bottom, 2);
+        EXPECT_NEAR(HEIGHT / 9, bottom - top, 5);
+        // Red, above the tip
+        const unsigned char *above = &pixels[(HEIGHT / 2 - 5) * rowstride + WIDTH / 2 * channels];
+        EXPECT_GT(above[0], 2 * above[1]);
+    }
+
+    // None on a picture too small for it
+    std::vector<unsigned char> small(8 * 8 * 3, GREY);
+    drawMapPin(small.data(), 8, 8, 8 * 3, 3);
+    EXPECT_EQ(std::vector<unsigned char>(8 * 8 * 3, GREY), small);
 }
 
 TEST_F(LocationTest, Venue)

@@ -847,14 +847,15 @@ From the phone, share a location in the test group, then a place (a venue, as "S
 location" with a place picked), then a live location for a quarter of an hour, stopping it after a
 minute or two.
 
-* Each comes with a map of the place above its coordinates, as tall as a picture is shown in the
+* Each comes with a map of the place, a red pin at its middle, above its coordinates, as tall as a picture is shown in the
   tab: a grey stand-in at first, Telegram's map written over it as it comes. The place's map is
   closer than the location's.
 * The coordinates still open the desktop's map, through the `file://geo:` link; the map itself is
   only a picture.
 * Walk with the phone while the live location is shared: a notice says it moved, with the new
   coordinates, at most once a minute, and the message is written over in place with them and a
-  new map, not logged again. Stopping it says so in a notice, with its last coordinates, whenever
+  new map, not logged again. Left lying for some minutes, the phone brings no notice, nor points
+  in the log. Stopping it says so in a notice, with its last coordinates, whenever
   it comes. A tab where the message has been trimmed away gets the notices only. Built with libsoup
   (the configure output does not say "will not be charted"), each notice ends with "(route)", which opens the web browser on the way so far, a line on a map ending in a dot,
   which moves on as the location does, the map fitted to it until it is moved by hand. After
