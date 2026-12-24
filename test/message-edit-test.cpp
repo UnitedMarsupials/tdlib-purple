@@ -104,6 +104,28 @@ TEST_F(MessageEditTest, EditNotFetched)
     prpl.verifyNoEvents();
 }
 
+// An edit shown is not forgotten as the next cannot be fetched
+TEST_F(MessageEditTest, SecondEditNotFetched)
+{
+    loginWithOneContact();
+    receiveText("old");
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeTextMessage("new")));
+    uint64_t first = tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeTextMessage("newer")));
+    uint64_t second = tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    object_ptr<message> edited = makeMessage(messageId, userIds[0], chatIds[0], false, date, makeTextMessage("new"));
+    edited->edit_date_ = editDate;
+    tgl.reply(first, std::move(edited));
+    prpl.discardEvents();
+    tgl.reply(second, makeError(500, "Internal"));
+
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                                             "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at " +
+                                             messageTime(date) + " has been deleted" + EDITED_NOTE,
+                                             PURPLE_MESSAGE_SYSTEM, 0));
+}
+
 TEST_F(MessageEditTest, DeletedFromHere)
 {
     loginWithOneContact();
