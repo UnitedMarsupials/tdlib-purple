@@ -317,6 +317,9 @@ struct IncomingMessage {
     bool     refreshing        = false;
     // Its words the same, only their formatting changed
     bool     formattingOnly    = false;
+    // The words of its text before its latest edit, where the log has them, for a message a tab is
+    // filled with to be shown as edited
+    std::string wordsBefore;
     // Deleted while waiting to be shown, which it then never is
     bool     deleted           = false;
 

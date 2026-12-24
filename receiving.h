@@ -5,6 +5,7 @@
 #include "log-history.h"
 #include "message-versions.h"
 #include <purple.h>
+#include <functional>
 #include <map>
 
 std::string makeNoticeWithSender(const td::td_api::chat &chat, const TgMessageInfo &message,
@@ -123,6 +124,13 @@ time_t getLoggedLinesSince(const std::vector<td::td_api::object_ptr<td::td_api::
 std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
                                         const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
                                         bool stopsShort, bool keepDeleted, MessageId after, time_t afterDate);
+// Takes out of the log's lines the notices of edits of the messages, or of those in the tab before
+// them, which the tab shows where the messages are: with the live message written over, they were
+// for the log only. What the latest edit changed of those that are text is returned, by their ids.
+// The links to the chat's messages begin as given.
+std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
+                                        const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
+                                        const std::string &linkPrefix, const std::function<bool(MessageId)> &isInTab);
 // What of a logged line is a version of the message, the link to it being as given
 VersionPart findMessageVersion(const LoggedLine &line, MessageId messageId, const std::string &linkAddress);
 // The message's versions, as its conversation's log has them, oldest first

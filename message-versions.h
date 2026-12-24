@@ -36,6 +36,16 @@ using VersionFinder = std::function<VersionPart(const LoggedLine &line)>;
 // under the pictures of the version before it. One that repeats the version before it is left out.
 std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, const VersionFinder &find);
 
+// What a message's latest edit changed, for it to be shown as edited where only its text as it is now
+// is known: the words of the version before, none if the log has none, as where it was first seen
+// edited; and whether only their formatting changed
+struct LatestEdit {
+    std::string wordsBefore;
+    bool        formattingOnly = false;
+};
+// Of the versions logged, oldest first, and the message's text now, which may have been edited since
+LatestEdit findLatestEdit(const std::vector<std::string> &versions, const std::string &html);
+
 // The versions as one page: each under its time, its changes from the one before marked, as an edit
 // shown in place marks them; and, where the first one logged is an edit, that those before it are
 // not known

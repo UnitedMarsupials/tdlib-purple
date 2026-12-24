@@ -67,6 +67,27 @@ std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, c
     return versions;
 }
 
+LatestEdit findLatestEdit(const std::vector<std::string> &versions, const std::string &html)
+{
+    std::vector<std::string> texts;
+    for (const std::string &version: versions) {
+        std::string text = version.substr(findOwnText(version));
+        // As a message logged again with only its reactions changed
+        if (texts.empty() || (texts.back() != text))
+            texts.push_back(std::move(text));
+    }
+    // The version before the one the message is now: the last one logged, if edited since
+    std::string now = getHtmlWords(html);
+    if (!texts.empty() && (getHtmlWords(texts.back()) == now))
+        texts.pop_back();
+    LatestEdit edit;
+    if (!texts.empty()) {
+        edit.wordsBefore    = getHtmlWords(texts.back());
+        edit.formattingOnly = (edit.wordsBefore == now);
+    }
+    return edit;
+}
+
 std::string formatMessageVersions(const std::vector<MessageVersion> &versions, const std::string &removedColor,
                                   const std::string &addedColor)
 {
@@ -85,8 +106,14 @@ std::string formatMessageVersions(const std::vector<MessageVersion> &versions, c
                             _("Sent");
         html += std::string("<font size=\"2\">(") + purple_date_format_long(&when) + ")</font> <b>" + label +
                 "</b><br>";
-        html += (i == 0) ? version.html : markChanges(getHtmlWords(versions[i - 1].html), version.html, removedColor,
-                                                       addedColor);
+        if (i == 0)
+            html += version.html;
+        else {
+            // The quote a reply was logged with is not removed: an edit's notice is without it
+            const std::string &before = versions[i - 1].html;
+            std::string        words  = getHtmlWords(before.substr(findOwnText(before)));
+            html += markChanges(getWordsBefore(version.html, words), version.html, removedColor, addedColor);
+        }
         html += "<br><br>";
     }
     return html;

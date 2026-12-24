@@ -2448,6 +2448,38 @@ static void splitHtml(const std::string &html, std::vector<HtmlToken> &tokens, s
     }
 }
 
+// Past the tags there, if a line quoting a message starts there: Pidgin's log writes them its own way
+static bool isQuoteLine(const std::string &html, size_t start)
+{
+    static const char QUOTE[] = "&gt; ";
+    while ((start < html.size()) && (html[start] == '<')) {
+        start = html.find('>', start);
+        if (start == std::string::npos)
+            return false;
+        start++;
+    }
+    return html.compare(start, sizeof(QUOTE) - 1, QUOTE) == 0;
+}
+
+size_t findOwnText(const std::string &html)
+{
+    // Whom it replies to, then what: a line each
+    size_t start = 0;
+    for (unsigned line = 0; line < 2; line++) {
+        size_t end = html.find('\n', start);
+        if ((end == std::string::npos) || !isQuoteLine(html, start))
+            return 0;
+        start = end + 1;
+    }
+    return start;
+}
+
+std::string getWordsBefore(const std::string &html, const std::string &ownWordsBefore)
+{
+    std::string quote = getHtmlWords(html.substr(0, findOwnText(html)));
+    return quote + ((quote.empty() || ownWordsBefore.empty()) ? "" : " ") + ownWordsBefore;
+}
+
 std::string getHtmlWords(const std::string &html)
 {
     std::vector<HtmlToken>   tokens;

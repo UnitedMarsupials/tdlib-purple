@@ -334,6 +334,109 @@ TEST(MessageVersions, Formatted)
               formatMessageVersions({edited}, "#r", "#a"));
 }
 
+// A reply is logged with the quote of what it replies to, its bold as Pidgin's log writes it, but the
+// notice of its edit is without: the quote is no change
+TEST(MessageVersions, Reply)
+{
+    const std::string quote = "<span style='font-weight: bold;'>&gt; Bob wrote:</span>\n&gt; <a href=\"x\">Hi all</a>\n";
+    EXPECT_EQ(quote.size(), findOwnText(quote + "Hello"));
+    EXPECT_EQ(strlen("<b>&gt; Bob wrote:</b>\n&gt; Hi\n"), findOwnText("<b>&gt; Bob wrote:</b>\n&gt; Hi\nHello"));
+    EXPECT_EQ(0u, findOwnText("Hello\n&gt; all\n"));
+    EXPECT_EQ(0u, findOwnText("&gt; Hello\nall\n"));
+    EXPECT_EQ(0u, findOwnText("<b>&gt; Hello</b>"));
+    EXPECT_EQ(0u, findOwnText("<b"));
+    EXPECT_EQ(0u, findOwnText(""));
+
+    MessageVersion sent, edited;
+    sent.html   = quote + "Hi there";
+    edited.html = "Hello there";
+    edited.edit = true;
+    std::string page = formatMessageVersions({sent, edited}, "#r", "#a");
+    EXPECT_NE(std::string::npos, page.find("</b><br>" + markChanges("Hi there", "Hello there", "#r", "#a") + "<br><br>"));
+    // Shown with it, the quote is among the words before too
+    EXPECT_EQ("> Bob wrote: > Hi all Hi there", getWordsBefore(quote + "Hello there", "Hi there"));
+    EXPECT_EQ("Hi there", getWordsBefore("Hello there", "Hi there"));
+}
+
+// What the latest edit changed, for a message a tab is filled with
+TEST(MessageVersions, LatestEdit)
+{
+    // Edited while here: from the version before it, the quote of a reply aside
+    LatestEdit edit = findLatestEdit({"<b>&gt; Bob wrote:</b>\n&gt; Hi\nOne", "One two"}, "One two");
+    EXPECT_EQ("One", edit.wordsBefore);
+    EXPECT_FALSE(edit.formattingOnly);
+    // ...or since the last version logged, as with the account offline
+    EXPECT_EQ("One two", findLatestEdit({"One", "One two"}, "One two three").wordsBefore);
+    // ...logged again as it was, for its reactions
+    EXPECT_EQ("One", findLatestEdit({"One", "One two", "One two"}, "One two").wordsBefore);
+    // Only its formatting
+    edit = findLatestEdit({"One two", "One <b>two</b>"}, "One <b>two</b>");
+    EXPECT_EQ("One two", edit.wordsBefore);
+    EXPECT_TRUE(edit.formattingOnly);
+    // First seen edited already, or not logged: not known
+    EXPECT_EQ("", findLatestEdit({"One two"}, "One two").wordsBefore);
+    EXPECT_EQ("", findLatestEdit({}, "One two").wordsBefore);
+    EXPECT_FALSE(findLatestEdit({}, "One two").formattingOnly);
+}
+
+// A tab filled again shows edited messages as edited where they stand, so the log's notices of the
+// edits, for the log only, do not go in; those of messages it does not show, and other notices, do
+TEST(LoggedLines, EditsOfMessagesShown)
+{
+    const std::string prefix = "tdlib-message://%2B1/5/";
+    auto notice = [&prefix](const std::string &before, int64_t id, const std::string &after) {
+        return "<span style=\"font-size: smaller\">(11:50:00)</span><b> " + before + " <a href=\"" + prefix +
+               std::to_string(id) + "\">11:39:12</a>" + after + "</b><br>\n";
+    };
+    auto said = [](int64_t id, const std::string &text) {
+        return "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b></span> " +
+               text + "<!--tdlib-message " + std::to_string(id) + "--><br>\n";
+    };
+    const int64_t text = 1048576, photo = 2097152, location = 3145728, gone = 4194304, inTab = 5242880,
+                  unedited = 6291456;
+    std::string content =
+        said(text, "Hi there") + said(photo, "[photo]") + said(gone, "Bye") + said(unedited, "Hello") +
+        notice("<!--tdlib-log-only-->Ann edited the message from", text,
+               ": <!--tdlib-edit-->Hello\nthere<!--/tdlib-edit--><!--/tdlib-log-only-->") +
+        // As logged before the new version was marked
+        notice("Ann edited the message from", text, ": Hello there, Bob") +
+        notice("Ann edited the message from", photo, ": <!--tdlib-edit caption-->A cat<!--/tdlib-edit-->") +
+        notice("Ann edited the message from", photo, ":<!--tdlib-edit-follows-->") +
+        notice("Ann edited the message from", inTab, ": <!--tdlib-edit-->Before<!--/tdlib-edit-->") +
+        notice("Bob reacted to the message from", text, "") +
+        notice("Ann moved the live location from", location, ": 1, 2") +
+        notice("Votes in the poll from", inTab, ": Yes") +
+        notice("Ann edited the message from", gone, ": <!--tdlib-edit-->Bye bye<!--/tdlib-edit-->");
+
+    std::vector<object_ptr<message>> messages;
+    messages.push_back(makeMessage(unedited, 1, 5, false, 10000, makeTextMessage("Hello")));
+    messages.push_back(makeMessage(location, 1, 5, false, 10000,
+                                   makeMessageLocation(1, 2, 0, 60, 60)));
+    messages.push_back(makeMessage(photo, 1, 5, false, 10000,
+                                   make_object<messagePhoto>()));
+    messages.push_back(makeMessage(text, 1, 5, false, 10000, makeTextMessage("Hello there, Bob")));
+    for (size_t i = 1; i < messages.size(); i++)
+        messages[i]->edit_date_ = 10100;
+
+    std::vector<LoggedLine>       lines = parseLoggedLines(content, time(nullptr));
+    std::map<int64_t, LatestEdit> edits = takeEdits(lines, messages, prefix, [](MessageId id) {
+        return id.value() == inTab;
+    });
+    std::vector<std::string> notices;
+    for (const LoggedLine &line: lines)
+        if (!line.message)
+            notices.push_back(line.html);
+    EXPECT_EQ(4u, lines.size() - notices.size());
+    ASSERT_EQ(4u, notices.size());
+    EXPECT_NE(std::string::npos, notices[0].find("Bob reacted"));
+    EXPECT_NE(std::string::npos, notices[1].find("moved the live location"));
+    EXPECT_NE(std::string::npos, notices[2].find("Votes in the poll"));
+    EXPECT_NE(std::string::npos, notices[3].find("Bye bye"));
+    // Only a text's change is marked
+    ASSERT_EQ(1u, edits.size());
+    EXPECT_EQ("Hello there", edits[text].wordsBefore);
+}
+
 TEST(LoggedLines, StillOpen)
 {
     // A log still written to, which Pidgin has not ended
