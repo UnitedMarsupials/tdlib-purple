@@ -3461,11 +3461,11 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVenue::ID: {
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
-                // The map above the place's name and coordinates, as a photo is above its caption
+                // The map above the place's name and coordinates, on lines of its own, as a photo is
                 std::string text = makeLocationText(location);
                 std::string map  = makePreviewImageText(fullMessage);
                 if (!map.empty())
-                    text = map + "\n" + text;
+                    text = "\n" + map + "\n" + text;
                 showMessageText(account, chat, messageInfo, text.c_str(), nullptr,
                                 map.empty() ? 0 : PURPLE_MESSAGE_IMAGES);
             } else

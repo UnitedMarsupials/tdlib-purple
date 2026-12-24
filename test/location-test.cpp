@@ -278,7 +278,7 @@ TEST_F(LocationTest, Map)
     tgl.reply(::makeFile(1234, 10000, TEST_SOURCE_DIR "/test.webp"));
     prpl.verifyEvents(ServGotImEvent(
         connection, purpleUserName(0),
-        "<img id=\"" + std::to_string(getLastImgstoreId()) + "\">\nLocation: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
+        "\n<img id=\"" + std::to_string(getLastImgstoreId()) + "\">\nLocation: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
         PurpleMessageFlags(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
 }
