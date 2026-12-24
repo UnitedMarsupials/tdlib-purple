@@ -231,9 +231,6 @@ static void blankRange(std::string &content, size_t start, size_t end, std::vect
     }
 }
 
-static const char LOGGED_ROUTE_START[] = "<!--tdlib-route ";
-static const char LOGGED_ROUTE_END[]   = "-->";
-
 // The live location's points logged there; whether there were any
 static bool blankLoggedRoute(std::string &content, MessageId messageId, size_t from, size_t to)
 {
