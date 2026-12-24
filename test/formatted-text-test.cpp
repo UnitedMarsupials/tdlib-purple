@@ -402,6 +402,9 @@ TEST(MessageVersions, LatestEditOfSpoiler)
                            "<span style='color: #808080; background: #808080;'>"}) {
         std::string hidden = std::string("It was ") + tag + "Bob</";
         EXPECT_EQ("", findLatestEdit({{hidden}, {"It was me", date}}, "It was me", date).wordsBefore);
+        // Hidden from within lines taken for a reply's quote on
+        hidden = std::string("<b>&gt; Who</b>\n&gt; ") + tag + "was\nit? Bob</";
+        EXPECT_EQ("", findLatestEdit({{hidden}, {"Me", date}}, "Me", date).wordsBefore);
     }
     EXPECT_EQ("It was Bob", findLatestEdit({{"It was <font color=\"#808080\">Bob</font>"}, {"It was me", date}},
                                            "It was me", date).wordsBefore);
@@ -443,7 +446,7 @@ TEST(LoggedLines, EditsOfMessagesShown)
     messages.push_back(makeMessage(location, 1, 5, false, 10000,
                                    makeMessageLocation(1, 2, 0, 60, 60)));
     auto captioned = make_object<messagePhoto>();
-    captioned->caption_ = make_object<formattedText>("A cat", std::vector<object_ptr<textEntity>>());
+    captioned->caption_ = makeFormattedText("A cat");
     messages.push_back(makeMessage(photo, 1, 5, false, 10000, std::move(captioned)));
     // A file sent as a transfer has no line of its own, so that its caption went is said by the notice
     messages.push_back(makeMessage(bare, 1, 5, false, 10000, make_object<messageDocument>()));

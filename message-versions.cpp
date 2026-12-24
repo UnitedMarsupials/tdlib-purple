@@ -79,14 +79,24 @@ static bool isSameTimeOfDay(time_t logged, time_t date)
 
 LatestEdit findLatestEdit(const std::vector<LoggedText> &versions, const std::string &html, time_t editDate)
 {
-    std::vector<LoggedText> texts;
+    struct OwnText {
+        std::string html;
+        time_t      editDate;
+        bool        hidden; // any of it
+    };
+    std::vector<OwnText> texts;
     for (const LoggedText &version: versions) {
         std::string text = version.html.substr(findOwnText(version.html));
+        // Of all of it, as what is hidden may begin in lines only taken for a quote
+        bool hidden = hasSpoiler(version.html);
         // As a message logged again with only its reactions changed
         if (texts.empty() || (texts.back().html != text))
-            texts.push_back({std::move(text), version.editDate});
-        else if (version.editDate)
-            texts.back().editDate = version.editDate;
+            texts.push_back({std::move(text), version.editDate, hidden});
+        else {
+            if (version.editDate)
+                texts.back().editDate = version.editDate;
+            texts.back().hidden = texts.back().hidden || hidden;
+        }
     }
     // The version before the one the message is now: the last one logged, if edited since
     std::string now = getHtmlWords(html);
@@ -101,7 +111,7 @@ LatestEdit findLatestEdit(const std::vector<LoggedText> &versions, const std::st
         edit.wordsBefore    = getHtmlWords(texts.back().html);
         edit.formattingOnly = (edit.wordsBefore == now);
         // Marked as removed, they would be there for all to read
-        if (!edit.formattingOnly && hasSpoiler(texts.back().html))
+        if (!edit.formattingOnly && texts.back().hidden)
             edit.wordsBefore.clear();
     }
     return edit;

@@ -4609,6 +4609,9 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
         {
             // Text needs nothing fetched for it, so the new can simply take the old one's place
             message->content_ = std::move(content);
+            // What the edit before this one changed, if the message fills a tab, is not the latest
+            pendingMessage->wordsBefore.clear();
+            pendingMessage->formattingOnly = false;
         } else
             // Requests made for the message are still under way, and would mistake the edit for it
             account.addPendingEdit(edit);
