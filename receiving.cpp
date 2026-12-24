@@ -4656,6 +4656,10 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         // waits its minute too: a phone may correct the place at once, before the message is logged.
         const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
         shownMessage.moved = earlier ? earlier->moved : message->date_;
+        if (earlier) {
+            shownMessage.deletedHere = earlier->deletedHere;
+            shownMessage.wipe        = earlier->wipe;
+        }
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 
@@ -4699,8 +4703,13 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
             std::map<std::string, bool> reactions = std::move(shownMessage->reactions);
             auto                        givers    = std::move(shownMessage->givers);
             bool                        edited    = shownMessage->edited;
+            // ...nor its deletion, if asked for meanwhile
+            bool                        deleted   = shownMessage->deletedHere;
+            WipeChoice                  wipe      = shownMessage->wipe;
             *shownMessage           = edit.previous;
             shownMessage->edited    = edited;
+            shownMessage->deletedHere = deleted;
+            shownMessage->wipe        = wipe;
             shownMessage->reactions = std::move(reactions);
             shownMessage->givers    = std::move(givers);
         }
@@ -4834,6 +4843,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
     editedMessage.deletedHere = shownMessage->deletedHere;
+    editedMessage.wipe        = shownMessage->wipe;
     editedMessage.edited      = shownMessage->edited;
     editedMessage.moved       = moved ? now : shownMessage->moved;
     // Edits leave reactions be
@@ -4900,7 +4910,7 @@ static bool wipeLoggedMessage(TdAccountData &account, const td::td_api::chat &ch
     } else
         name = getPurpleChatName(chat);
     return wipeLoggedMessage(account.purpleAccount, type, name.c_str(), (sentAt > BEFORE_SENT) ? sentAt - BEFORE_SENT : 0,
-                             messageId, getJumpLinkAddress(account.purpleAccount, getId(chat), messageId)) > 0;
+                             messageId, getJumpLinkAddress(account.purpleAccount, getId(chat), messageId));
 }
 
 // Says the message is gone: who deleted it, if known, whether they sent it or someone else did
@@ -5029,10 +5039,15 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             // As chosen in the dialog deleting it from here, or else as set
             bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessages(account.purpleAccount, node, message.outgoing)
                                                         : (wipe == WipeChoice::Wipe);
-            message.wiped = wiping && wipeLoggedMessage(account, *chat, messageId, message.timestamp);
-            // A live location's way with it
-            if (wiping)
+            if (wiping) {
+                // Nor is it to be logged once its pictures come
+                UnloggedSent waiting;
+                bool         unlogged = account.extractUnloggedSent(chatId, messageId, waiting);
+                releaseImages(waiting);
+                message.wiped = wipeLoggedMessage(account, *chat, messageId, message.timestamp) || unlogged;
+                // A live location's way with it
                 wipeLiveTrack(account, chatId, messageId);
+            }
             if (!keepsDeletedMessages(account.purpleAccount, node))
                 removeMessage(conv, messageId);
             else if (message.wiped)
@@ -5301,13 +5316,12 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
             keep = false;
         else if (line.messageId.valid()) {
             keep = !ids.count(line.messageId.value()) && keepDeleted;
-            bool wiped = (line.html.find_first_not_of(" \n", line.bodyStart) == std::string::npos);
-            if (keep && wiped)
+            if (keep && line.wiped)
                 // Of its versions, nothing is left either
                 line.html = line.html.substr(0, line.bodyStart) + makeWipedNote();
             else if (keep)
                 line.html = line.html.substr(0, line.bodyStart) + "<s>" + line.html.substr(line.bodyStart) + "</s>";
-            line.edited = !wiped && (line.edited || edited.count(line.messageId.value()));
+            line.edited = !line.wiped && (line.edited || edited.count(line.messageId.value()));
         } else
             keep = !hasNear(line.when, !line.message) &&
                    (line.message || !line.closing || (line.html.find(JUMP_LINK_SCHEME) != std::string::npos));

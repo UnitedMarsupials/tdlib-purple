@@ -3225,6 +3225,35 @@ void PurpleTdClient::askDeleteMessage(ChatId chatId, MessageId messageId, bool f
                                                                                      : WipeChoice::Keep);
     };
     auto cancelled = [](void *data, PurpleRequestFields *) { delete static_cast<MessageRequest *>(data); };
+    // TRANSLATOR: Message deletion dialog, title
+    const char *title = _("Delete message");
+    const char *question = forAll ?
+                           // TRANSLATOR: Message deletion dialog, primary content
+                           _("Delete the message for everyone in the chat?") :
+                           // TRANSLATOR: Message deletion dialog, primary content
+                           _("Delete the message for yourself only?");
+    // TRANSLATOR: Message deletion dialog, secondary content
+    const char *warning = _("This cannot be undone.");
+    // TRANSLATOR: Message deletion dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
+    const char *deleteLabel = _("_Delete");
+    // TRANSLATOR: Message deletion dialog, alternative is "_Delete". The underscore marks accelerator keys, they must be different!
+    const char *cancelLabel = _("_Cancel");
+    // A stray Enter must delete nothing. libpurple's dialogs with fields have OK for their default:
+    // where that cannot be changed, one without the check box, the message wiped as the settings say.
+    if (!canDefaultToCancel()) {
+        auto confirmedAsSet = [](void *data, int) {
+            std::unique_ptr<MessageRequest> request(static_cast<MessageRequest *>(data));
+            PurpleTdClient *client = findConnected(request->accountName.c_str());
+            if (client)
+                client->deleteMessage(request->chatId, request->messageId, request->flag);
+        };
+        auto dismissed = [](void *data, int) { delete static_cast<MessageRequest *>(data); };
+        enum { DEFAULT_CANCEL = 1, BUTTONS = 2 };
+        purple_request_action(nullptr, title, question, warning, DEFAULT_CANCEL, m_data.purpleAccount, nullptr,
+                              nullptr, request, BUTTONS, deleteLabel, PURPLE_CALLBACK(+confirmedAsSet),
+                              cancelLabel, PURPLE_CALLBACK(+dismissed));
+        return;
+    }
     // Ticked as the chat's setting has it, for whoever sent the message
     const td::td_api::chat *chat  = m_data.getChat(chatId);
     const ShownMessage     *shown = m_data.findShownMessage(chatId, messageId);
@@ -3236,20 +3265,8 @@ void PurpleTdClient::askDeleteMessage(ChatId chatId, MessageId messageId, bool f
     purple_request_field_group_add_field(group, purple_request_field_bool_new(WIPE_FIELD, _("Wipe it from the log too"),
                                                                              wipe));
     purple_request_fields_add_group(fields, group);
-    // TRANSLATOR: Message deletion dialog, title
-    purple_request_fields(nullptr, _("Delete message"),
-                          // TRANSLATOR: Message deletion dialog, primary content
-                          forAll ? _("Delete the message for everyone in the chat?") :
-                                   // TRANSLATOR: Message deletion dialog, primary content
-                                   _("Delete the message for yourself only?"),
-                          // TRANSLATOR: Message deletion dialog, secondary content
-                          _("This cannot be undone."), fields,
-                          // TRANSLATOR: Message deletion dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-                          _("_Delete"), G_CALLBACK(+confirmed),
-                          // TRANSLATOR: Message deletion dialog, alternative is "_Delete". The underscore marks accelerator keys, they must be different!
-                          _("_Cancel"), G_CALLBACK(+cancelled),
-                          m_data.purpleAccount, nullptr, nullptr, request);
-    // As it was asked before there was a check box: a stray Enter deletes nothing
+    purple_request_fields(nullptr, title, question, warning, fields, deleteLabel, G_CALLBACK(+confirmed),
+                          cancelLabel, G_CALLBACK(+cancelled), m_data.purpleAccount, nullptr, nullptr, request);
     defaultToCancel();
 }
 
@@ -3271,8 +3288,10 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
         if (!object || (object->get_id() != td::td_api::ok::ID)) {
             // Not deleted after all: if it is later, it is not by us
             ShownMessage *shownMessage = m_data.findShownMessage(chatId, messageId);
-            if (shownMessage)
+            if (shownMessage) {
                 shownMessage->deletedHere = false;
+                shownMessage->wipe        = WipeChoice::AsSet;
+            }
             // TRANSLATOR: In-chat error, after a message was deleted from its menu; followed by the reason.
             reportMenuError(chatId, _("Cannot delete the message"), object);
         }

@@ -347,6 +347,22 @@ TEST(LoggedLines, Wiped)
     EXPECT_NE(std::string::npos, rest.find(reply));
     EXPECT_NE(std::string::npos, rest.find(deleted));
 
+    // As other languages and channels have it, words between the time and the colon; and all of it,
+    // the way to a live location's route too
+    for (const std::string &words: {std::string("Ann hat die Nachricht von <a href=\"" + link + "\">11:39:12</a> bearbeitet: "),
+                                    std::string("The post from <a href=\"" + link + "\">11:39:12</a> was edited: ")})
+        for (const char *text: {"Діло", "<!--tdlib-edit-->Діло<!--/tdlib-edit--> (<a href=\"file:///route\">route</a>)"}) {
+            std::string notice = "<span style=\"font-size: smaller\">(11:40:00)</span><b> " + words;
+            std::string line   = notice + text + "</b><br>\n";
+            size_t      size   = line.size();
+            ASSERT_TRUE(blankLoggedMessage(line, MessageId::fromString("1048576"), link, pictures));
+            EXPECT_EQ(size, line.size());
+            EXPECT_EQ(0, line.compare(0, notice.size() - 2, notice, 0, notice.size() - 2));
+            EXPECT_EQ(' ', line[notice.size() - 2]);
+            EXPECT_EQ(std::string::npos, line.find("Діло"));
+            EXPECT_EQ(std::string::npos, line.find("route"));
+        }
+
     // Shown from the log, a wiped message is said to be deleted, its versions gone
     std::vector<object_ptr<message>> none;
     std::vector<LoggedLine> lines = pickLoggedLines(parseLoggedLines(wiped, 1797400000), none, false, true,
@@ -354,6 +370,11 @@ TEST(LoggedLines, Wiped)
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ("<font size=\"2\"><i>(deleted)</i></font>", lines[0].html.substr(lines[0].bodyStart));
     EXPECT_FALSE(lines[0].edited);
+
+    // One with nothing but a picture left to TDLib's cache was not wiped, whether that is there or not
+    lines = parseLoggedLines(header + "<!--tdlib-img 7 file:///gone.jpg--><!--tdlib-message 1048576--><br>\n", 1797400000);
+    ASSERT_EQ(1u, lines.size());
+    EXPECT_FALSE(lines[0].wiped);
 
     // Nothing of another
     std::string other = content;

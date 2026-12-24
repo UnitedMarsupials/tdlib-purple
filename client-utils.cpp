@@ -2442,28 +2442,27 @@ bool isLogStructure(const std::string &html, size_t comment)
     return false;
 }
 
-size_t findLogMarker(const std::string &html, MessageId messageId, size_t from, size_t to)
+size_t findLogMarker(const std::string &line, MessageId messageId)
 {
     std::string marker = LOG_MARKER_START + std::to_string(messageId.value());
-    for (size_t at = from; (at = html.find(marker, at)) != std::string::npos; at += marker.size()) {
+    for (size_t at = 0; (at = line.find(marker, at)) != std::string::npos; at += marker.size()) {
         size_t after = at + marker.size();
-        if (after >= to)
-            break;
-        if ((html[after] == ' ') || (html.compare(after, sizeof(LOG_MARKER_END) - 1, LOG_MARKER_END) == 0))
+        if ((after < line.size()) &&
+            ((line[after] == ' ') || (line.compare(after, sizeof(LOG_MARKER_END) - 1, LOG_MARKER_END) == 0)))
             return at;
     }
     return std::string::npos;
 }
 
-bool findEditVersion(const std::string &html, size_t from, size_t to, size_t &start, size_t &end)
+bool findEditVersion(const std::string &line, size_t from, size_t &start, size_t &end)
 {
     for (const char *marker: {EDIT_START, EDIT_CAPTION_START}) {
-        size_t at = html.find(marker, from);
-        if ((at == std::string::npos) || (at >= to))
+        size_t at = line.find(marker, from);
+        if (at == std::string::npos)
             continue;
         start = at + strlen(marker);
-        end   = html.find(EDIT_END, start);
-        return (end != std::string::npos) && (end <= to);
+        end   = line.find(EDIT_END, start);
+        return (end != std::string::npos);
     }
     return false;
 }

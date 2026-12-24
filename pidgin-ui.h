@@ -202,7 +202,8 @@ void getChangeColors(PurpleConversation *conv, std::string &removedColor, std::s
 void removeMessage(PurpleConversation *conv, MessageId messageId);
 // The message's text, all of its parts, gives way to the markup, its header and reactions staying
 void blankMessage(PurpleConversation *conv, MessageId messageId, const char *html);
-// The dialog of request fields just opened has Cancel for its default button
+// The dialog of request fields just opened has Cancel for its default button, where it can
+bool canDefaultToCancel();
 void defaultToCancel();
 
 // Where the message is in the conversation's tab, if it is there
