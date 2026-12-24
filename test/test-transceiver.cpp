@@ -1698,6 +1698,28 @@ object_ptr<updateMessageSendFailed> makeUpdateMessageSendFailed(object_ptr<messa
     return result;
 }
 
+object_ptr<updateServiceNotification> makeUpdateServiceNotification(const std::string &type,
+                                                                    object_ptr<MessageContent> &&content)
+{
+    auto result = make_object<updateServiceNotification>();
+    result->type_    = type;
+    result->content_ = std::move(content);
+    return result;
+}
+
+#if TDLIB_API_FREEZE_STATE
+object_ptr<updateFreezeState> makeUpdateFreezeState(bool isFrozen, std::int32_t freezingDate,
+                                                    std::int32_t deletionDate, const std::string &appealLink)
+{
+    auto result = make_object<updateFreezeState>();
+    result->is_frozen_     = isFrozen;
+    result->freezing_date_ = freezingDate;
+    result->deletion_date_ = deletionDate;
+    result->appeal_link_   = appealLink;
+    return result;
+}
+#endif
+
 object_ptr<error> makeError(std::int32_t code, const std::string &message)
 {
     auto result = make_object<error>();
