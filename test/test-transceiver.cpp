@@ -1266,6 +1266,17 @@ object_ptr<chatPhotos> makeChatPhotos(std::vector<object_ptr<chatPhoto>> &&photo
     return result;
 }
 
+object_ptr<downloadFile> makeDownloadFileRequest(std::int32_t fileId, std::int32_t priority, bool synchronous)
+{
+    auto result = make_object<downloadFile>();
+    result->file_id_     = fileId;
+    result->priority_    = priority;
+    result->offset_      = 0;
+    result->limit_       = 0;
+    result->synchronous_ = synchronous;
+    return result;
+}
+
 object_ptr<getUserProfilePhotos> makeGetUserProfilePhotos(std::int64_t userId, std::int32_t offset, std::int32_t limit)
 {
     auto result = make_object<getUserProfilePhotos>();
@@ -1686,6 +1697,28 @@ object_ptr<updateMessageSendFailed> makeUpdateMessageSendFailed(object_ptr<messa
     result->error_          = makeError(code, errorMessage);
     return result;
 }
+
+object_ptr<updateServiceNotification> makeUpdateServiceNotification(const std::string &type,
+                                                                    object_ptr<MessageContent> &&content)
+{
+    auto result = make_object<updateServiceNotification>();
+    result->type_    = type;
+    result->content_ = std::move(content);
+    return result;
+}
+
+#if TDLIB_API_FREEZE_STATE
+object_ptr<updateFreezeState> makeUpdateFreezeState(bool isFrozen, std::int32_t freezingDate,
+                                                    std::int32_t deletionDate, const std::string &appealLink)
+{
+    auto result = make_object<updateFreezeState>();
+    result->is_frozen_     = isFrozen;
+    result->freezing_date_ = freezingDate;
+    result->deletion_date_ = deletionDate;
+    result->appeal_link_   = appealLink;
+    return result;
+}
+#endif
 
 object_ptr<error> makeError(std::int32_t code, const std::string &message)
 {
