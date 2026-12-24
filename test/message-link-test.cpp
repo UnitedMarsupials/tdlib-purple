@@ -2148,6 +2148,29 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     prpl.verifyNoEvents();
 }
 
+// From our own name in a chat, which is our alias, as from the account's in the list of its members
+TEST_F(MessageLinkTest, OwnInfoByAlias)
+{
+    loginWithOneContact();
+    // Offline since the epoch, as the standard user is
+    time_t    epoch = 0;
+    struct tm local;
+    ASSERT_NE(nullptr, localtime_r(&epoch, &local));
+    std::string lastOnline = purple_date_format_long(&local);
+    for (const std::string &name: {selfFirstName + " " + selfLastName, "+" + selfPhoneNumber}) {
+        pluginInfo().get_info(connection, name.c_str());
+        tgl.verifyRequest(*makeGetUserProfilePhotos(selfId, 0, 100));
+        tgl.reply(makeChatPhotos({}));
+        prpl.verifyEvents(NotifyUserInfoEvent(name, "First name: " + selfFirstName + "\nLast name: " + selfLastName +
+                                                    "\nPhone number: " + selfPhoneNumber + "\nLast online: " + lastOnline +
+                                                    "\nInternal id: id" + std::to_string(selfId) + "\n"));
+    }
+    // Another's is no one's
+    pluginInfo().get_info(connection, "No One");
+    tgl.verifyNoRequests();
+    prpl.verifyEvents(NotifyUserInfoEvent("No One", "User not found: \n"));
+}
+
 // Their current picture, not here yet, as it is not for one who is not a buddy, or still coming in
 // the background: downloaded small for the window, while the earlier ones are asked for; a contact's
 // icon with it. One they have replaced meanwhile is not shown.
