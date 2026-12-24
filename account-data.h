@@ -459,6 +459,8 @@ public:
         unsigned maxPollCountries = 0;
         int64_t  myUserId         = 0;
     } options;
+    // Telegram has frozen the account, as was shown: to say so when it is no longer
+    bool accountFrozen = false;
 
     // As tabs are filled anew, for this session: messages found too far back for their tab once,
     // which they are no nearer to since; chats whose tabs show their first message; and how many
@@ -482,6 +484,7 @@ public:
 
     void updateUser(TdUserPtr user);
     void setUserStatus(UserId UserId, td::td_api::object_ptr<td::td_api::UserStatus> status);
+    // Only the current photo's: a file of one replaced since is let be
     void updateSmallProfilePhoto(UserId userId, td::td_api::object_ptr<td::td_api::file> photo);
     void updateBasicGroup(TdGroupPtr group);
     void setBasicGroupInfoRequested(BasicGroupId groupId);

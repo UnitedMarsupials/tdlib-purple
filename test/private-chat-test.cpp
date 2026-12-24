@@ -1390,6 +1390,50 @@ TEST_F(PrivateChatTest, SendImageRejected)
     );    tgl.verifyNoRequests();
 }
 
+// Complaints and a frozen account show only as errors when sending: they are explained
+TEST_F(PrivateChatTest, SendLimited)
+{
+    const int32_t date = 12345;
+    loginWithOneContact();
+
+    uint8_t data[] = {1, 2, 3, 4, 5};
+    const int id = purple_imgstore_add_with_id(arrayDup(data, sizeof(data)), sizeof(data), "filename");
+    const std::string messageText = fmt::format("<img id=\"{}\">caption", id);
+
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), messageText.c_str(), PURPLE_MESSAGE_SEND));
+    tgl.verifyRequest(*makeSendMessage(
+        chatIds[0],
+        0,
+        nullptr,
+        nullptr,
+        nullptr, makeInputMessagePhoto(
+            make_object<inputFileLocal>(),
+            nullptr, std::vector<std::int32_t>(), 0, 0,
+            makeFormattedText("caption"),
+            false, nullptr, false
+        )
+    ));
+    tgl.reply(makeError(400, "PEER_FLOOD"));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                               "Failed to send message: code 400 (PEER_FLOOD). Telegram limits this account's "
+                               "messages to people who do not have it in their contacts, usually after complaints "
+                               "of spam. Its @SpamBot says why, and until when.",
+                               PURPLE_MESSAGE_SYSTEM, 0)
+    );
+
+    tgl.update(makeUpdateMessageSendFailed(makeMessage(2, userIds[0], chatIds[0], true, date, makeTextMessage("text")),
+                                           1, 406, "FROZEN_METHOD_INVALID"));
+    prpl.verifyEvents(
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                               "Failed to send message: code 406 (FROZEN_METHOD_INVALID). This account is frozen: "
+                               "Telegram lets it read, but not send. Telegram's @SpamBot takes appeals.",
+                               PURPLE_MESSAGE_SYSTEM, date)
+    );
+    tgl.verifyNoRequests();
+}
+
 TEST_F(PrivateChatTest, SendImageCancelled)
 {
     const int64_t messageId = 10;
@@ -1665,13 +1709,16 @@ TEST_F(PrivateChatTest, SendFailedAfterRemoval)
     auto contacts       = make_object<removeContacts>();
     contacts->user_ids_ = {userIds[0]};
     tgl.verifyRequests({std::move(history), std::move(files), std::move(contacts)});
+    const std::string refused = "Failed to send message\nFailed to send message: code 400 (PEER_FLOOD). "
+                                "Telegram limits this account's messages to people who do not have it in their "
+                                "contacts, usually after complaints of spam. Its @SpamBot says why, and until when.\n";
     tgl.reply(sendId, makeError(400, "PEER_FLOOD"));
-    EXPECT_EQ("Failed to send message\nFailed to send message: code 400 (PEER_FLOOD)\n", takeLastNotifyMessage());
+    EXPECT_EQ(refused, takeLastNotifyMessage());
 
     // ...and so is one that comes later, as the message is refused once queued
     tgl.update(makeUpdateMessageSendFailed(makeMessage(2, selfId, chatIds[0], true, 10001, makeTextMessage("Hello")),
                                            1, 400, "PEER_FLOOD"));
-    EXPECT_EQ("Failed to send message\nFailed to send message: code 400 (PEER_FLOOD)\n", takeLastNotifyMessage());
+    EXPECT_EQ(refused, takeLastNotifyMessage());
 }
 
 // A blocked sender's messages are shown, which libpurple would drop: Telegram sends none of theirs
