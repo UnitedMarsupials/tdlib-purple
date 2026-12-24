@@ -7,8 +7,10 @@
 #include "format.h"
 #include "buildopt.h"
 #include "pidgin-ui.h"
+#include "live-route.h"
 #include "pidgin-tray.h"
 #include "pidgin-member-menu.h"
+#include "pidgin-poll-window.h"
 #include "member-mute.h"
 #include "receiving.h"
 #include "clipboard.h"
@@ -255,6 +257,23 @@ static PurpleMenuAction *makeDownloadMediaAction(PurpleBlistNode *node, PurpleAc
                                   PURPLE_CALLBACK(toggleDownloadMedia), nullptr, nullptr);
 }
 
+static void toggleLogMedia(PurpleBlistNode *node, gpointer)
+{
+    PurpleAccount *account = getBlistNodeAccount(node);
+    setLogsMedia(node, !logsMedia(account, node));
+}
+
+static PurpleMenuAction *makeLogMediaAction(PurpleBlistNode *node, PurpleAccount *account)
+{
+    // What picking it does, there being no check items here
+    return purple_menu_action_new(logsMedia(account, node) ?
+                                  // TRANSLATOR: Contact and conversation menu item, while pictures shown are copied beside Pidgin's log. It has them left to Telegram's cache from now on, the log naming them only.
+                                  _("Leave pictures out of the log") :
+                                  // TRANSLATOR: Contact and conversation menu item, while pictures are left out of Pidgin's log. It has them copied beside the log from now on, kept should Telegram's cache let go of them.
+                                  _("Keep pictures in the log"),
+                                  PURPLE_CALLBACK(toggleLogMedia), nullptr, nullptr);
+}
+
 static PurpleMenuAction *makeDeletedMessagesAction(PurpleBlistNode *node, PurpleAccount *account)
 {
     // What picking it does, there being no check items here
@@ -341,6 +360,24 @@ static void addInfoAction(GList *&menu, PurpleBlistNode *node)
                                                           PURPLE_CALLBACK(showBlistNodeInfo), nullptr, nullptr));
 }
 
+static void createBlistNodePoll(PurpleBlistNode *node, gpointer)
+{
+    PurpleTdClient *tdClient = getTdClient(getBlistNodeAccount(node));
+    ChatId          chatId   = tdClient ? getBlistNodeChatId(tdClient, node) : ChatId();
+    if (chatId.valid())
+        tdClient->createPoll(chatId);
+}
+
+// Where a poll may be sent, and there is a window to make it in
+static void addPollAction(GList *&menu, PurpleBlistNode *node)
+{
+    PurpleTdClient *tdClient = getTdClient(getBlistNodeAccount(node));
+    if (tdClient && canShowPollWindow() && tdClient->canSendPoll(getBlistNodeChatId(tdClient, node)))
+        // TRANSLATOR: Contact and group menu item; it opens a window to make a poll in, and send it to the chat.
+        menu = g_list_append(menu, purple_menu_action_new(_("New poll…"), PURPLE_CALLBACK(createBlistNodePoll),
+                                                          nullptr, nullptr));
+}
+
 // Where Telegram takes a report about the chat as a whole
 static void addReportAction(GList *&menu, PurpleBlistNode *node)
 {
@@ -384,6 +421,8 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_chat_get_account(chat)));
+        menu = g_list_append(menu, makeLogMediaAction(node, purple_chat_get_account(chat)));
+        addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
     } else if ( PURPLE_BLIST_NODE_IS_BUDDY(node) &&
@@ -398,6 +437,8 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        menu = g_list_append(menu, makeLogMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
     }
@@ -1371,6 +1412,17 @@ void tgprpl_open_message_link(const char *link)
         purple_debug_warning(config::pluginId, "Not a link to a message: %s\n", link);
         return;
     }
+    // A live location's way, charted from the file it is kept in, the account connected or not
+    if (!userPhoto && (variant == ROUTE_VARIANT)) {
+        PurpleAccount *account = purple_accounts_find(accountName.c_str(), config::pluginId);
+        std::string    url     = account ? serveLiveRoute(getTrackPath(account, chatId, messageId)) : std::string();
+        if (url.empty())
+            // TRANSLATOR: Error dialog, primary content, after a live location's "route" link was clicked
+            purple_notify_error(nullptr, config::pluginName, _("The route cannot be shown."), nullptr);
+        else
+            purple_notify_uri(nullptr, url.c_str());
+        return;
+    }
 
     PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
     if (!client) {
@@ -1467,7 +1519,8 @@ static gboolean messageLinkContextMenu(PidginIMHtml *imhtml, PidginIMHtmlLink *l
         addLinkMenuItems(linkMenu, {item});
         return TRUE;
     }
-    if (!url || !parseMessageLink(url, accountName, chatId, messageId, variant))
+    // A route is no file to copy
+    if (!url || !parseMessageLink(url, accountName, chatId, messageId, variant) || (variant == ROUTE_VARIANT))
         return TRUE;
     item.action = [accountName, chatId, messageId, variant]() {
         PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
@@ -1646,6 +1699,15 @@ static void reactionClicked(PurpleConversation *conv, MessageId messageId, const
         tdClient->reactionClicked(conv, messageId, key);
 }
 
+// Something done with a poll in a tab
+static void pollActionDone(PurpleConversation *conv, MessageId messageId, PollAction action,
+                           const std::vector<int> &indices, const std::string &text)
+{
+    PurpleTdClient *tdClient = getTdClient(conv);
+    if (tdClient)
+        tdClient->pollAction(conv, messageId, action, indices, text);
+}
+
 // The menu of a tab's text, opened on a message
 static bool messagePopupOpened(PurpleConversation *conv, MessageId messageId, const OpenMenuRef &menu)
 {
@@ -1701,6 +1763,7 @@ static void registerMessageLinks()
     setTabMenuHandler(tabMenuAsked);
     setReactionTipHandler(reactionTipAsked);
     setReactionClickHandler(reactionClicked);
+    setPollActionHandler(pollActionDone);
     setShownHandler(conversationShown);
     setViewedHandler(messagesViewed);
 }
@@ -1892,6 +1955,7 @@ bool tgprpl_chat_muted(PurpleAccount *account, const char *chatName)
 static gboolean tgprpl_unload (PurplePlugin *)
 {
     unregisterMessageLinks();
+    forgetImageFiles();
     PurpleTdClient::forgetEnteringChats();
     // Disconnected with the plugin
     g_chatJoinedHooked     = false;
@@ -1904,6 +1968,8 @@ static gboolean tgprpl_unload (PurplePlugin *)
         }
     pidginMemberMenuUnload();
     pidginTrayUnload();
+    pidginPollWindowUnload();
+    stopLiveRoutes();
     pidginUiUnload();
     AccountThread::finishAll();
     return TRUE;
@@ -1916,7 +1982,10 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     pidginUiLoad(plugin);
     pidginTrayLoad(plugin, tgprpl_chat_muted);
     pidginMemberMenuLoad(plugin);
+    pidginPollLoad();
+    pidginPollWindowLoad();
     registerMessageLinks();
+    hookImageFiles(plugin);
     // Disconnected as the plugin is unloaded
     purple_signal_connect(purple_get_core(), "quitting", plugin, PURPLE_CALLBACK(quitting), nullptr);
     purple_signal_connect(purple_get_core(), "uri-handler", plugin, PURPLE_CALLBACK(uriHandler), nullptr);
@@ -2124,6 +2193,11 @@ static void tgprpl_init (PurplePlugin *)
     // TRANSLATOR: Account settings, key (boolean)
     opt = purple_account_option_bool_new(_("Download media automatically (each conversation can override this)"),
                                          AccountOptions::DownloadMedia, AccountOptions::DownloadMediaDefault);
+    addOption(opt);
+
+    // TRANSLATOR: Account settings, key (boolean)
+    opt = purple_account_option_bool_new(_("Keep pictures in the log too, copied beside it (each conversation can override this)"),
+                                         AccountOptions::LogMedia, AccountOptions::LogMediaDefault);
     addOption(opt);
 
     // TRANSLATOR: Account settings, key (choice)

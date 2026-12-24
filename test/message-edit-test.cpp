@@ -5,7 +5,10 @@
 #include "td-client.h"
 #include "pidgin-ui.h"
 #include "message-versions.h"
+#include "account-data.h"
+#include "receiving.h"
 #include <fmt/format.h>
+#include <glib/gstdio.h>
 #include <ctime>
 
 // After the notice of an edited message's deletion, where links to messages are off
@@ -178,7 +181,7 @@ TEST_F(MessageEditTest, DeletedWhileFetchingEdit)
     tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at " + messageTime(date) +
-                                             " has been deleted" + EDITED_NOTE,
+                                             " has been deleted",
                                              PURPLE_MESSAGE_SYSTEM, 0));
 
     // The edit of a message reported deleted is no news
@@ -202,6 +205,14 @@ TEST_F(MessageEditTest, ChangeOutOfSight)
     tgl.update(makeUpdateMessageContent(chatIds[0], messageId, std::move(content)));
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+
+    // ...nor does the notice of its deletion call it edited
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                                             "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at " +
+                                             messageTime(date) + " has been deleted",
+                                             PURPLE_MESSAGE_SYSTEM, 0));
+    receiveText("text");
 
     // Its formatting alone, which it does show
     content = makeTextMessage("text");
@@ -499,6 +510,34 @@ TEST_F(MessageEditTest, EditedWhilePending)
     prpl.verifyNoEvents();
 }
 
+// A message a tab is filled with has what its latest edit changed; edited again before it is shown,
+// as while what it replies to is fetched, that is no longer its latest edit
+TEST_F(MessageEditTest, EditedAgainWhilePending)
+{
+    TestTransceiver backend;
+    TdTransceiver   transceiver(nullptr, nullptr, &backend);
+    TdAccountData   data(account, transceiver);
+    const ChatId    chatId = getChatId(*makeMessage(messageId, userIds[0], chatIds[0], false, date, nullptr));
+    const MessageId id     = MessageId::fromString(std::to_string(messageId).c_str());
+
+    ShownMessage shown;
+    shown.content = "One two";
+    data.addShownMessage(chatId, id, std::move(shown));
+    IncomingMessage queued;
+    queued.message        = makeMessage(messageId, userIds[0], chatIds[0], false, date, makeTextMessage("One two"));
+    queued.wordsBefore    = "One two";
+    queued.formattingOnly = true;
+    data.pendingMessages.addPendingMessage(std::move(queued), PendingMessageQueue::Append);
+
+    ::updateMessageContent(data, chatId, id, makeTextMessage("One two three"));
+    const IncomingMessage *pending = data.pendingMessages.findPendingMessage(chatId, id);
+    ASSERT_NE(nullptr, pending);
+    EXPECT_EQ("One two three", static_cast<const messageText &>(*pending->message->content_).text_->text_);
+    EXPECT_EQ("", pending->wordsBefore);
+    EXPECT_FALSE(pending->formattingOnly);
+    backend.verifyNoRequests();
+}
+
 // In Pidgin, where its tab can be scrolled to the message, the notices link to it
 TEST_F(MessageEditTest, NoticesLinkToMessage)
 {
@@ -594,6 +633,136 @@ TEST_F(MessageEditTest, VersionsFromLog)
     EXPECT_EQ(formatMessageVersions({sent, edited, newer}, removed, added), getInfoTabText(window, 0));
 
     closeInfoWindow(key);
+    setLogContent("", 0);
+    setInfoWindowsUnseen(false);
+    setJumpLinksEnabled(false);
+}
+
+// A picture left out of the log, named there by its file in TDLib's cache: read from there for each
+// version of its caption, and left out, not shown as its comment, once the file is gone
+TEST_F(MessageEditTest, VersionsWithPictureLeftToCache)
+{
+    setJumpLinksEnabled(true);
+    setInfoWindowsUnseen(true);
+    loginWithOneContact();
+    receiveText("old");
+    if (!canShowInfoWindows()) {
+        setInfoWindowsUnseen(false);
+        setJumpLinksEnabled(false);
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    }
+    gchar *dir = g_dir_make_tmp("versions-picture-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    std::string picture = std::string(dir) + "/photo 1.jpg";
+    ASSERT_TRUE(g_file_set_contents(picture.c_str(), "JPEG", -1, nullptr));
+    gchar      *uri     = g_filename_to_uri(picture.c_str(), nullptr, nullptr);
+    std::string link    = "tdlib-message://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                          std::to_string(messageId);
+    std::string log     =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(" + messageTime(date) +
+        ")</span> <b>Ann:</b></span> \n<!--tdlib-img 7 " + uri + "-->\nFrost<!--tdlib-message " +
+        std::to_string(messageId) + "--><br>\n"
+        "<span style=\"font-size: smaller\">(" + messageTime(editDate) + ")</span><b> Ann edited the message "
+        "from <a href=\"" + link + "\">" + messageTime(date) + "</a>: <!--tdlib-edit caption-->Snow"
+        "<!--/tdlib-edit--></b><br>\n";
+    g_free(uri);
+    setLogContent(log, date - 100);
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(purple_account_get_username(account));
+    ASSERT_NE(nullptr, client);
+    ChatId    chatId = ChatId::fromString(std::to_string(chatIds[0]).c_str());
+    MessageId shown  = MessageId::fromString(std::to_string(messageId).c_str());
+    ASSERT_TRUE(client->showMessageVersions(chatId, shown));
+    std::string   key    = "versions/+" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                           std::to_string(messageId);
+    InfoWindowRef window = findInfoWindow(key);
+    ASSERT_NE(nullptr, window);
+    std::string text = getInfoTabText(window, 0);
+    EXPECT_EQ(std::string::npos, text.find("tdlib-img")) << text;
+    size_t first = text.find("<img id=\"");
+    ASSERT_NE(std::string::npos, first) << text;
+    EXPECT_NE(std::string::npos, text.find("<img id=\"", first + 1)) << text;
+    closeInfoWindow(key);
+
+    // Let go of by TDLib's cache: the captions only
+    g_unlink(picture.c_str());
+    ASSERT_TRUE(client->showMessageVersions(chatId, shown));
+    window = findInfoWindow(key);
+    ASSERT_NE(nullptr, window);
+    text = getInfoTabText(window, 0);
+    EXPECT_EQ(std::string::npos, text.find("tdlib-img")) << text;
+    EXPECT_EQ(std::string::npos, text.find("<img")) << text;
+    EXPECT_NE(std::string::npos, text.find("Snow")) << text;
+
+    closeInfoWindow(key);
+    g_rmdir(dir);
+    g_free(dir);
+    setLogContent("", 0);
+    setInfoWindowsUnseen(false);
+    setJumpLinksEnabled(false);
+}
+
+// An animated sticker converted in this session is named in the log by its own file, Telegram's
+// Lottie, which is no picture to show: the conversion is shown while it is at hand, else nothing
+TEST_F(MessageEditTest, VersionsWithConvertedSticker)
+{
+    setJumpLinksEnabled(true);
+    setInfoWindowsUnseen(true);
+    loginWithOneContact();
+    receiveText("old");
+    if (!canShowInfoWindows()) {
+        setInfoWindowsUnseen(false);
+        setJumpLinksEnabled(false);
+        GTEST_SKIP() << "Built without Pidgin, which has the window";
+    }
+    gchar *dir = g_dir_make_tmp("versions-sticker-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    std::string sticker = std::string(dir) + "/sticker.tgs";
+    ASSERT_TRUE(g_file_set_contents(sticker.c_str(), "\x1F\x8B", 2, nullptr));
+    int converted = purple_imgstore_add_with_id(g_strdup("GIF89a"), 6, nullptr);
+    rememberImageFile(converted, sticker);
+    gchar      *uri  = g_filename_to_uri(sticker.c_str(), nullptr, nullptr);
+    std::string link = "tdlib-message://%2B" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                       std::to_string(messageId);
+    std::string log  =
+        "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(" + messageTime(date) +
+        ")</span> <b>Ann:</b></span> \n<!--tdlib-img " + std::to_string(converted) + " " + uri +
+        "-->\nWave<!--tdlib-message " + std::to_string(messageId) + "--><br>\n"
+        "<span style=\"font-size: smaller\">(" + messageTime(editDate) + ")</span><b> Ann edited the message "
+        "from <a href=\"" + link + "\">" + messageTime(date) + "</a>: <!--tdlib-edit caption-->Hi"
+        "<!--/tdlib-edit--></b><br>\n";
+    g_free(uri);
+    setLogContent(log, date - 100);
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(purple_account_get_username(account));
+    ASSERT_NE(nullptr, client);
+    ChatId    chatId = ChatId::fromString(std::to_string(chatIds[0]).c_str());
+    MessageId shown  = MessageId::fromString(std::to_string(messageId).c_str());
+    ASSERT_TRUE(client->showMessageVersions(chatId, shown));
+    std::string   key    = "versions/+" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
+                           std::to_string(messageId);
+    InfoWindowRef window = findInfoWindow(key);
+    ASSERT_NE(nullptr, window);
+    std::string text = getInfoTabText(window, 0);
+    std::string img  = "<img id=\"" + std::to_string(converted) + "\">";
+    EXPECT_EQ(std::string::npos, text.find("tdlib-img")) << text;
+    EXPECT_NE(std::string::npos, text.find(img)) << text;
+    closeInfoWindow(key);
+
+    // The conversion let go of: the sticker's file is not shown in its place
+    deleteStoredImage(converted);
+    ASSERT_TRUE(client->showMessageVersions(chatId, shown));
+    window = findInfoWindow(key);
+    ASSERT_NE(nullptr, window);
+    text = getInfoTabText(window, 0);
+    EXPECT_EQ(std::string::npos, text.find("tdlib-img")) << text;
+    EXPECT_EQ(std::string::npos, text.find("<img")) << text;
+    EXPECT_NE(std::string::npos, text.find("Hi")) << text;
+
+    closeInfoWindow(key);
+    g_unlink(sticker.c_str());
+    g_rmdir(dir);
+    g_free(dir);
     setLogContent("", 0);
     setInfoWindowsUnseen(false);
     setJumpLinksEnabled(false);

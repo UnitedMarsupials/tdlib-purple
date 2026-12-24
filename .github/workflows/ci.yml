@@ -187,7 +187,7 @@ jobs:
           sh .github/annotate.sh Setup apk add --no-cache \
               cmake samurai pkgconf gettext gettext-dev g++ ${{ matrix.compiler }} \
               pidgin-dev telegram-tdlib-dev telegram-tdlib-static openssl-dev zlib-dev \
-              fmt-dev rlottie-dev gtest-dev shared-mime-info ${{ matrix.valgrind && 'valgrind' || '' }} \
+              fmt-dev rlottie-dev libsoup3-dev gtest-dev shared-mime-info ${{ matrix.valgrind && 'valgrind' || '' }} \
               ${{ matrix.sanitize && 'clang compiler-rt' || '' }} \
               ${{ matrix.tidy && 'clang22-extra-tools' || '' }}
           apk info -v telegram-tdlib-dev
@@ -304,8 +304,9 @@ jobs:
             options: ''
             install: >-
               sudo pkg install -y cmake-core ninja pkgconf gettext-tools
-              libpurple pidgin tdlib libfmt rlottie googletest shared-mime-info valgrind
-          # Without the pidgin package, so a stray need for its headers fails.
+              libpurple pidgin tdlib libfmt rlottie libsoup3 googletest shared-mime-info valgrind
+          # Without the pidgin package, so a stray need for its headers fails; without libsoup, so
+          # live locations' routes are built out.
           - name: FreeBSD 15.1 (NoPidgin)
             os: freebsd
             version: '15.1'
@@ -339,7 +340,7 @@ jobs:
             prefix: /usr/local
             options: -DNoLottie=1 -DNoPidgin=1
             install: >-
-              sudo pkg_add -I cmake ninja gettext-tools libpurple tdlib fmt
+              sudo pkg_add -I cmake ninja gettext-tools libpurple tdlib fmt libsoup3
               gtest shared-mime-info
     defaults:
       run:

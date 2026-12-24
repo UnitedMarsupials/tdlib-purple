@@ -1,4 +1,5 @@
 #include "identifiers.h"
+#include "buildopt.h"
 #include <glib.h>
 
 const UserId       UserId::invalid       = UserId(0);
@@ -213,6 +214,17 @@ SupergroupId getSupergroupId(const td::td_api::chatTypeSupergroup &chatType)
 SecretChatId getSecretChatId(const td::td_api::chatTypeSecret &chatType)
 {
     return SecretChatId(chatType.secret_chat_id_);
+}
+
+MessageId getPollMessageId([[maybe_unused]] const td::td_api::message &message)
+{
+#if TDLIB_API_POLL_MEDIA
+    if (message.content_ && (message.content_->get_id() == td::td_api::messagePollOptionAdded::ID))
+        return MessageId(static_cast<const td::td_api::messagePollOptionAdded &>(*message.content_).poll_message_id_);
+    if (message.content_ && (message.content_->get_id() == td::td_api::messagePollOptionDeleted::ID))
+        return MessageId(static_cast<const td::td_api::messagePollOptionDeleted &>(*message.content_).poll_message_id_);
+#endif
+    return MessageId(0);
 }
 
 MessageId getReplyMessageId(const td::td_api::message &message)

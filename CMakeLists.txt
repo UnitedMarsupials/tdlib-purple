@@ -12,6 +12,7 @@ include(cmake/tdlib-version.cmake)
 set(NoLottie FALSE CACHE BOOL "Disable animated sticker conversion")
 set(NoTranslations FALSE CACHE BOOL "Disable translation support")
 set(NoVoip FALSE CACHE BOOL "Disable voice call support")
+set(NoLibsoup FALSE CACHE BOOL "Disable charting live locations' routes in the web browser")
 set(NoPidgin FALSE CACHE BOOL "Build without Pidgin's headers, so without what only its conversation window can do")
 set(API_ID 94575 CACHE STRING "API id")
 set(API_HASH a3406de8d171bb422bb6ddf3bbd800e2 CACHE STRING "API hash")
@@ -31,6 +32,27 @@ if (NOT NoPkgConfig)
             set(NoVoip TRUE)
         endif ("${tgvoip_LIBRARIES}" STREQUAL "")
     endif(NOT NoVoip)
+    # A live location's route charted in the web browser, served by libsoup 3 or 2.4, whichever there is
+    if (NOT NoLibsoup)
+        pkg_check_modules(Soup libsoup-3.0)
+        if (NOT Soup_FOUND)
+            pkg_check_modules(Soup libsoup-2.4)
+        endif (NOT Soup_FOUND)
+        if (NOT Soup_FOUND)
+            message(STATUS "libsoup not found: live locations' routes will not be charted, "
+                           "their moves only given as coordinates")
+            set(NoLibsoup TRUE)
+        endif (NOT Soup_FOUND)
+        # libsoup needs a plain SQLite, whose sqlite3_* would be found before SQLCipher's, which TDLib
+        # takes its own from: unable to read TDLib's encrypted database, it has it destroyed. Linked
+        # before libsoup, SQLCipher is loaded first, and serves both, as it reads plain databases too.
+        if (Soup_FOUND)
+            pkg_check_modules(SQLCipher sqlcipher)
+        endif (Soup_FOUND)
+    else (NOT NoLibsoup)
+        message(STATUS "NoLibsoup: live locations' routes will not be charted, their moves only given as "
+                       "coordinates")
+    endif (NOT NoLibsoup)
     pkg_check_modules(fmt REQUIRED fmt)
     if (NOT NoLottie)
         pkg_check_modules(rlottie REQUIRED rlottie)
@@ -52,8 +74,14 @@ elseif (NOT NoPidgin AND NOT DEFINED Pidgin_INCLUDE_DIRS)
     message(FATAL_ERROR "Without pkg-config, give Pidgin's headers (and GTK's) in -DPidgin_INCLUDE_DIRS, "
                         "or build without them: -DNoPidgin=True")
 endif (NOT NoPkgConfig)
+# Without pkg-config, libsoup is used only where its headers and libraries are given
+if (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
+    message(STATUS "Without pkg-config, and with no -DSoup_INCLUDE_DIRS and -DSoup_LIBRARIES: live locations' "
+                   "routes will not be charted")
+    set(NoLibsoup TRUE)
+endif (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
 
-link_directories(${Purple_LIBRARY_DIRS})
+link_directories(${Purple_LIBRARY_DIRS} ${SQLCipher_LIBRARY_DIRS} ${Soup_LIBRARY_DIRS})
 
 
 if (NOT DEFINED SHARE_INSTALL_PREFIX)
@@ -97,10 +125,15 @@ add_library(telegram-tdlib SHARED
     pidgin-ui.cpp
     pidgin-tray.cpp
     pidgin-member-menu.cpp
+    pidgin-poll.cpp
+    pidgin-poll-window.cpp
+    poll-draft.cpp
     member-mute.cpp
     invitee-chooser.cpp
     log-history.cpp
     message-versions.cpp
+    gpx-track.cpp
+    live-route.cpp
     clipboard.cpp
     thumbnail.cpp
     rich-message.cpp
@@ -109,8 +142,8 @@ add_library(telegram-tdlib SHARED
 
 #target_compile_options(telegram-tdlib PRIVATE -Wmissing-declarations)
 
-include_directories(${Purple_INCLUDE_DIRS} ${GModule_INCLUDE_DIRS} ${GIO_INCLUDE_DIRS} ${CMAKE_BINARY_DIR} ${fmt_INCLUDE_DIRS} ${rlottie_INCLUDE_DIRS})
-target_link_libraries(telegram-tdlib PRIVATE Td::TdStatic ${Purple_LIBRARIES} ${fmt_LIBRARIES} ${rlottie_LIBRARIES}
+include_directories(${Purple_INCLUDE_DIRS} ${GModule_INCLUDE_DIRS} ${GIO_INCLUDE_DIRS} ${CMAKE_BINARY_DIR} ${fmt_INCLUDE_DIRS} ${rlottie_INCLUDE_DIRS} ${Soup_INCLUDE_DIRS})
+target_link_libraries(telegram-tdlib PRIVATE Td::TdStatic ${Purple_LIBRARIES} ${fmt_LIBRARIES} ${rlottie_LIBRARIES} ${SQLCipher_LIBRARIES} ${Soup_LIBRARIES}
                       ${GModule_LIBRARIES} ${GIO_LIBRARIES})
 
 set(VERSION_SCRIPT_FLAG "-Wl,--version-script=${CMAKE_SOURCE_DIR}/ld_version_script")
