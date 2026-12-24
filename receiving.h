@@ -44,6 +44,8 @@ void logUnloggedRoutes(PurpleAccount *account);
 // The log a closed conversation's ways went to let go as it opens: its own log begins later, and the
 // logs read back are chosen by when they began
 void routeConversationOpened(PurpleConversation *conv);
+// The log kept for a closed conversation's ways let go, as another begins, or its logs are deleted
+void closeRouteLog(PurpleAccount *account, PurpleConversationType type, const std::string &conversation);
 // A conversation is closing: its ways' points not logged yet are, or let go, by its own logging switch
 void routeConversationClosing(PurpleConversation *conv);
 // A live location's way, from memory and the file written for the program, wiped as its message is
