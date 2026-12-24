@@ -29,14 +29,32 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
 std::string escapeForDisplay(const std::string &text);
 // A file:// URI for the path
 std::string makeFileUri(const std::string &filePath);
-// The GPX file a live location's way is kept in, as it is charted
+// The name a live location's way is charted by, kept in memory and logged
+std::string getRouteName(PurpleAccount *account, ChatId chatId, MessageId messageId);
+// The GPX file the way is written to as it is opened in the desktop's program for GPS tracks
 std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId);
-// A live location's way, from its file or memory, wiped as its message is from the log, by request,
-// its page's address leading nowhere from then on; or all the ways of a chat whose traces are wiped
+// The way, as far as known, written to that file, its path given; false if it has no points, or the
+// file cannot be written
+bool writeLiveTrack(PurpleAccount *account, ChatId chatId, MessageId messageId, std::string &path);
+// The way as logged before, read once, for it to be charted whole
+void loadLoggedRoute(TdAccountData &account, ChatId chatId, MessageId messageId);
+// Points of the account's ways not logged yet, or of all accounts' if null, written to the logs, as
+// the account disconnects or Pidgin quits
+void logUnloggedRoutes(PurpleAccount *account);
+// The log a closed conversation's ways went to let go as it opens: its own log begins later, and the
+// logs read back are chosen by when they began
+void routeConversationOpened(PurpleConversation *conv);
+// The log kept for a closed conversation's ways let go, as another begins, or its logs are deleted
+void closeRouteLog(PurpleAccount *account, PurpleConversationType type, const std::string &conversation);
+// A conversation is closing: its ways' points not logged yet are, or let go, by its own logging switch
+void routeConversationClosing(PurpleConversation *conv);
+// A live location's way, from memory and the file written for the program, wiped as its message is
+// from the log, by request, its page's address leading nowhere from then on; or all the ways of a
+// chat whose traces are wiped
 void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId);
-// What is kept of the ways whose files' paths begin so, in memory and to be written, forgotten, their
-// pages' addresses leading nowhere: as an account's data is deleted
-void forgetLiveTracks(const std::string &pathPrefix);
+// What is kept of the ways whose names begin so, in memory and to be logged, forgotten, their pages'
+// addresses leading nowhere: as an account's data is deleted
+void forgetLiveTracks(const std::string &namePrefix);
 void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId);
 void sendConversationReadReceipts(TdAccountData &account, PurpleConversation *conv);
 void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &message,

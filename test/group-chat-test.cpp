@@ -4,6 +4,9 @@
 #include "td-client.h"
 #include "pidgin-ui.h"
 #include "member-mute.h"
+#include "live-route.h"
+#include "log-history.h"
+#include "receiving.h"
 #include <algorithm>
 #include <glib/gstrfuncs.h>
 #include <glib/gstdio.h>
@@ -1944,6 +1947,30 @@ TEST_F(GroupChatTest, NotLoggedAsPidginQuits)
     prpl.discardEvents();
 }
 
+// A live location's points not logged yet are, in its open chat, before that
+TEST_F(GroupChatTest, LiveRouteLoggedAsPidginQuits)
+{
+    const int64_t locationId = 7;
+    setLogMarkersEnabled(true);
+    loginWithBasicGroup();
+    PurpleConversation *conv = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, account, groupChatPurpleName.c_str());
+    purple_conversation_set_logging(conv, TRUE);
+    tgl.update(makeUpdateMessageContent(groupChatId, locationId,
+                                        makeMessageLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    emitSignal("quitting");
+    prpl.discardEvents();
+    EXPECT_FALSE(purple_conversation_is_logging(conv));
+    std::vector<RoutePoint> points;
+    for (const std::string &line: takeLoggedMessages())
+        parseLoggedRoute(line, MessageId::fromString(std::to_string(locationId).c_str()), points);
+    if (canChartLiveRoutes()) {
+        ASSERT_EQ(1u, points.size());
+        EXPECT_EQ("50.450200", points[0].latitude);
+    }
+    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(groupChatId).c_str()));
+}
+
 TEST_F(GroupChatTest, AccountDeleted)
 {
     // The account deleted, its tabs are kept open, with their logs, before libpurple closes them:
@@ -2033,7 +2060,9 @@ TEST_F(GroupChatTest, AccountDataDeleted)
     const std::string username = purple_account_get_username(account);
     const std::string database = PurpleTdClient::getBaseDatabasePath() + G_DIR_SEPARATOR_S + username;
     const std::string logs     = std::string(purple_user_dir()) + "/logs/telegram/" + username;
-    makeFile(logs + "/someone/2026-12-06.html", 10);
+    makeFile(logs + "/someone/2026-12-06.html", 9);
+    // A live location's way, written for another program, is of the logs it is in
+    makeFile(database + "/live-locations/1-2.gpx", 1);
     makeFile(database + "/photos/1.jpg", 100);
     makeFile(database + "/documents/2.pdf", 1000);
     makeFile(database + "/db.sqlite", 5);
@@ -2062,6 +2091,7 @@ TEST_F(GroupChatTest, AccountDataDeleted)
     emitAccountRemoved(account);
     ASSERT_EQ(checkBoxes, takeRequestCheckBoxes());
     ASSERT_FALSE(g_file_test(logs.c_str(), G_FILE_TEST_EXISTS));
+    ASSERT_FALSE(g_file_test((database + "/live-locations").c_str(), G_FILE_TEST_EXISTS));
     ASSERT_FALSE(g_file_test((database + "/photos").c_str(), G_FILE_TEST_EXISTS));
     ASSERT_TRUE(g_file_test((database + "/documents/2.pdf").c_str(), G_FILE_TEST_EXISTS));
     ASSERT_TRUE(g_file_test((database + "/db.sqlite").c_str(), G_FILE_TEST_EXISTS));
