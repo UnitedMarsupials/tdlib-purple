@@ -2461,8 +2461,25 @@ static bool isQuoteLine(const std::string &html, size_t start)
     return html.compare(start, sizeof(QUOTE) - 1, QUOTE) == 0;
 }
 
+bool hasSpoiler(const std::string &html)
+{
+    static const char COLOR[] = "#808080";
+    for (size_t start = 0; (start = html.find('<', start)) != std::string::npos; ) {
+        size_t end   = std::min(html.find('>', start), html.size());
+        size_t color = html.find(COLOR, start);
+        if ((color < end) && (html.find(COLOR, color + 1) < end))
+            return true;
+        start = end;
+    }
+    return false;
+}
+
 size_t findOwnText(const std::string &html)
 {
+    // Whom it replies to is in bold, which tells it from lines someone began with ">" themselves
+    if ((html.compare(0, strlen("<b>"), "<b>") != 0) &&
+        (html.compare(0, strlen("<span style='font-weight: bold;'>"), "<span style='font-weight: bold;'>") != 0))
+        return 0;
     // Whom it replies to, then what: a line each
     size_t start = 0;
     for (unsigned line = 0; line < 2; line++) {

@@ -5083,15 +5083,22 @@ std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
     // With text or a caption: the notice of a location's move, or of a poll's votes, has much the
     // form of an edit's, and says what the message does not
     std::map<int64_t, const td::td_api::message *> edited;
-    ContentParts                                   parts;
-    for (const auto &message: messages)
-        if (message && message->edit_date_ && message->content_ &&
-            ((message->content_->get_id() == td::td_api::messageText::ID) ||
-             getContentParts(*message->content_, parts)))
-            edited.emplace(message->id_, message.get());
+    // Without a caption: that it was removed is said by the notice alone, as when it was
+    std::set<int64_t>                              captionless;
+    for (const auto &message: messages) {
+        if (!message || !message->edit_date_ || !message->content_)
+            continue;
+        ContentParts parts;
+        bool         isText = (message->content_->get_id() == td::td_api::messageText::ID);
+        if (!isText && !getContentParts(*message->content_, parts))
+            continue;
+        edited.emplace(message->id_, message.get());
+        if (!isText && (!parts.caption || parts.caption->text_.empty()))
+            captionless.insert(message->id_);
+    }
 
-    std::map<int64_t, std::vector<std::string>> versions;
-    std::vector<LoggedLine>                     left;
+    std::map<int64_t, std::vector<LoggedText>> versions;
+    std::vector<LoggedLine>                    left;
     for (LoggedLine &line: logged) {
         MessageId id = line.messageId;
         if (!line.message) {
@@ -5107,11 +5114,14 @@ std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
             part = findMessageVersion(line, id, linkPrefix + std::to_string(id.value()));
         if (known && (part.start <= line.html.size()) &&
             ((part.kind == VersionPart::Kind::Message) || (part.kind == VersionPart::Kind::Edit)))
-            versions[id.value()].push_back(line.html.substr(part.start, (part.end == std::string::npos)
-                                                                        ? std::string::npos : part.end - part.start));
+            versions[id.value()].push_back({line.html.substr(part.start, (part.end == std::string::npos)
+                                                                         ? std::string::npos : part.end - part.start),
+                                            line.message ? 0 : line.when});
         // Of a message the tab has from before, only by the marks in it, its kind not being known
         bool marked = line.edit.follows || (line.edit.start != std::string::npos);
-        if (!line.message && (part.kind != VersionPart::Kind::None) &&
+        bool captionRemoved = (part.kind == VersionPart::Kind::CaptionEdit) && (part.start == part.end) &&
+                              captionless.count(id.value());
+        if (!line.message && (part.kind != VersionPart::Kind::None) && !captionRemoved &&
             (known || (marked && isInTab(id))))
             for (int imageId: line.imageIds)
                 purple_imgstore_unref_by_id(imageId);
@@ -5125,7 +5135,8 @@ std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
         if (message.second->content_->get_id() == td::td_api::messageText::ID) {
             const auto &text = static_cast<const td::td_api::messageText &>(*message.second->content_);
             if (text.text_)
-                edits.emplace(message.first, findLatestEdit(versions[message.first], getMessageText(*text.text_)));
+                edits.emplace(message.first, findLatestEdit(versions[message.first], getMessageText(*text.text_),
+                                                            message.second->edit_date_));
         }
     return edits;
 }

@@ -436,6 +436,19 @@ With Pidgin not running, edit another message of ours on the phone; start Pidgin
 
 * It has its "edited", and its change marked, against the version the log has.
 
+The same, but only making a word bold, of a message with an edit in the log already.
+
+* It has its "edited", and no words marked.
+
+Edit a word out of a message of ours that has it as a spoiler, and open the tab again.
+
+* The message has its "edited"; the hidden word is not shown.
+
+In a private chat with standard file transfers, remove the caption of a document of ours; open the
+tab again.
+
+* The line saying that its caption was removed is there, as before.
+
 Since: the message came back as its latest version, unmarked and without "edited", with the notice
 of the edit, meant for the log only, on a line of its own under it.
 

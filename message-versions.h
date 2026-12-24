@@ -43,8 +43,14 @@ struct LatestEdit {
     std::string wordsBefore;
     bool        formattingOnly = false;
 };
-// Of the versions logged, oldest first, and the message's text now, which may have been edited since
-LatestEdit findLatestEdit(const std::vector<std::string> &versions, const std::string &html);
+// A version of a text message, as logged
+struct LoggedText {
+    std::string html;
+    time_t      editDate = 0; // when it was edited so, if an edit's notice gives it
+};
+// Of the versions logged, oldest first, and the message's text now, last edited on the date. Nothing
+// is known of an edit not logged that kept the words, nor told of words hidden as a spoiler.
+LatestEdit findLatestEdit(const std::vector<LoggedText> &versions, const std::string &html, time_t editDate);
 
 // The versions as one page: each under its time, its changes from the one before marked, as an edit
 // shown in place marks them; and, where the first one logged is an edit, that those before it are

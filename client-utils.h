@@ -196,6 +196,9 @@ std::string getHtmlWords(const std::string &html);
 // Where a message's own text starts in what is shown or logged of it: past the quote of the message
 // it replies to, if any, which the versions an edit's notice gives are without
 size_t findOwnText(const std::string &html);
+// Whether any of it is hidden as a spoiler, its text the color of its background, also as Pidgin's
+// log writes that
+bool hasSpoiler(const std::string &html);
 // The words of an edited message's version before, under the quote it is shown with now, if any
 std::string getWordsBefore(const std::string &html, const std::string &ownWordsBefore);
 // Whether the link is a jump to a message, and to which

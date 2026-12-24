@@ -345,6 +345,8 @@ TEST(MessageVersions, Reply)
     EXPECT_EQ(0u, findOwnText("&gt; Hello\nall\n"));
     EXPECT_EQ(0u, findOwnText("<b>&gt; Hello</b>"));
     EXPECT_EQ(0u, findOwnText("<b"));
+    // Quoted by hand
+    EXPECT_EQ(0u, findOwnText("&gt; Hello\n&gt; all\nHi"));
     EXPECT_EQ(0u, findOwnText(""));
 
     MessageVersion sent, edited;
@@ -361,22 +363,48 @@ TEST(MessageVersions, Reply)
 // What the latest edit changed, for a message a tab is filled with
 TEST(MessageVersions, LatestEdit)
 {
+    const time_t date = 1700000000;
     // Edited while here: from the version before it, the quote of a reply aside
-    LatestEdit edit = findLatestEdit({"<b>&gt; Bob wrote:</b>\n&gt; Hi\nOne", "One two"}, "One two");
+    LatestEdit edit = findLatestEdit({{"<b>&gt; Bob wrote:</b>\n&gt; Hi\nOne"}, {"One two", date}}, "One two", date);
     EXPECT_EQ("One", edit.wordsBefore);
     EXPECT_FALSE(edit.formattingOnly);
     // ...or since the last version logged, as with the account offline
-    EXPECT_EQ("One two", findLatestEdit({"One", "One two"}, "One two three").wordsBefore);
+    EXPECT_EQ("One two", findLatestEdit({{"One"}, {"One two", date}}, "One two three", date + 60).wordsBefore);
     // ...logged again as it was, for its reactions
-    EXPECT_EQ("One", findLatestEdit({"One", "One two", "One two"}, "One two").wordsBefore);
+    EXPECT_EQ("One", findLatestEdit({{"One"}, {"One two", date}, {"One two"}}, "One two", date).wordsBefore);
     // Only its formatting
-    edit = findLatestEdit({"One two", "One <b>two</b>"}, "One <b>two</b>");
+    edit = findLatestEdit({{"One two"}, {"One <b>two</b>", date}}, "One <b>two</b>", date);
     EXPECT_EQ("One two", edit.wordsBefore);
     EXPECT_TRUE(edit.formattingOnly);
     // First seen edited already, or not logged: not known
-    EXPECT_EQ("", findLatestEdit({"One two"}, "One two").wordsBefore);
-    EXPECT_EQ("", findLatestEdit({}, "One two").wordsBefore);
-    EXPECT_FALSE(findLatestEdit({}, "One two").formattingOnly);
+    EXPECT_EQ("", findLatestEdit({{"One two"}}, "One two", date).wordsBefore);
+    EXPECT_EQ("", findLatestEdit({}, "One two", date).wordsBefore);
+    EXPECT_FALSE(findLatestEdit({}, "One two", date).formattingOnly);
+}
+
+// An edit that was not logged, as with the account offline, and kept the words of the last one that
+// was: what that one changed is not the latest edit
+TEST(MessageVersions, LatestEditNotLogged)
+{
+    const time_t date = 1700000000;
+    LatestEdit   edit = findLatestEdit({{"One"}, {"One two", date}}, "One <b>two</b>", date + 60);
+    EXPECT_EQ("", edit.wordsBefore);
+    EXPECT_FALSE(edit.formattingOnly);
+    // The log's times of day are right, but the day may not be
+    EXPECT_EQ("One", findLatestEdit({{"One"}, {"One two", date - 2 * 86400}}, "One two", date).wordsBefore);
+}
+
+// Words that were hidden are not shown as removed
+TEST(MessageVersions, LatestEditOfSpoiler)
+{
+    const time_t date = 1700000000;
+    for (const char *tag: {"<font color=\"#808080\" back=\"#808080\">",
+                           "<span style='color: #808080; background: #808080;'>"}) {
+        std::string hidden = std::string("It was ") + tag + "Bob</";
+        EXPECT_EQ("", findLatestEdit({{hidden}, {"It was me", date}}, "It was me", date).wordsBefore);
+    }
+    EXPECT_EQ("It was Bob", findLatestEdit({{"It was <font color=\"#808080\">Bob</font>"}, {"It was me", date}},
+                                           "It was me", date).wordsBefore);
 }
 
 // A tab filled again shows edited messages as edited where they stand, so the log's notices of the
@@ -393,7 +421,7 @@ TEST(LoggedLines, EditsOfMessagesShown)
                text + "<!--tdlib-message " + std::to_string(id) + "--><br>\n";
     };
     const int64_t text = 1048576, photo = 2097152, location = 3145728, gone = 4194304, inTab = 5242880,
-                  unedited = 6291456;
+                  unedited = 6291456, bare = 7340032;
     std::string content =
         said(text, "Hi there") + said(photo, "[photo]") + said(gone, "Bye") + said(unedited, "Hello") +
         notice("<!--tdlib-log-only-->Ann edited the message from", text,
@@ -402,6 +430,8 @@ TEST(LoggedLines, EditsOfMessagesShown)
         notice("Ann edited the message from", text, ": Hello there, Bob") +
         notice("Ann edited the message from", photo, ": <!--tdlib-edit caption-->A cat<!--/tdlib-edit-->") +
         notice("Ann edited the message from", photo, ":<!--tdlib-edit-follows-->") +
+        notice("Ann edited the message from", bare, ": <!--tdlib-edit caption-->A file<!--/tdlib-edit-->") +
+        notice("Ann removed the caption of the message from", bare, "<!--tdlib-edit caption--><!--/tdlib-edit-->") +
         notice("Ann edited the message from", inTab, ": <!--tdlib-edit-->Before<!--/tdlib-edit-->") +
         notice("Bob reacted to the message from", text, "") +
         notice("Ann moved the live location from", location, ": 1, 2") +
@@ -412,13 +442,16 @@ TEST(LoggedLines, EditsOfMessagesShown)
     messages.push_back(makeMessage(unedited, 1, 5, false, 10000, makeTextMessage("Hello")));
     messages.push_back(makeMessage(location, 1, 5, false, 10000,
                                    makeMessageLocation(1, 2, 0, 60, 60)));
-    messages.push_back(makeMessage(photo, 1, 5, false, 10000,
-                                   make_object<messagePhoto>()));
+    auto captioned = make_object<messagePhoto>();
+    captioned->caption_ = make_object<formattedText>("A cat", std::vector<object_ptr<textEntity>>());
+    messages.push_back(makeMessage(photo, 1, 5, false, 10000, std::move(captioned)));
+    // A file sent as a transfer has no line of its own, so that its caption went is said by the notice
+    messages.push_back(makeMessage(bare, 1, 5, false, 10000, make_object<messageDocument>()));
     messages.push_back(makeMessage(text, 1, 5, false, 10000, makeTextMessage("Hello there, Bob")));
+    std::vector<LoggedLine> lines = parseLoggedLines(content, time(nullptr));
+    // As the notices have it
     for (size_t i = 1; i < messages.size(); i++)
-        messages[i]->edit_date_ = 10100;
-
-    std::vector<LoggedLine>       lines = parseLoggedLines(content, time(nullptr));
+        messages[i]->edit_date_ = lines.back().when;
     std::map<int64_t, LatestEdit> edits = takeEdits(lines, messages, prefix, [](MessageId id) {
         return id.value() == inTab;
     });
@@ -427,11 +460,12 @@ TEST(LoggedLines, EditsOfMessagesShown)
         if (!line.message)
             notices.push_back(line.html);
     EXPECT_EQ(4u, lines.size() - notices.size());
-    ASSERT_EQ(4u, notices.size());
-    EXPECT_NE(std::string::npos, notices[0].find("Bob reacted"));
-    EXPECT_NE(std::string::npos, notices[1].find("moved the live location"));
-    EXPECT_NE(std::string::npos, notices[2].find("Votes in the poll"));
-    EXPECT_NE(std::string::npos, notices[3].find("Bye bye"));
+    ASSERT_EQ(5u, notices.size());
+    EXPECT_NE(std::string::npos, notices[0].find("removed the caption"));
+    EXPECT_NE(std::string::npos, notices[1].find("Bob reacted"));
+    EXPECT_NE(std::string::npos, notices[2].find("moved the live location"));
+    EXPECT_NE(std::string::npos, notices[3].find("Votes in the poll"));
+    EXPECT_NE(std::string::npos, notices[4].find("Bye bye"));
     // Only a text's change is marked
     ASSERT_EQ(1u, edits.size());
     EXPECT_EQ("Hello there", edits[text].wordsBefore);

@@ -67,23 +67,42 @@ std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, c
     return versions;
 }
 
-LatestEdit findLatestEdit(const std::vector<std::string> &versions, const std::string &html)
+// Of a date taken from the log, which has the time of day for certain, but not always the day
+static bool isSameTimeOfDay(time_t logged, time_t date)
 {
-    std::vector<std::string> texts;
-    for (const std::string &version: versions) {
-        std::string text = version.substr(findOwnText(version));
+    struct tm loggedTime, time;
+    localtime_r(&logged, &loggedTime);
+    localtime_r(&date, &time);
+    return (loggedTime.tm_hour == time.tm_hour) && (loggedTime.tm_min == time.tm_min) &&
+           (loggedTime.tm_sec == time.tm_sec);
+}
+
+LatestEdit findLatestEdit(const std::vector<LoggedText> &versions, const std::string &html, time_t editDate)
+{
+    std::vector<LoggedText> texts;
+    for (const LoggedText &version: versions) {
+        std::string text = version.html.substr(findOwnText(version.html));
         // As a message logged again with only its reactions changed
-        if (texts.empty() || (texts.back() != text))
-            texts.push_back(std::move(text));
+        if (texts.empty() || (texts.back().html != text))
+            texts.push_back({std::move(text), version.editDate});
+        else if (version.editDate)
+            texts.back().editDate = version.editDate;
     }
     // The version before the one the message is now: the last one logged, if edited since
     std::string now = getHtmlWords(html);
-    if (!texts.empty() && (getHtmlWords(texts.back()) == now))
+    LatestEdit  edit;
+    if (!texts.empty() && (getHtmlWords(texts.back().html) == now)) {
+        // Edited since all the same, its words kept: their formatting changed, or only its buttons
+        if (texts.back().editDate && !isSameTimeOfDay(texts.back().editDate, editDate))
+            return edit;
         texts.pop_back();
-    LatestEdit edit;
+    }
     if (!texts.empty()) {
-        edit.wordsBefore    = getHtmlWords(texts.back());
+        edit.wordsBefore    = getHtmlWords(texts.back().html);
         edit.formattingOnly = (edit.wordsBefore == now);
+        // Marked as removed, they would be there for all to read
+        if (!edit.formattingOnly && hasSpoiler(texts.back().html))
+            edit.wordsBefore.clear();
     }
     return edit;
 }
