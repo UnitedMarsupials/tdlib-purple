@@ -563,6 +563,7 @@ static void conversationCreated(PurpleConversation *conv, void *data)
     PurpleAccount *account = purple_conversation_get_account(conv);
     if (account != data)
         return;
+    routeConversationOpened(conv);
     PurpleTdClient *tdClient = getTdClient(account);
     if (tdClient) {
         tdClient->markConversation(conv);

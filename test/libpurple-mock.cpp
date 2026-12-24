@@ -806,6 +806,7 @@ static bool                     g_loggingPreferred = true;
 static int                      g_logTotalSize     = 1;
 static std::string               g_logContent;
 static time_t                    g_logStart         = 0;
+static unsigned                  g_logsBegun        = 0;
 
 void purple_conversation_write(PurpleConversation *conv, const char *who,
 		const char *message, PurpleMessageFlags flags,
@@ -1027,6 +1028,12 @@ extern "C++" void clearConversationData()
     g_loggingPreferred = true;
     g_logTotalSize     = 1;
     g_logContent.clear();
+    g_logsBegun = 0;
+}
+
+extern "C++" unsigned getLogsBegun()
+{
+    return g_logsBegun;
 }
 
 extern "C++" void setLoggingPreferred(bool logging)
@@ -2136,6 +2143,7 @@ PurpleLog *purple_log_new(PurpleLogType type, const char *name, PurpleAccount *a
     log->account = account;
     log->conv    = conv;
     log->time    = time;
+    g_logsBegun++;
     return log;
 }
 

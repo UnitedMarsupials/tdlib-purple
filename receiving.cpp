@@ -244,7 +244,8 @@ static void getChatConversationName(TdAccountData &account, const td::td_api::ch
         name = getPurpleChatName(chat);
 }
 
-// The way as logged before this session, from when its message was sent, if known, or the day before
+// The way as logged before this session, from when its message was sent, if known, or all of it: a
+// live location may be shared for ever
 // its first point here: read once, charted before the points that come in it
 static void loadLoggedRoute(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId,
                             time_t sentAt)
@@ -252,16 +253,11 @@ static void loadLoggedRoute(TdAccountData &account, const td::td_api::chat &chat
     std::string name = getRouteName(account.purpleAccount, getId(chat), messageId);
     if (!logMarkersEnabled() || !g_routesRead.insert(name).second)
         return;
-    time_t since = sentAt;
-    if (!since) {
-        std::vector<RoutePoint> points = getLiveRoutePoints(name);
-        since = (points.empty() ? time(nullptr) : points.front().when) - 24 * 3600;
-    }
     PurpleConversationType type;
     std::string            conversation;
     getChatConversationName(account, chat, type, conversation);
     setLiveRouteHistory(name, readLoggedRoute(account.purpleAccount, type, conversation.c_str(), messageId,
-                                              since));
+                                              sentAt));
 }
 
 void loadLoggedRoute(TdAccountData &account, ChatId chatId, MessageId messageId)
@@ -279,8 +275,10 @@ static void writeRouteLine(const UnloggedRoute &route, const std::string &html)
                                                                      route.account);
     auto key = std::make_pair(route.account, std::to_string(route.type) + " " + route.conversation);
     auto log = g_routeLogs.find(key);
-    // One begun while the conversation was closed is done with once it is open
-    if (conv && (log != g_routeLogs.end())) {
+    // One begun while the conversation was closed is done with once it is open, or logging is off
+    bool logging = purple_prefs_get_bool((route.type == PURPLE_CONV_TYPE_CHAT) ? "/purple/logging/log_chats"
+                                                                               : "/purple/logging/log_ims");
+    if ((conv || !logging) && (log != g_routeLogs.end())) {
         purple_log_free(log->second);
         g_routeLogs.erase(log);
         log = g_routeLogs.end();
@@ -294,15 +292,25 @@ static void writeRouteLine(const UnloggedRoute &route, const std::string &html)
         purple_conv_chat_write(purple_conversation_get_chat_data(conv), " ", text.c_str(), PURPLE_MESSAGE_SYSTEM,
                                now);
     else {
+        if (!logging)
+            return;
         if (log == g_routeLogs.end()) {
-            if (!purple_prefs_get_bool((route.type == PURPLE_CONV_TYPE_CHAT) ? "/purple/logging/log_chats"
-                                                                             : "/purple/logging/log_ims"))
-                return;
             PurpleLog *opened = purple_log_new((route.type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM,
                                                route.conversation.c_str(), route.account, nullptr, now, nullptr);
             log = g_routeLogs.emplace(key, opened).first;
         }
         purple_log_write(log->second, PURPLE_MESSAGE_SYSTEM, "", now, html.c_str());
+    }
+}
+
+void routeConversationOpened(PurpleConversation *conv)
+{
+    auto log = g_routeLogs.find(std::make_pair(purple_conversation_get_account(conv),
+                                               std::to_string(purple_conversation_get_type(conv)) + " " +
+                                                   purple_conversation_get_name(conv)));
+    if (log != g_routeLogs.end()) {
+        purple_log_free(log->second);
+        g_routeLogs.erase(log);
     }
 }
 

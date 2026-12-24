@@ -39,6 +39,9 @@ bool writeLiveTrack(PurpleAccount *account, ChatId chatId, MessageId messageId, 
 void loadLoggedRoute(TdAccountData &account, ChatId chatId, MessageId messageId);
 // Points of the account's ways not logged yet, written to the logs, as the account disconnects
 void logUnloggedRoutes(PurpleAccount *account);
+// The log a closed conversation's ways went to let go as it opens: its own log begins later, and the
+// logs read back are chosen by when they began
+void routeConversationOpened(PurpleConversation *conv);
 // A live location's way, from memory and the file written for the program, wiped as its message is
 // from the log, by request, its page's address leading nowhere from then on; or all the ways of a
 // chat whose traces are wiped

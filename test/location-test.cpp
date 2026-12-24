@@ -319,7 +319,7 @@ TEST_F(LocationTest, LiveRouteLoggedWithNotices)
         EXPECT_TRUE(points.empty());
         return;
     }
-    EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450200"}), getLatitudes(points));
+    ASSERT_EQ(std::vector<std::string>({"50.450100", "50.450200"}), getLatitudes(points));
     EXPECT_EQ("30.523500", points[1].longitude);
     EXPECT_EQ(date, points[0].when);
     EXPECT_LE(before, points[1].when);
@@ -391,6 +391,38 @@ TEST_F(LocationTest, LiveRouteLoggedOnDisconnect)
     wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
+// Lines of a closed conversation's ways go to one log, until the conversation is opened, when its own
+// log begins: the next ones go to a log begun later still, as the logs read back are picked by when
+// they began. Not after logging is turned off, the log kept or not.
+TEST_F(LocationTest, LiveRouteLogOfClosedConversation)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], 8, makeLocation(50.4503, 30.5236, 0, 0x7FFFFFFF, 0)));
+    if (!canChartLiveRoutes())
+        return;
+    EXPECT_EQ(2u, takeLoggedMessages().size());
+    unsigned begun = getLogsBegun();
+
+    PurpleConversation *conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(0).c_str());
+    routeConversationOpened(conv);
+    purple_conversation_destroy(conv);
+    prpl.discardEvents();
+    tgl.update(makeUpdateMessageContent(chatIds[0], 9, makeLocation(50.4504, 30.5237, 0, 0x7FFFFFFF, 0)));
+    EXPECT_EQ(1u, takeLoggedMessages().size());
+    EXPECT_EQ(begun + 1, getLogsBegun());
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], 11, makeLocation(50.4505, 30.5238, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    setLoggingPreferred(false);
+    tgl.update(makeUpdateMessageContent(chatIds[0], 12, makeLocation(50.4506, 30.5239, 0, 0x7FFFFFFF, 0)));
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    setLoggingPreferred(true);
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
 // The way as logged before is read as the message is shown, and charted before what comes now
 TEST_F(LocationTest, LiveRouteReadFromLog)
 {
@@ -415,7 +447,8 @@ TEST_F(LocationTest, LiveRouteReadFromLog)
     std::string path;
     EXPECT_EQ(canChartLiveRoutes(), writeLiveTrack(account, chatIdOf(chatIds[0]), messageIdOf(messageId), path));
     gchar *data = nullptr;
-    if (canChartLiveRoutes() && g_file_get_contents(path.c_str(), &data, nullptr, nullptr)) {
+    if (canChartLiveRoutes()) {
+        ASSERT_TRUE(g_file_get_contents(path.c_str(), &data, nullptr, nullptr));
         EXPECT_NE(nullptr, strstr(data, "<trkpt lat=\"50.440000\" lon=\"30.510000\">"));
         EXPECT_NE(nullptr, strstr(data, "<trkpt lat=\"50.450100\" lon=\"30.523400\">"));
     }

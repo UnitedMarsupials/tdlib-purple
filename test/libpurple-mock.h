@@ -73,6 +73,8 @@ void clearConversationData();
 // What conversations have written while logging, as Pidgin would log it, oldest first; taken, so
 // that the next call has only what is written since
 std::vector<std::string> takeLoggedMessages();
+// How many logs purple_log_new() has begun
+unsigned getLogsBegun();
 // Whether Pidgin is set to log new conversations, as purple_prefs_get_bool tells; on by default
 void setLoggingPreferred(bool logging);
 // What purple_log_get_total_size() says of any conversation: 0 for one never logged
