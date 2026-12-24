@@ -3,6 +3,7 @@
 #include "buildopt.h"
 #include "config.h"
 #include "receiving.h"
+#include "td-client.h"
 #include "client-utils.h"
 #include "gpx-track.h"
 #include "live-route.h"
@@ -420,6 +421,52 @@ TEST_F(LocationTest, LiveRouteLogOfClosedConversation)
     prpl.discardEvents();
     EXPECT_TRUE(takeLoggedMessages().empty());
     setLoggingPreferred(true);
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// ...or until another log of it begins, as for a message of ours sent once its tab is closed
+TEST_F(LocationTest, LiveRouteLogBeforeAnother)
+{
+    const int64_t tempId  = 0x100001;
+    const int64_t finalId = 0x200000;
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    PurpleConversation *conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(0).c_str());
+    object_ptr<message> pending = makeMessage(tempId, userIds[0], chatIds[0], true, date, makeTextMessage("Bye"));
+    pending->sending_state_ = make_object<messageSendingStatePending>();
+    tgl.update(make_object<updateNewMessage>(std::move(pending)));
+    tgl.verifyRequest(viewMessages(chatIds[0], {tempId}, nullptr, true));
+    purple_conversation_destroy(conv);
+    prpl.discardEvents();
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0)));
+    unsigned begun = getLogsBegun();
+
+    tgl.update(makeUpdateMessageSendSucceeded(
+        makeMessage(finalId, userIds[0], chatIds[0], true, date, makeTextMessage("Bye")), tempId));
+    ASSERT_EQ(begun + 1, getLogsBegun());
+    tgl.update(makeUpdateMessageContent(chatIds[0], 9, makeLocation(50.4504, 30.5237, 0, 0x7FFFFFFF, 0)));
+    EXPECT_EQ(begun + (canChartLiveRoutes() ? 2 : 1), getLogsBegun());
+    prpl.discardEvents();
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// When its message was sent not known, as for a link in an old notice, all of the log is read: past a
+// later log, and further back than a day
+TEST_F(LocationTest, LiveRouteReadFromAllLogs)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    const time_t now = time(nullptr);
+    setLogContent("<html><body>(00:00:01) Hello<br/>\n", now - 3 * 24 * 3600);
+    setOlderLogContent("<html><body>(00:00:01) <!--tdlib-route 7 50.440000,30.510000," +
+                       std::to_string(now - 9 * 24 * 3600) + "--><br/>\n", now - 10 * 24 * 3600);
+    PurpleTdClient *client = PurpleTdClient::findConnected(purple_account_get_username(account));
+    ASSERT_NE(nullptr, client);
+    client->loadLiveRoute(chatIdOf(chatIds[0]), messageIdOf(7));
+    setLogContent("", 0);
+    setOlderLogContent("", 0);
+    EXPECT_EQ(std::vector<std::string>({"50.440000"}),
+              getLatitudes(getLiveRoutePoints(getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(7)))));
     wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 

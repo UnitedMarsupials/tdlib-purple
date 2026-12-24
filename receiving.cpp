@@ -303,15 +303,20 @@ static void writeRouteLine(const UnloggedRoute &route, const std::string &html)
     }
 }
 
-void routeConversationOpened(PurpleConversation *conv)
+// The log kept for a closed conversation's ways let go, as another begins
+static void closeRouteLog(PurpleAccount *account, PurpleConversationType type, const std::string &conversation)
 {
-    auto log = g_routeLogs.find(std::make_pair(purple_conversation_get_account(conv),
-                                               std::to_string(purple_conversation_get_type(conv)) + " " +
-                                                   purple_conversation_get_name(conv)));
+    auto log = g_routeLogs.find(std::make_pair(account, std::to_string(type) + " " + conversation));
     if (log != g_routeLogs.end()) {
         purple_log_free(log->second);
         g_routeLogs.erase(log);
     }
+}
+
+void routeConversationOpened(PurpleConversation *conv)
+{
+    closeRouteLog(purple_conversation_get_account(conv), purple_conversation_get_type(conv),
+                  purple_conversation_get_name(conv));
 }
 
 // The way's points not logged yet, for the notice of its message, which is logged: none if none
@@ -1347,6 +1352,7 @@ static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId ch
         if (!purple_prefs_get_bool((type == PURPLE_CONV_TYPE_CHAT) ? "/purple/logging/log_chats"
                                                                    : "/purple/logging/log_ims"))
             return;
+        closeRouteLog(account.purpleAccount, type, sent.conversationName);
         PurpleLog *log = purple_log_new((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM,
                                         sent.conversationName.c_str(), account.purpleAccount, nullptr,
                                         time(nullptr), nullptr);
