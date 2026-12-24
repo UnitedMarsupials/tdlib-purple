@@ -372,6 +372,12 @@ static void compare(const object_ptr<InputMessageContent> &actual,
             compare(actualVoice.caption_, expectedVoice.caption_);
             break;
         }
+#if TDLIB_API_POLL_MEDIA
+        case inputMessagePoll::ID:
+            // All of it, as made from what the user filled in
+            ASSERT_EQ(to_string(*expected), to_string(*actual));
+            break;
+#endif
         default:
             ASSERT_TRUE(false) << "Unsupported input message content";
     }
@@ -866,6 +872,20 @@ static void compare(const closeChat &actual, const closeChat &expected)
     COMPARE(chat_id_);
 }
 
+static void compare(const getMapThumbnailFile &actual, const getMapThumbnailFile &expected)
+{
+    COMPARE(location_ != nullptr);
+    if (expected.location_) {
+        COMPARE(location_->latitude_);
+        COMPARE(location_->longitude_);
+    }
+    COMPARE(zoom_);
+    COMPARE(width_);
+    COMPARE(height_);
+    COMPARE(scale_);
+    COMPARE(chat_id_);
+}
+
 static void compare(const getMessageAddedReactions &actual, const getMessageAddedReactions &expected)
 {
     COMPARE(chat_id_);
@@ -959,6 +979,7 @@ static void compareRequests(const Function &actual, const Function &expected,
         C(openChat)
         C(getChat)
         C(closeChat)
+        C(getMapThumbnailFile)
         C(getMessageAddedReactions)
         case editMessageMedia::ID:
             compare(static_cast<const editMessageMedia &>(actual), static_cast<const editMessageMedia &>(expected),
@@ -972,6 +993,18 @@ static void compareRequests(const Function &actual, const Function &expected,
             compare(static_cast<const editMessageText &>(actual), static_cast<const editMessageText &>(expected),
                     m_inputPhotoPaths);
             break;
+        case getMessages::ID:
+            ASSERT_EQ(to_string(expected), to_string(actual));
+            break;
+#if TDLIB_API_POLL_MEDIA
+        // Nothing in them made up on the way: all of each
+        case setPollAnswer::ID:
+        case stopPoll::ID:
+        case addPollOption::ID:
+        case deletePollOption::ID:
+            ASSERT_EQ(to_string(expected), to_string(actual));
+            break;
+#endif
         default: ASSERT_TRUE(false) << "Unsupported request " << requestToString(actual);
     }
 }
@@ -1743,6 +1776,28 @@ object_ptr<updateMessageContent> makeUpdateMessageContent(std::int64_t chatId, s
     result->chat_id_     = chatId;
     result->message_id_  = messageId;
     result->new_content_ = std::move(content);
+    return result;
+}
+
+object_ptr<updateNewMessage> makeUpdateNewMessage(object_ptr<message> &&message)
+{
+    auto result      = make_object<updateNewMessage>();
+    result->message_ = std::move(message);
+    return result;
+}
+
+object_ptr<updateChatLastMessage> makeUpdateChatLastMessage(std::int64_t chatId, object_ptr<message> &&lastMessage)
+{
+    auto result           = make_object<updateChatLastMessage>();
+    result->chat_id_      = chatId;
+    result->last_message_ = std::move(lastMessage);
+    return result;
+}
+
+object_ptr<messageSticker> makeMessageSticker(object_ptr<sticker> &&sticker)
+{
+    auto result      = make_object<messageSticker>();
+    result->sticker_ = std::move(sticker);
     return result;
 }
 
