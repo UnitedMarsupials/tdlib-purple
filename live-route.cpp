@@ -14,7 +14,10 @@ static std::map<std::string, std::vector<RoutePoint>> g_routeHistories;
 
 void setLiveRouteHistory(const std::string &name, std::vector<RoutePoint> points)
 {
+    const bool any = !points.empty();
     g_routeHistories[name] = std::move(points);
+    if (any)
+        liveRouteUpdated(name);
 }
 
 std::vector<RoutePoint> getLiveRoutePoints(const std::string &name)
@@ -37,11 +40,19 @@ std::vector<RoutePoint> getLiveRoutePoints(const std::string &name)
 
 bool getLiveRouteEnd(const std::string &name, time_t &when)
 {
-    std::vector<RoutePoint> points = getLiveRoutePoints(name);
+    // Asked for with each point, so without putting them all together: what the history has that is
+    // left to memory, logged in this session, is there too
+    bool any = false;
     when = 0;
-    for (const RoutePoint &point: points)
-        when = std::max(when, point.when);
-    return !points.empty();
+    for (const auto *routes: {&g_routeHistories, &g_memoryRoutes}) {
+        auto route = routes->find(name);
+        if (route == routes->end())
+            continue;
+        any = any || !route->second.empty();
+        for (const RoutePoint &point: route->second)
+            when = std::max(when, point.when);
+    }
+    return any;
 }
 
 static void forgetPoints(const std::string &namePrefix)
@@ -406,10 +417,12 @@ void liveRouteUpdated(const std::string &name)
         answer(waiting);
 }
 
-void addLiveRoutePoint(const std::string &name, double latitude, double longitude, time_t when)
+RoutePoint addLiveRoutePoint(const std::string &name, double latitude, double longitude, time_t when)
 {
-    g_memoryRoutes[name].push_back({fmt::format("{:.6f}", latitude), fmt::format("{:.6f}", longitude), when});
+    RoutePoint point{fmt::format("{:.6f}", latitude), fmt::format("{:.6f}", longitude), when};
+    g_memoryRoutes[name].push_back(point);
     liveRouteUpdated(name);
+    return point;
 }
 
 void forgetLiveRoutes(const std::string &namePrefix)
@@ -464,8 +477,9 @@ void liveRouteUpdated(const std::string &)
 {
 }
 
-void addLiveRoutePoint(const std::string &, double, double, time_t)
+RoutePoint addLiveRoutePoint(const std::string &, double, double, time_t)
 {
+    return {};
 }
 
 void forgetLiveRoutes(const std::string &namePrefix)

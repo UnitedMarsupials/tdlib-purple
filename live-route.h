@@ -30,10 +30,10 @@ std::string serveLiveRoute(const std::string &name);
 void liveRouteUpdated(const std::string &name);
 
 // A point of a way, kept in memory, in the order the points came, gone with the plugin. Pages waiting
-// for one are answered.
-void addLiveRoutePoint(const std::string &name, double latitude, double longitude, time_t when);
+// for one are answered. Given back as kept.
+RoutePoint addLiveRoutePoint(const std::string &name, double latitude, double longitude, time_t when);
 // What the way had before memory did, as read from where it was kept: charted first, those as late
-// as memory's first point or later left to memory
+// as memory's first point or later left to memory. Pages waiting for points are answered.
 void setLiveRouteHistory(const std::string &name, std::vector<RoutePoint> points);
 // Whether the way has points, and when its last one was, if it does
 bool getLiveRouteEnd(const std::string &name, time_t &when);

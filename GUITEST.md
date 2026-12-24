@@ -850,7 +850,9 @@ minute or two.
   Pidgin is restarted, "(route)" still opens it, the way before the restart read from the log.
   Log: `Serving routes on 127.0.0.1:<port>`, and `<n> logged points of live location <id>` as
   it is read. The log's notices of moves have `<!--tdlib-route <id> lat,lon,time ...-->` in
-  them, with every point since the notice before, the tab showing none of it.
+  them, with every point since the notice before, the tab showing none of it. Quit Pidgin within
+  the minute after a notice, the location having moved since: the log ends with a line "Live
+  location: ..." with the points since, before Pidgin's own that the chat was left, if any.
   With a GPX program as the desktop's handler of `application/gpx+xml` (`xdg-mime default
   gpsprune.desktop application/gpx+xml`), "in GpsPrune" follows "route", opening the way so far
   in it, from `live-locations/<chat>-<message>.gpx` in the account's folder, written as it is

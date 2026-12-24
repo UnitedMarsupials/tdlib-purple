@@ -82,7 +82,9 @@ void findData(RemovalPlan &plan)
         std::string path = plan.databaseDirectory + G_DIR_SEPARATOR_S + name;
         Kind        kind = Kind::Database;
         if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) && !g_file_test(path.c_str(), G_FILE_TEST_IS_SYMLINK))
-            kind = (std::find_if(std::begin(MediaFolders), std::end(MediaFolders), [name](const char *media) {
+            // Live locations' ways, written for other programs, are of the logs, where they are kept
+            kind = !strcmp(name, "live-locations") ? Kind::Logs :
+                   (std::find_if(std::begin(MediaFolders), std::end(MediaFolders), [name](const char *media) {
                        return !strcmp(media, name);
                    }) != std::end(MediaFolders))
                        ? Kind::Media

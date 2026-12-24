@@ -119,6 +119,17 @@ TEST(LiveRoute, Served)
     EXPECT_TRUE(waiting.done);
     EXPECT_EQ("[[50.450000,30.520000],[50.460000,30.530000]]", body(waiting.reply));
 
+    // ...or until those from before are read back
+    Request history;
+    startRequest(history, url + "points?after=2");
+    turnLoop(history, 300);
+    EXPECT_FALSE(history.done);
+    setLiveRouteHistory(walk, {{"50.440000", "30.510000", 900}});
+    turnLoop(history, 5000);
+    EXPECT_TRUE(history.done);
+    EXPECT_EQ("[[50.440000,30.510000],[50.450000,30.520000],[50.460000,30.530000]]", body(history.reply));
+    setLiveRouteHistory(walk, {});
+
     // Another route has an address of its own, which the first one's does not reach
     const std::string drive = "/account/drive";
     addLiveRoutePoint(drive, 48.85, 2.35, 1000);

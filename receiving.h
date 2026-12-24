@@ -38,11 +38,14 @@ std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messag
 bool writeLiveTrack(PurpleAccount *account, ChatId chatId, MessageId messageId, std::string &path);
 // The way as logged before, read once, for it to be charted whole
 void loadLoggedRoute(TdAccountData &account, ChatId chatId, MessageId messageId);
-// Points of the account's ways not logged yet, written to the logs, as the account disconnects
+// Points of the account's ways not logged yet, or of all accounts' if null, written to the logs, as
+// the account disconnects or Pidgin quits
 void logUnloggedRoutes(PurpleAccount *account);
 // The log a closed conversation's ways went to let go as it opens: its own log begins later, and the
 // logs read back are chosen by when they began
 void routeConversationOpened(PurpleConversation *conv);
+// A conversation is closing: its ways' points not logged yet are, or let go, by its own logging switch
+void routeConversationClosing(PurpleConversation *conv);
 // A live location's way, from memory and the file written for the program, wiped as its message is
 // from the log, by request, its page's address leading nowhere from then on; or all the ways of a
 // chat whose traces are wiped

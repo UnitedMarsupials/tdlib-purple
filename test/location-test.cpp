@@ -392,6 +392,48 @@ TEST_F(LocationTest, LiveRouteLoggedOnDisconnect)
     wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
+// ...and as Pidgin quits, before its chats are logged no more
+TEST_F(LocationTest, LiveRouteLoggedAsPidginQuits)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    emitSignal("quitting");
+    prpl.discardEvents();
+    std::vector<std::string> logged = takeLoggedMessages();
+    if (canChartLiveRoutes())
+        EXPECT_EQ(std::vector<std::string>({"50.450200"}), getLatitudes(getLoggedPoints(logged, 7)));
+    // Once
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// Points not logged yet as their conversation is closed go by its own switch, not by what Pidgin
+// logs of others: logged at once, or not at all
+TEST_F(LocationTest, LiveRouteOfConversationClosed)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    for (bool logging: {false, true}) {
+        setLoggingPreferred(!logging);
+        PurpleConversation *conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(0).c_str());
+        purple_conversation_set_logging(conv, TRUE);
+        tgl.update(makeUpdateMessageContent(chatIds[0], logging ? 8 : 7,
+                                            makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+        purple_conversation_set_logging(conv, logging);
+        purple_conversation_destroy(conv);
+        EXPECT_EQ((logging && canChartLiveRoutes()) ? 1u : 0u, takeLoggedMessages().size());
+    }
+    setLoggingPreferred(true);
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
 // Lines of a closed conversation's ways go to one log, until the conversation is opened, when its own
 // log begins: the next ones go to a log begun later still, as the logs read back are picked by when
 // they began. Not after logging is turned off, the log kept or not.

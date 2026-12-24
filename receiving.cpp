@@ -244,9 +244,9 @@ static void getChatConversationName(TdAccountData &account, const td::td_api::ch
         name = getPurpleChatName(chat);
 }
 
-// The way as logged before this session, from when its message was sent, if known, or all of it: a
-// live location may be shared for ever
-// its first point here: read once, charted before the points that come in it
+// The way as logged before this session, from when its message was sent, if known, or else from all of
+// the log, as a live location may be shared for ever: read once, charted before the points that come
+// in this session
 static void loadLoggedRoute(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId,
                             time_t sentAt)
 {
@@ -268,16 +268,17 @@ void loadLoggedRoute(TdAccountData &account, ChatId chatId, MessageId messageId)
 }
 
 // For the log alone: in the conversation, if open, which shows nothing of it; else in a log of its own,
-// kept open while the account is connected, if a tab opened now would log
-static void writeRouteLine(const UnloggedRoute &route, const std::string &html)
+// kept open while the account is connected, if a tab opened now would log, or the one closing did
+static void writeRouteLine(const UnloggedRoute &route, const std::string &html, bool closing)
 {
-    PurpleConversation *conv = purple_find_conversation_with_account(route.type, route.conversation.c_str(),
-                                                                     route.account);
+    PurpleConversation *conv = closing ? nullptr
+                                       : purple_find_conversation_with_account(route.type, route.conversation.c_str(),
+                                                                               route.account);
     auto key = std::make_pair(route.account, std::to_string(route.type) + " " + route.conversation);
     auto log = g_routeLogs.find(key);
     // One begun while the conversation was closed is done with once it is open, or logging is off
-    bool logging = purple_prefs_get_bool((route.type == PURPLE_CONV_TYPE_CHAT) ? "/purple/logging/log_chats"
-                                                                               : "/purple/logging/log_ims");
+    bool logging = closing || purple_prefs_get_bool((route.type == PURPLE_CONV_TYPE_CHAT)
+                                                    ? "/purple/logging/log_chats" : "/purple/logging/log_ims");
     if ((conv || !logging) && (log != g_routeLogs.end())) {
         purple_log_free(log->second);
         g_routeLogs.erase(log);
@@ -332,30 +333,52 @@ static std::string takeUnloggedRoute(PurpleAccount *account, ChatId chatId, Mess
 
 // A line of the log alone, with the place the way is at and its points not logged yet, as no notice
 // takes them
-static void logUnloggedRoute(const std::string &name, const std::string &place)
+static void logUnloggedRoute(const std::string &name, const std::string &place, bool closing = false)
 {
     auto it = g_unloggedRoutes.find(name);
     if (it == g_unloggedRoutes.end())
         return;
-    writeRouteLine(it->second, place + makeLoggedRoute(it->second.messageId, it->second.points));
+    writeRouteLine(it->second, place + makeLoggedRoute(it->second.messageId, it->second.points),
+                   closing);
     g_unloggedRoutes.erase(it);
+}
+
+// ...the place being the last of the points
+static void logRouteWithLastPlace(const std::string &name, bool closing)
+{
+    const RoutePoint    &last = g_unloggedRoutes[name].points.back();
+    td::td_api::location place;
+    place.latitude_  = g_ascii_strtod(last.latitude.c_str(), nullptr);
+    place.longitude_ = g_ascii_strtod(last.longitude.c_str(), nullptr);
+    logUnloggedRoute(name, formatMessage(_("Live location: {}"), makeLocationLink(place)), closing);
+}
+
+void routeConversationClosing(PurpleConversation *conv)
+{
+    std::vector<std::string> names;
+    for (const auto &route: g_unloggedRoutes)
+        if ((route.second.account == purple_conversation_get_account(conv)) &&
+            (route.second.type == purple_conversation_get_type(conv)) &&
+            (route.second.conversation == purple_conversation_get_name(conv)))
+            names.push_back(route.first);
+    // By now libpurple does not find it any more
+    for (const std::string &name: names)
+        if (purple_conversation_is_logging(conv))
+            logRouteWithLastPlace(name, true);
+        else
+            g_unloggedRoutes.erase(name);
 }
 
 void logUnloggedRoutes(PurpleAccount *account)
 {
     std::vector<std::string> names;
     for (const auto &route: g_unloggedRoutes)
-        if (route.second.account == account)
+        if (!account || (route.second.account == account))
             names.push_back(route.first);
-    for (const std::string &name: names) {
-        const RoutePoint &last  = g_unloggedRoutes[name].points.back();
-        td::td_api::location place;
-        place.latitude_  = g_ascii_strtod(last.latitude.c_str(), nullptr);
-        place.longitude_ = g_ascii_strtod(last.longitude.c_str(), nullptr);
-        logUnloggedRoute(name, formatMessage(_("Live location: {}"), makeLocationLink(place)));
-    }
+    for (const std::string &name: names)
+        logRouteWithLastPlace(name, false);
     for (auto it = g_routeLogs.begin(); it != g_routeLogs.end();)
-        if (it->first.first == account) {
+        if (!account || (it->first.first == account)) {
             purple_log_free(it->second);
             it = g_routeLogs.erase(it);
         } else
@@ -388,7 +411,7 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
     if (shown && last && (when <= last))
         return;
     g_lastObserved[name] = std::max(last, when);
-    addLiveRoutePoint(name, location.location->latitude_, location.location->longitude_, when);
+    RoutePoint point = addLiveRoutePoint(name, location.location->latitude_, location.location->longitude_, when);
     if (!logsChat(account, *chat) || !logMarkersEnabled())
         return;
     UnloggedRoute &route = g_unloggedRoutes[name];
@@ -397,7 +420,7 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
         route.messageId = messageId;
         getChatConversationName(account, *chat, route.type, route.conversation);
     }
-    route.points.push_back(getLiveRoutePoints(name).back());
+    route.points.push_back(std::move(point));
     // A message shown has its notices take them; one not shown, a line of the log alone
     if (!account.findShownMessage(chatId, messageId) &&
         (isStoppedLiveLocation(location) || (when - route.points.front().when >= LIVE_LOCATION_MOVE_INTERVAL)))

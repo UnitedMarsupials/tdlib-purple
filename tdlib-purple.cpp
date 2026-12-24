@@ -583,6 +583,8 @@ static void conversationCreated(PurpleConversation *conv, void *data)
 static void deletingConversation(PurpleConversation *conv, void *data)
 {
     PurpleAccount  *account  = purple_conversation_get_account(conv);
+    if (account == data)
+        routeConversationClosing(conv);
     PurpleTdClient *tdClient = (account == data) && !tracksShownConversations() ? getTdClient(account) : nullptr;
     if (tdClient)
         tdClient->conversationShown(conv, false);
@@ -1811,6 +1813,8 @@ static void unregisterMessageLinks()
 static void quitting(void *)
 {
     pidginUiQuitting();
+    // What still waits to be logged is, while it can be
+    logUnloggedRoutes(nullptr);
     for (GList *item = purple_get_chats(); item; item = item->next) {
         PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
         if (isOurConversation(conv))
