@@ -61,6 +61,14 @@ Quit Pidgin with a tab or two of Telegram chats open, and start it again.
 
 Since: 0.9.6, whose focus hook GLib refused, so that no tab was known to be shown.
 
+Have one of them, all read, with a reply among its last fifty messages to a message much older, its
+tab not the one in front.
+
+* Its tab's title stays in its usual colour, not marked as having something new.
+
+Since: the messages after such a reply, shown a moment later while the older one was fetched, marked
+the tab.
+
 ### S2. No disconnect notice after a restart
 
 Quit Pidgin with a group's tab open, start it, and open the tab.

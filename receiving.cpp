@@ -3257,11 +3257,23 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
 
 void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account)
 {
+    std::set<ChatId> redrawnChats;
     for (IncomingMessage &readyMessage: messages) {
         if (!readyMessage.message) continue;
         const td::td_api::chat *chat = account.getChat(getChatId(*readyMessage.message));
-        if (chat)
-            showMessage(*chat, readyMessage, account);
+        if (!chat)
+            continue;
+        if (readyMessage.messageInfo.redrawn)
+            redrawnChats.insert(getId(*chat));
+        showMessage(*chat, readyMessage, account);
+    }
+    // Shown again, the messages already read are no news, as Pidgin takes them to be: those shown
+    // later than the rest of their tab too, as while what one replies to is fetched
+    for (ChatId chatId: redrawnChats) {
+        const td::td_api::chat *chat = account.getChat(chatId);
+        PurpleConversation     *conv = findMessageConversation(account, chatId);
+        if (conv && chat && !chat->unread_count_)
+            clearUnseen(conv);
     }
 }
 
@@ -5288,9 +5300,6 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
     // Its first message shown, scrolling up looks for none before it, nor refills the tab with less
     if (redraw.start && !trimmedTop)
         account.historyComplete.insert(redraw.chatId.value());
-    // Shown again, the messages already read are no news, as Pidgin takes them to be
-    if (conv && chat && !chat->unread_count_)
-        clearUnseen(conv);
     // Opened: at the first unread, if any. Gone further back: what was at the top stays there,
     // unless all of it was in view, the end then staying in view too, as Pidgin keeps it.
     if (redraw.mode == RedrawMode::Opening) {
