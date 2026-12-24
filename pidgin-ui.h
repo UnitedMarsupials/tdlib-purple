@@ -68,6 +68,9 @@ public:
     ~MessageMarkScope();
     MessageMarkScope(const MessageMarkScope &) = delete;
     MessageMarkScope &operator=(const MessageMarkScope &) = delete;
+    // The message, written anew, was edited before, as one a tab is filled with: the note goes after
+    // its text, if it is text the change from the version before, if its words are known, marked
+    void setEdited(const std::string &editNote, bool isText, const std::string &wordsBefore);
 #ifndef NoPidgin
 private:
     bool m_active = false; // not if another scope is already in effect, or there is no Pidgin

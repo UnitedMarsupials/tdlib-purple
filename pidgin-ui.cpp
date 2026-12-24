@@ -285,6 +285,7 @@ struct MessageBeingWritten {
     bool                anew      = false; // the whole message, not a part coming later
     std::string         editNote;
     bool                markChanges = false; // its text, words added and removed marked
+    std::string         wordsBefore;         // of the version before, of a message written anew
     bool                bodyMarked = false;
     bool                extending  = false; // a part coming after the message was shown
     bool                hidden     = false; // past the end of what the tab shows, taken out once written
@@ -497,6 +498,24 @@ static std::string markEditedText(GtkIMHtml *imhtml, const GtkTextIter &body, co
     return formatEditedText(imhtml, *edited);
 }
 
+// The text of a message written anew, edited before, as an edit shown in its place would leave it
+static std::string formatEditedBefore(GtkIMHtml *imhtml, const char *html)
+{
+    if (!g_messageBeingWritten->markChanges)
+        return html + g_messageBeingWritten->editNote;
+    EditedText *edited = new EditedText;
+    edited->html     = html;
+    edited->editNote = g_messageBeingWritten->editNote;
+    // Kept with none known too, for the next edit to be marked against the text alone
+    edited->previous = g_messageBeingWritten->wordsBefore.empty()
+                       ? getHtmlWords(edited->html)
+                       : getWordsBefore(edited->html, g_messageBeingWritten->wordsBefore);
+    p_g_object_set_data_full(reinterpret_cast<GObject *>(imhtml->text_buffer),
+                             getEditedTextKey(g_messageBeingWritten->messageId).c_str(), edited,
+                             [](gpointer data) { delete static_cast<EditedText *>(data); });
+    return formatEditedText(imhtml, *edited) + edited->editNote;
+}
+
 // A part of the message written over its earlier version: the first replaces all of its text,
 // header aside; the next ones follow it
 static void replaceBody(PurpleConversation *conv, const char *html)
@@ -615,9 +634,11 @@ static gboolean displayingMessage(PurpleAccount *account, const char *, char **m
         return TRUE;
     }
     if (!g_messageBeingWritten->bodyMarked) {
-        gchar *marked = g_strconcat(BODY_MARKER, *message, nullptr);
+        GtkIMHtml  *imhtml = getIMHtml(conv);
+        std::string text   = (imhtml && !g_messageBeingWritten->editNote.empty())
+                             ? formatEditedBefore(imhtml, *message) : *message;
         g_free(*message);
-        *message = marked;
+        *message = g_strdup((BODY_MARKER + text).c_str());
     }
     return FALSE;
 }
@@ -923,6 +944,15 @@ MessageMarkScope::~MessageMarkScope()
             removeMessage(conv, g_messageBeingWritten->messageId);
         delete g_messageBeingWritten;
         g_messageBeingWritten = nullptr;
+    }
+}
+
+void MessageMarkScope::setEdited(const std::string &editNote, bool isText, const std::string &wordsBefore)
+{
+    if (m_active && !g_messageBeingWritten->replacing) {
+        g_messageBeingWritten->editNote    = editNote;
+        g_messageBeingWritten->markChanges = isText;
+        g_messageBeingWritten->wordsBefore = wordsBefore;
     }
 }
 
@@ -2600,9 +2630,11 @@ bool canMarkChanges(PurpleConversation *conv, MessageId messageId, bool &marked)
     GtkTextIter    body, end;
     EditedText    *edited = (buffer && getBody(buffer, messageId, body, end)) ? getEditedText(buffer, messageId)
                                                                             : nullptr;
-    if (edited)
-        marked = edited->marked;
-    return edited;
+    // With no words changed, as of only the formatting, or not known, there is nothing to mark
+    if (!edited || (edited->previous == getHtmlWords(edited->html)))
+        return false;
+    marked = edited->marked;
+    return true;
 }
 
 void setChangesMarked(PurpleConversation *conv, MessageId messageId, bool marked)
@@ -5482,6 +5514,10 @@ MessageMarkScope::MessageMarkScope(MessageId, const char *, bool, bool)
 }
 
 MessageMarkScope::~MessageMarkScope()
+{
+}
+
+void MessageMarkScope::setEdited(const std::string &, bool, const std::string &)
 {
 }
 
