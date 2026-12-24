@@ -90,15 +90,13 @@ static std::string body(const std::string &reply)
 TEST(LiveRoute, Served)
 {
     EXPECT_TRUE(canChartLiveRoutes());
-    gchar *dir = g_build_filename(g_get_tmp_dir(), "live-route-test-XXXXXX", nullptr);
-    ASSERT_NE(nullptr, g_mkdtemp(dir));
-    std::string gpx = std::string(dir) + "/walk.gpx";
-    ASSERT_TRUE(appendTrackPoint(gpx, 50.45, 30.52, 1000));
+    const std::string walk = "/account/walk";
+    addLiveRoutePoint(walk, 50.45, 30.52, 1000);
 
-    std::string url = serveLiveRoute(gpx);
+    std::string url = serveLiveRoute(walk);
     ASSERT_EQ(0u, url.find("http://127.0.0.1:"));
-    // The same file, the same page
-    EXPECT_EQ(url, serveLiveRoute(gpx));
+    // The same way, the same page
+    EXPECT_EQ(url, serveLiveRoute(walk));
 
     std::string page = get(url);
     EXPECT_EQ(0u, page.find("HTTP/1.0 200")) << page.substr(0, 40);
@@ -106,37 +104,50 @@ TEST(LiveRoute, Served)
     EXPECT_NE(std::string::npos, page.find("<title>Route</title>"));
     EXPECT_EQ("[[50.450000,30.520000]]", body(get(url + "points?after=0")));
 
-    // Nothing to be had under another token, or by a file's name
+    // Nothing to be had under another token, or by a way's name
     std::string base = url.substr(0, url.find('/', strlen("http://127.0.0.1:")));
     EXPECT_EQ(0u, get(base + "/wrong/").find("HTTP/1.0 404"));
-    EXPECT_EQ(0u, get(url + "../../etc/passwd").find("HTTP/1.0 404"));
+    EXPECT_EQ(0u, get(url + "../../account/walk").find("HTTP/1.0 404"));
 
     // Held until a point is added
     Request waiting;
     startRequest(waiting, url + "points?after=1");
     turnLoop(waiting, 300);
     EXPECT_FALSE(waiting.done);
-    ASSERT_TRUE(appendTrackPoint(gpx, 50.46, 30.53, 1060));
-    liveRouteUpdated(gpx);
+    addLiveRoutePoint(walk, 50.46, 30.53, 1060);
     turnLoop(waiting, 5000);
     EXPECT_TRUE(waiting.done);
     EXPECT_EQ("[[50.450000,30.520000],[50.460000,30.530000]]", body(waiting.reply));
 
+    // ...or until those from before are read back
+    Request history;
+    startRequest(history, url + "points?after=2");
+    turnLoop(history, 300);
+    EXPECT_FALSE(history.done);
+    setLiveRouteHistory(walk, {{"50.440000", "30.510000", 900}});
+    turnLoop(history, 5000);
+    EXPECT_TRUE(history.done);
+    EXPECT_EQ("[[50.440000,30.510000],[50.450000,30.520000],[50.460000,30.530000]]", body(history.reply));
+    // One left out, as no earlier than memory's first, is not its end either
+    time_t walkEnd = 0;
+    setLiveRouteHistory(walk, {{"50.440000", "30.510000", 2000}});
+    EXPECT_TRUE(getLiveRouteEnd(walk, walkEnd));
+    EXPECT_EQ(1060, walkEnd);
+    setLiveRouteHistory(walk, {});
+
     // Another route has an address of its own, which the first one's does not reach
-    std::string other = std::string(dir) + "/drive.gpx";
-    ASSERT_TRUE(appendTrackPoint(other, 48.85, 2.35, 1000));
-    std::string otherUrl = serveLiveRoute(other);
+    const std::string drive = "/account/drive";
+    addLiveRoutePoint(drive, 48.85, 2.35, 1000);
+    std::string otherUrl = serveLiveRoute(drive);
     EXPECT_NE(url, otherUrl);
     EXPECT_EQ("[[48.850000,2.350000]]", body(get(otherUrl + "points?after=0")));
     EXPECT_EQ("[[50.450000,30.520000],[50.460000,30.530000]]", body(get(url + "points?after=0")));
-    g_remove(other.c_str());
 
-    // A route with points in its file from before, and this session's in memory, logged or not, in the
-    // order they came, two of them in the same second: one route, the file's first
-    std::string mixed = std::string(dir) + "/mixed.gpx";
-    ASSERT_TRUE(appendTrackPoint(mixed, 40.69, -73.99, 800));
+    // A route with points logged before, and this session's in memory, in the order they came, two of
+    // them in the same second: the logged ones from memory's first on left to memory
+    const std::string mixed = "/account/mixed";
+    setLiveRouteHistory(mixed, {{"40.690000", "-73.990000", 800}, {"40.710000", "-74.010000", 1000}});
     addLiveRoutePoint(mixed, 40.70, -74.00, 900);
-    ASSERT_TRUE(appendTrackPoint(mixed, 40.71, -74.01, 1000));
     addLiveRoutePoint(mixed, 40.71, -74.01, 1000);
     addLiveRoutePoint(mixed, 40.72, -74.02, 1000);
     addLiveRoutePoint(mixed, 40.71, -74.01, 1100);
@@ -146,11 +157,38 @@ TEST(LiveRoute, Served)
     time_t end = 0;
     EXPECT_TRUE(getLiveRouteEnd(mixed, end));
     EXPECT_EQ(1100, end);
-    forgetLiveRoutes(mixed);
-    g_remove(mixed.c_str());
 
+    // Those of the account forgotten together
+    forgetLiveRoutes("/account/");
+    EXPECT_FALSE(getLiveRouteEnd(mixed, end));
+    EXPECT_FALSE(getLiveRouteEnd(walk, end));
+    EXPECT_EQ(0u, get(url + "points?after=0").find("HTTP/1.0 404"));
     stopLiveRoutes();
-    g_remove(gpx.c_str());
+}
+
+// The way written for the desktop's program for GPS tracks, whole, for the user alone
+TEST(GpxTrack, Written)
+{
+    gchar *dir = g_build_filename(g_get_tmp_dir(), "gpx-track-test-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, g_mkdtemp(dir));
+    std::string path = std::string(dir) + "/new/walk.gpx";
+    ASSERT_TRUE(writeTrack(path, {{"50.450000", "30.520000", 1000}, {"50.460000", "30.530000", 1060}}));
+    gchar *data = nullptr;
+    ASSERT_TRUE(g_file_get_contents(path.c_str(), &data, nullptr, nullptr));
+    EXPECT_STREQ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                 "<gpx version=\"1.1\" creator=\"tdlib-purple\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
+                 "<trk><trkseg>\n"
+                 "<trkpt lat=\"50.450000\" lon=\"30.520000\"><time>1970-01-01T00:16:40Z</time></trkpt>\n"
+                 "<trkpt lat=\"50.460000\" lon=\"30.530000\"><time>1970-01-01T00:17:40Z</time></trkpt>\n"
+                 "</trkseg></trk>\n</gpx>\n", data);
+    g_free(data);
+    GStatBuf status;
+    ASSERT_EQ(0, g_stat(path.c_str(), &status));
+    EXPECT_EQ(0600u, status.st_mode & 0777);
+    g_remove(path.c_str());
+    gchar *made = g_path_get_dirname(path.c_str());
+    g_rmdir(made);
+    g_free(made);
     g_rmdir(dir);
     g_free(dir);
 }
@@ -167,7 +205,7 @@ TEST(LiveRoute, SqlcipherFirst)
 TEST(LiveRoute, NotBuilt)
 {
     EXPECT_FALSE(canChartLiveRoutes());
-    EXPECT_EQ("", serveLiveRoute("/nowhere.gpx"));
+    EXPECT_EQ("", serveLiveRoute("/nowhere"));
 }
 
 #endif

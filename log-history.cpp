@@ -87,6 +87,20 @@ static std::vector<std::string> splitLoggedLines(const std::string &content)
     return logged;
 }
 
+static const char LOGGED_ROUTE_START[] = "<!--tdlib-route ";
+static const char LOGGED_ROUTE_END[]   = "-->";
+
+// The log's alone: Pidgin's tab shows the text of comments
+static void removeLoggedRoutes(std::string &html)
+{
+    for (size_t start = 0; (start = html.find(LOGGED_ROUTE_START, start)) != std::string::npos; ) {
+        size_t end = html.find(LOGGED_ROUTE_END, start);
+        if (end == std::string::npos)
+            break;
+        html.erase(start, end + sizeof(LOGGED_ROUTE_END) - 1 - start);
+    }
+}
+
 std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logStart)
 {
     std::vector<LoggedLine> lines;
@@ -131,6 +145,7 @@ std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logS
             }
         }
         unmarkLogOnly(html);
+        removeLoggedRoutes(html);
         takeEditMarkers(html, &line.edit);
         line.html = std::move(html);
         lines.push_back(std::move(line));
@@ -207,6 +222,71 @@ static void loadHiddenImages(LoggedLine &line)
     }
 }
 
+std::string makeLoggedRoute(MessageId messageId, const std::vector<RoutePoint> &points)
+{
+    if (points.empty())
+        return std::string();
+    std::string comment = LOGGED_ROUTE_START + std::to_string(messageId.value());
+    for (const RoutePoint &point: points)
+        comment += " " + point.latitude + "," + point.longitude + "," + std::to_string(int64_t(point.when));
+    return comment + LOGGED_ROUTE_END;
+}
+
+void parseLoggedRoute(const std::string &content, MessageId messageId, std::vector<RoutePoint> &points)
+{
+    std::string start = LOGGED_ROUTE_START + std::to_string(messageId.value()) + " ";
+    for (size_t at = content.find(start); at != std::string::npos; at = content.find(start, at + 1)) {
+        size_t end = content.find(LOGGED_ROUTE_END, at);
+        if (end == std::string::npos)
+            break;
+        gchar **fields = g_strsplit(content.substr(at + start.size(), end - at - start.size()).c_str(), " ", -1);
+        for (gchar **field = fields; *field; field++) {
+            gchar **parts = g_strsplit(*field, ",", 3);
+            if (parts[0] && parts[1] && parts[2] && *parts[0] && *parts[1])
+                points.push_back({parts[0], parts[1], time_t(g_ascii_strtoll(parts[2], nullptr, 10))});
+            g_strfreev(parts);
+        }
+        g_strfreev(fields);
+    }
+}
+
+// The logs that may have lines from since on, newest first: those begun since then, and the one
+// before, which may go on past it. Only logs in HTML.
+static std::vector<PurpleLog *> getLogsSince(GList *logs, time_t since)
+{
+    std::vector<PurpleLog *> used;
+    for (GList *item = logs; item; item = item->next) {
+        PurpleLog *log = static_cast<PurpleLog *>(item->data);
+        if (log->logger && log->logger->id && !strcmp(log->logger->id, "html"))
+            used.push_back(log);
+        if (log->time < since)
+            break;
+    }
+    return used;
+}
+
+std::vector<RoutePoint> readLoggedRoute(PurpleAccount *account, PurpleConversationType type, const char *name,
+                                        MessageId messageId, time_t since)
+{
+    std::vector<RoutePoint> points;
+    GList *logs = purple_log_get_logs((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM, name,
+                                      account);
+    std::vector<PurpleLog *> used = getLogsSince(logs, since);
+    for (auto it = used.rbegin(); it != used.rend(); ++it) {
+        PurpleLogReadFlags flags;
+        char              *text = purple_log_read(*it, &flags);
+        if (text)
+            parseLoggedRoute(text, messageId, points);
+        g_free(text);
+    }
+    for (GList *item = logs; item; item = item->next)
+        purple_log_free(static_cast<PurpleLog *>(item->data));
+    g_list_free(logs);
+    purple_debug_misc(config::pluginId, "%zu logged points of live location %" G_GINT64_FORMAT "\n", points.size(),
+                      messageId.value());
+    return points;
+}
+
 bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *name)
 {
     return purple_log_get_total_size((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM, name,
@@ -218,16 +298,8 @@ std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversati
 {
     std::vector<LoggedLine> lines;
     PurpleLogType logType = (type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM;
-    // Newest first: those begun since then, and the one before, which may go on past it
     GList *logs = purple_log_get_logs(logType, name, account);
-    std::vector<PurpleLog *> used;
-    for (GList *item = logs; item; item = item->next) {
-        PurpleLog *log = static_cast<PurpleLog *>(item->data);
-        if (log->logger && log->logger->id && !strcmp(log->logger->id, "html"))
-            used.push_back(log);
-        if (log->time < since)
-            break;
-    }
+    std::vector<PurpleLog *> used = getLogsSince(logs, since);
     for (auto it = used.rbegin(); it != used.rend(); ++it) {
         PurpleLog                 *log   = *it;
         PurpleLogReadFlags         flags;

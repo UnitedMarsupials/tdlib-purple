@@ -2,6 +2,7 @@
 #define _LOG_HISTORY_H
 
 #include "identifiers.h"
+#include "live-route.h"
 #include <purple.h>
 #include <string>
 #include <vector>
@@ -39,5 +40,13 @@ std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversati
                                         time_t since);
 // Whether the conversation has been logged at all
 bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *name);
+
+// A live location's points, of its message, for the log alone: "<!--tdlib-route 15 lat,lon,time ...-->"
+std::string makeLoggedRoute(MessageId messageId, const std::vector<RoutePoint> &points);
+// Those a log's text has of the message, in the order they were logged, after what points has
+void parseLoggedRoute(const std::string &content, MessageId messageId, std::vector<RoutePoint> &points);
+// The live location's way, as the conversation's logs have it from since on; only logs in HTML
+std::vector<RoutePoint> readLoggedRoute(PurpleAccount *account, PurpleConversationType type, const char *name,
+                                        MessageId messageId, time_t since);
 
 #endif

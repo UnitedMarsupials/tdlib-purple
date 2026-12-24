@@ -806,6 +806,9 @@ static bool                     g_loggingPreferred = true;
 static int                      g_logTotalSize     = 1;
 static std::string               g_logContent;
 static time_t                    g_logStart         = 0;
+static std::string               g_olderLogContent;
+static time_t                    g_olderLogStart    = 0;
+static unsigned                  g_logsBegun        = 0;
 
 void purple_conversation_write(PurpleConversation *conv, const char *who,
 		const char *message, PurpleMessageFlags flags,
@@ -1036,6 +1039,13 @@ extern "C++" void clearConversationData()
     g_loggingPreferred = true;
     g_logTotalSize     = 1;
     g_logContent.clear();
+    g_olderLogContent.clear();
+    g_logsBegun = 0;
+}
+
+extern "C++" unsigned getLogsBegun()
+{
+    return g_logsBegun;
 }
 
 extern "C++" void setLoggingPreferred(bool logging)
@@ -2095,6 +2105,12 @@ extern "C++" void setLogContent(const std::string &content, time_t logStart)
     g_logStart   = logStart;
 }
 
+extern "C++" void setOlderLogContent(const std::string &content, time_t logStart)
+{
+    g_olderLogContent = content;
+    g_olderLogStart   = logStart;
+}
+
 static PurpleLogLogger g_htmlLogger = [] {
     PurpleLogLogger logger = {};
     logger.id = const_cast<char *>("html");
@@ -2107,7 +2123,13 @@ GList *purple_log_get_logs(PurpleLogType type, const char *name, PurpleAccount *
         return nullptr;
     PurpleLog *log = purple_log_new(type, name, account, nullptr, g_logStart, nullptr);
     log->logger = &g_htmlLogger;
-    return g_list_append(nullptr, log);
+    GList *logs = g_list_append(nullptr, log);
+    if (!g_olderLogContent.empty()) {
+        PurpleLog *older = purple_log_new(type, name, account, nullptr, g_olderLogStart, nullptr);
+        older->logger = &g_htmlLogger;
+        logs = g_list_append(logs, older);
+    }
+    return logs;
 }
 
 // Logged already, unless a test says not
@@ -2129,11 +2151,12 @@ char *purple_log_get_log_dir(PurpleLogType type, const char *name, PurpleAccount
                             nullptr);
 }
 
-char *purple_log_read(PurpleLog *, PurpleLogReadFlags *flags)
+char *purple_log_read(PurpleLog *log, PurpleLogReadFlags *flags)
 {
     if (flags)
         *flags = PurpleLogReadFlags(0);
-    return g_strdup(g_logContent.c_str());
+    bool older = !g_olderLogContent.empty() && (log->time == g_olderLogStart);
+    return g_strdup((older ? g_olderLogContent : g_logContent).c_str());
 }
 
 PurpleLog *purple_log_new(PurpleLogType type, const char *name, PurpleAccount *account,
@@ -2145,6 +2168,7 @@ PurpleLog *purple_log_new(PurpleLogType type, const char *name, PurpleAccount *a
     log->account = account;
     log->conv    = conv;
     log->time    = time;
+    g_logsBegun++;
     return log;
 }
 
