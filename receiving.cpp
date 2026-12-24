@@ -2431,7 +2431,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
     std::string   notice;
     bool          complete = true;
     if (getShownLocation(content, location) && (location.livePeriod != 0) && !isStoppedLiveLocation(location)) {
-        std::string link = makeLocationLink(*location.location);
+        std::string link = markEditVersion(makeLocationLink(*location.location));
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
             notice = formatMessage(_("The live location from {0} moved: {1}"), {sentAt, link});
@@ -2441,7 +2441,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
         notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id) +
                   takeUnloggedRoute(account.purpleAccount, getId(chat), messageInfo.id);
     } else if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
-        std::string link = makeLocationLink(*location.location);
+        std::string link = markEditVersion(makeLocationLink(*location.location));
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
             notice = formatMessage(_("The live location from {0} is no longer shared: {1}"), {sentAt, link});

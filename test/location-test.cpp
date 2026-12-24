@@ -414,6 +414,9 @@ TEST_F(LocationTest, LiveRouteLoggedWithNotices)
     std::vector<std::string> logged = takeLoggedMessages();
     ASSERT_EQ(1u, logged.size());
     EXPECT_NE(std::string::npos, logged[0].find("moved the live location"));
+    // Where it was is a version of the message, found by its marks in whatever language
+    EXPECT_NE(std::string::npos, logged[0].find("<!--tdlib-edit--><a href=\"file://geo:50.450200,30.523500\">"
+                                                "50.450200, 30.523500</a><!--/tdlib-edit-->"));
     std::vector<RoutePoint> points = getLoggedPoints(logged, messageId);
     if (!canChartLiveRoutes()) {
         EXPECT_TRUE(points.empty());
