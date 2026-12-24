@@ -228,6 +228,14 @@ std::string getDownloadXferPeerName(ChatId chatId,
                                     TdAccountData &account);
 
 void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdAccountData &account);
+// What a send's error means, when Telegram's own words for it say little; empty if nothing to add
+std::string explainSendError(const std::string &error);
+// A notice Telegram's servers send for a pop-up
+void showServiceNotification(const td::td_api::updateServiceNotification &notification, TdAccountData &account);
+#if TDLIB_API_FREEZE_STATE
+// The account frozen, usually over complaints, or no longer
+void updateFreezeState(const td::td_api::updateFreezeState &state, TdAccountData &account);
+#endif
 void updateChatConversation(PurpleConvChat *purpleChat, const td::td_api::basicGroupFullInfo &groupInfo,
                     const TdAccountData &account);
 void updateChatConversation(PurpleConvChat *purpleChat, const td::td_api::supergroupFullInfo &groupInfo,

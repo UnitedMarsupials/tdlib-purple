@@ -156,6 +156,9 @@ public:
     // The user's profile photos, newest first, as Telegram keeps them; none if it would not tell, or
     // took too long
     void fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done);
+    // The same, for their window of information, with their current photo downloaded small, to be
+    // shown there, as it is not for one who is not a buddy
+    void fetchInfoPhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done);
     // One of the user's profile photos at its full size, the current if no id is given, fetched
     // first if need be, as from its link
     void openUserPhoto(UserId userId, int64_t photoId = 0, FileUse use = FileUse::Open);
