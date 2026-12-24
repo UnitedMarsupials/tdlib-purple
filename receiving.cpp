@@ -4607,10 +4607,10 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         for (const GivenReaction &reaction: reactions)
             shownMessage.reactions.emplace(reaction.key, reaction.self);
         shownMessage.givers = getReactionGivers(message->interaction_info_.get());
-        // Drawn again, it keeps when a live location's move was last shown, by the minute
+        // Drawn again, it keeps when a live location's move was last shown, by the minute. The first
+        // waits its minute too: a phone may correct the place at once, before the message is logged.
         const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
-        if (earlier)
-            shownMessage.moved = earlier->moved;
+        shownMessage.moved = earlier ? earlier->moved : message->date_;
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 

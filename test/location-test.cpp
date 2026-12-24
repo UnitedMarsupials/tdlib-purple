@@ -291,6 +291,24 @@ TEST_F(LocationTest, MoveOfUnshownMessage)
     wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
+// The phone may correct the place as soon as it is shared: told a minute later, not before the
+// message itself is in the log, which waits for its map's picture
+TEST_F(LocationTest, LiveLocationMovedAsShared)
+{
+    loginWithOneContact();
+    tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, time(nullptr),
+                                            makeLocation(50.4501, 30.5234, 0, 28800, 28800))));
+    tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    tgl.reply(makeError(400, "No map"));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeLocation(50.4502, 30.5235, 0, 28800, 28800)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
 // A logged conversation's notices of a live location's moves have its points since the last notice,
 // for the log alone: those let be within the minute too
 TEST_F(LocationTest, LiveRouteLoggedWithNotices)
