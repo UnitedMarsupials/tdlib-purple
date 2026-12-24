@@ -87,6 +87,20 @@ static std::vector<std::string> splitLoggedLines(const std::string &content)
     return logged;
 }
 
+static const char LOGGED_ROUTE_START[] = "<!--tdlib-route ";
+static const char LOGGED_ROUTE_END[]   = "-->";
+
+// The log's alone: Pidgin's tab shows the text of comments
+static void removeLoggedRoutes(std::string &html)
+{
+    for (size_t start = 0; (start = html.find(LOGGED_ROUTE_START, start)) != std::string::npos; ) {
+        size_t end = html.find(LOGGED_ROUTE_END, start);
+        if (end == std::string::npos)
+            break;
+        html.erase(start, end + sizeof(LOGGED_ROUTE_END) - 1 - start);
+    }
+}
+
 std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logStart)
 {
     std::vector<LoggedLine> lines;
@@ -131,6 +145,7 @@ std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logS
             }
         }
         unmarkLogOnly(html);
+        removeLoggedRoutes(html);
         takeEditMarkers(html, &line.edit);
         line.html = std::move(html);
         lines.push_back(std::move(line));
@@ -206,9 +221,6 @@ static void loadHiddenImages(LoggedLine &line)
         from = start + replacement.size();
     }
 }
-
-static const char LOGGED_ROUTE_START[] = "<!--tdlib-route ";
-static const char LOGGED_ROUTE_END[]   = "-->";
 
 std::string makeLoggedRoute(MessageId messageId, const std::vector<RoutePoint> &points)
 {
