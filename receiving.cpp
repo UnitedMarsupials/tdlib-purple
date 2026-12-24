@@ -4655,10 +4655,12 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
         // taken this one's place
         ShownMessage *shownMessage = account.findShownMessage(edit.chatId, edit.messageId);
         if (shownMessage && (*shownMessage == edit.installed)) {
-            // Reactions are not the edit's to take back
+            // Reactions are not the edit's to take back, nor an edit before it, shown meanwhile
             std::map<std::string, bool> reactions = std::move(shownMessage->reactions);
             auto                        givers    = std::move(shownMessage->givers);
+            bool                        edited    = shownMessage->edited;
             *shownMessage           = edit.previous;
+            shownMessage->edited    = edited;
             shownMessage->reactions = std::move(reactions);
             shownMessage->givers    = std::move(givers);
         }
