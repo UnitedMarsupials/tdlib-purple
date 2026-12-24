@@ -326,6 +326,7 @@ struct IncomingMessage {
     // Not a message but a line of Pidgin's log, as it is, put among them in the tab when it is filled;
     // with the pictures of the image store it shows, which it holds
     std::string      loggedHtml;
+    bool             loggedEdited = false; // as an edit's notice in the log says
     std::vector<int> loggedImageIds;
     MessageId        loggedId;           // the message the line is, if the log says
 };
@@ -386,6 +387,7 @@ struct ShownMessage {
     std::string sender;    // who sent it, as the conversation names them; empty if not known
     bool        outgoing    = false;
     bool        deletedHere = false; // asked to be, from this client: by us, then
+    bool        edited      = false; // its versions, if logged, shown from its note
     time_t      timestamp = 0;
     time_t      moved     = 0; // when a live location's move was last shown, if it was
     // Who gave which reaction, as far as anyone has been named, and whether it was us

@@ -2287,6 +2287,17 @@ std::string linkToMessageVersions(PurpleAccount *account, ChatId chatId, Message
            markup + "</a>";
 }
 
+std::string makeEditNote(PurpleAccount *account, ChatId chatId, MessageId messageId, bool formattingOnly)
+{
+    const char *edited = formattingOnly ?
+                         // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
+                         _("formatting edited") :
+                         // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
+                         _("edited");
+    return formatMessage(" <font size=\"2\"><i>({})</i></font>",
+                         linkToMessageVersions(account, chatId, messageId, edited));
+}
+
 static const char LOG_MARKER_START[] = "<!--tdlib-message ";
 static const char LOG_MARKER_END[]   = "-->";
 

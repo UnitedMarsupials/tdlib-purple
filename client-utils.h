@@ -158,6 +158,8 @@ std::string getJumpLinkAddress(PurpleAccount *account, ChatId chatId, MessageId 
 // links to messages cannot work
 std::string linkToMessageVersions(PurpleAccount *account, ChatId chatId, MessageId messageId,
                                   const std::string &markup);
+// " (edited)", after an edited message, or a notice of one, the word linking to its versions
+std::string makeEditNote(PurpleAccount *account, ChatId chatId, MessageId messageId, bool formattingOnly = false);
 // Put after a message's text, for the log to say which message it is: a comment, which Pidgin's
 // log viewer does not show, and which Pidgin's conversation window is not given; Finch shows no
 // markup. Not where it would go on to other clients, as from BitlBee; enabled when the plugin loads.
