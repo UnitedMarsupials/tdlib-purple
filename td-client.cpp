@@ -402,6 +402,20 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
         break;
     }
 
+    case td::td_api::updateServiceNotification::ID: {
+        auto &notification = static_cast<const td::td_api::updateServiceNotification &>(update);
+        showServiceNotification(notification, m_data);
+        break;
+    }
+
+#if TDLIB_API_FREEZE_STATE
+    case td::td_api::updateFreezeState::ID: {
+        auto &state = static_cast<const td::td_api::updateFreezeState &>(update);
+        updateFreezeState(state, m_data);
+        break;
+    }
+#endif
+
     case td::td_api::updateCall::ID: {
         auto &callUpdate = static_cast<const td::td_api::updateCall &>(update);
         if (callUpdate.call_) {
@@ -4699,6 +4713,10 @@ void PurpleTdClient::sendMessageResponse(uint64_t requestId, td::td_api::object_
             endUnsentUpload(request->upload);
         // TRANSLATOR: In-chat error message, argument will be a user-sent message
         std::string errorMessage = formatMessage(_("Failed to send message: {}"), getDisplayedError(object));
+        const auto *error = objectAs<td::td_api::error>(object);
+        std::string why   = error ? explainSendError(error->message_) : std::string();
+        if (!why.empty())
+            errorMessage += ". " + why;
         // Not one deleted here meanwhile, whose tab shows nothing more
         const td::td_api::chat *chat = m_data.isChatDeleted(request->chatId) ? nullptr
                                                                               : m_data.getChat(request->chatId);

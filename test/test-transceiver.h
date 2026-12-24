@@ -2,6 +2,7 @@
 #define _TEST_TRANSCEIVER_H
 
 #include "transceiver.h"
+#include "buildopt.h"
 #include <queue>
 #include <vector>
 
@@ -158,6 +159,12 @@ object_ptr<updateMessageSendSucceeded> makeUpdateMessageSendSucceeded(object_ptr
                                                                       std::int64_t oldMessageId);
 object_ptr<updateChatTitle> makeUpdateChatTitle(std::int64_t chatId, const std::string &title);
 object_ptr<error> makeError(std::int32_t code, const std::string &message);
+object_ptr<updateServiceNotification> makeUpdateServiceNotification(const std::string &type,
+                                                                    object_ptr<MessageContent> &&content);
+#if TDLIB_API_FREEZE_STATE
+object_ptr<updateFreezeState> makeUpdateFreezeState(bool isFrozen, std::int32_t freezingDate,
+                                                    std::int32_t deletionDate, const std::string &appealLink);
+#endif
 object_ptr<updateMessageSendFailed> makeUpdateMessageSendFailed(object_ptr<message> &&message,
                                                                 std::int64_t oldMessageId, std::int32_t code,
                                                                 const std::string &errorMessage);

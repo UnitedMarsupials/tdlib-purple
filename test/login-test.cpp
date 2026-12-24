@@ -1039,3 +1039,47 @@ TEST(DatabaseFileTest, KeyDerivation)
     EXPECT_EQ("c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a",
               hex(deriveKey("password", "salt", 4096)));
 }
+
+TEST_F(LoginTest, ServiceNotification)
+{
+    login();
+    takeLastNotifyMessage();
+
+    // A notice for a pop-up: shown at once, in its own window
+    tgl.update(makeUpdateServiceNotification("SPAM_WARNING", makeTextMessage("Spam <warning>")));
+    ASSERT_EQ("Notice from Telegram\nNotice from Telegram\n\nSpam &lt;warning&gt;", takeLastNotifyMessage());
+    prpl.verifyNoEvents();
+    tgl.verifyNoRequests();
+}
+
+#if TDLIB_API_FREEZE_STATE
+TEST_F(LoginTest, AccountFrozen)
+{
+    login();
+    // What a test before may have left
+    takeLastNotifyMessage();
+
+    // Not frozen, nor ever was: nothing to say
+    tgl.update(makeUpdateFreezeState(false, 0, 0, ""));
+    ASSERT_EQ("", takeLastNotifyMessage());
+
+    const time_t frozenAt  = 1700000000;
+    const time_t deletedAt = 1702592000;
+    struct tm    frozen, deleted;
+    localtime_r(&frozenAt, &frozen);
+    std::string frozenDate = purple_date_format_long(&frozen);
+    localtime_r(&deletedAt, &deleted);
+    std::string deletedDate = purple_date_format_long(&deleted);
+    tgl.update(makeUpdateFreezeState(true, frozenAt, deletedAt, "https://t.me/spambot?a&b"));
+    ASSERT_EQ("Account frozen\nThis Telegram account is frozen\n\n"
+              "Telegram froze this account on " + frozenDate + ", usually after complaints about it: "
+              "it can read, but not send. Unless the appeal succeeds, it will be deleted on " + deletedDate + "."
+              "<br>To appeal: <a href=\"https://t.me/spambot?a&amp;b\">https://t.me/spambot?a&amp;b</a>",
+              takeLastNotifyMessage());
+
+    tgl.update(makeUpdateFreezeState(false, 0, 0, ""));
+    ASSERT_EQ("Account unfrozen\nTelegram has unfrozen this account.\n", takeLastNotifyMessage());
+    prpl.verifyNoEvents();
+    tgl.verifyNoRequests();
+}
+#endif
