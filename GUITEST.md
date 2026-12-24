@@ -463,8 +463,8 @@ versions from.
 
 ### M11. Deleted messages wiped from the log
 
-With "Wipe my deleted messages from the log" on, as it is unless changed, send a message, edit it,
-and delete it from its menu.
+With the chat set to keep deleted messages, from its menu, and "Wipe my deleted messages from the
+log" on, as it is unless changed, send a message, edit it, and delete it from its menu.
 
 * The dialog asking to delete it has "Wipe it from the log too" ticked, and Cancel is its default:
   Enter deletes nothing.
@@ -825,6 +825,8 @@ Open "Get Info" of a contact who has a picture, and has changed it at least once
 * Right-clicking any of these links offers "Copy the file", which copies the picture.
 * A contact without a picture shows neither; one who hides earlier ones from us shows only the
   current.
+* Someone who is not a buddy, such as a stranger who wrote first, shows their picture too, as
+  the phone app does; it was not downloaded before.
 
 Since: the window showed no picture at all.
 
@@ -886,7 +888,8 @@ minute or two.
   it comes. A tab where the message has been trimmed away gets the notices only. Built with libsoup
   (the configure output does not say "will not be charted"), each notice ends with "(route)", which opens the web browser on the way so far, a line on a map ending in a dot,
   which moves on as the location does, the map fitted to it until it is moved by hand. After
-  Pidgin is restarted, "(route)" still opens it, the way before the restart read from the log.
+  Pidgin is restarted, "(route)" still opens it, the way before the restart read from the log. The tab,
+  filled from the log, has the notices without the points.
   Log: `Serving routes on 127.0.0.1:<port>`, and `<n> logged points of live location <id>` as
   it is read. The log's notices of moves have `<!--tdlib-route <id> lat,lon,time ...-->` in
   them, with every point since the notice before, the tab showing none of it. Quit Pidgin within

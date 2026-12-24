@@ -27,6 +27,7 @@ struct LoggedLine {
     bool             edited = false;  // a message logged as edited already, its earlier versions not logged
     size_t           bodyStart = 0;   // where the message's own text starts in html, past its header
     std::vector<int> imageIds;        // pictures of the image store it shows, to unreference once shown
+    bool             wiped = false;   // a message overwritten with blanks, as it was deleted
     bool             closing = false; // the last of a log Pidgin has closed, as the account signed off
     EditMarking      edit;            // an edit's notice, as the log marks it
 };
@@ -49,16 +50,15 @@ bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *nam
 bool blankLoggedMessage(std::string &content, MessageId messageId, const std::string &linkAddress,
                         std::vector<std::string> &pictures);
 // ...in the conversation's HTML logs begun since then, and the one before, in place; its pictures
-// deleted, unless another of its logs shows them. How many logs were changed.
-unsigned wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
-                           MessageId messageId, const std::string &linkAddress);
+// deleted, unless another of its logs shows them. Whether it was logged, and nothing of it is left.
+bool wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
+                       MessageId messageId, const std::string &linkAddress);
 // Whose messages the ids are of, as a log's text tells by the colour of their senders: added to
 // senders, true for ours. False if no older log can have the rest, as their ids only grow.
 bool findLoggedSenders(const std::string &content, const std::set<int64_t> &ids, std::map<int64_t, bool> &senders);
 // ...in the conversation's HTML logs, back to the one that has the earliest of them, which began then
 std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversationType type, const char *name,
                                           const std::set<int64_t> &ids, time_t &begun);
-
 // A live location's points, of its message, for the log alone: "<!--tdlib-route 15 lat,lon,time ...-->"
 std::string makeLoggedRoute(MessageId messageId, const std::vector<RoutePoint> &points);
 // Those a log's text has of the message, in the order they were logged, after what points has

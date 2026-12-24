@@ -2442,28 +2442,27 @@ bool isLogStructure(const std::string &html, size_t comment)
     return false;
 }
 
-size_t findLogMarker(const std::string &html, MessageId messageId, size_t from, size_t to)
+size_t findLogMarker(const std::string &line, MessageId messageId)
 {
     std::string marker = LOG_MARKER_START + std::to_string(messageId.value());
-    for (size_t at = from; (at = html.find(marker, at)) != std::string::npos; at += marker.size()) {
+    for (size_t at = 0; (at = line.find(marker, at)) != std::string::npos; at += marker.size()) {
         size_t after = at + marker.size();
-        if (after >= to)
-            break;
-        if ((html[after] == ' ') || (html.compare(after, sizeof(LOG_MARKER_END) - 1, LOG_MARKER_END) == 0))
+        if ((after < line.size()) &&
+            ((line[after] == ' ') || (line.compare(after, sizeof(LOG_MARKER_END) - 1, LOG_MARKER_END) == 0)))
             return at;
     }
     return std::string::npos;
 }
 
-bool findEditVersion(const std::string &html, size_t from, size_t to, size_t &start, size_t &end)
+bool findEditVersion(const std::string &line, size_t from, size_t &start, size_t &end)
 {
     for (const char *marker: {EDIT_START, EDIT_CAPTION_START}) {
-        size_t at = html.find(marker, from);
-        if ((at == std::string::npos) || (at >= to))
+        size_t at = line.find(marker, from);
+        if (at == std::string::npos)
             continue;
         start = at + strlen(marker);
-        end   = html.find(EDIT_END, start);
-        return (end != std::string::npos) && (end <= to);
+        end   = line.find(EDIT_END, start);
+        return (end != std::string::npos);
     }
     return false;
 }
@@ -2698,6 +2697,9 @@ void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdA
                                                  sendFailed.error_->message_});
         // TRANSLATOR: In-chat error message, argument will be text.
         errorMessage = formatMessage(_("Failed to send message: {}"), errorMessage);
+        std::string why = explainSendError(sendFailed.error_->message_);
+        if (!why.empty())
+            errorMessage += ". " + why;
         if (chat)
             showChatNotification(account, *chat, errorMessage.c_str(), sendFailed.message_->date_,
                                  (PurpleMessageFlags)0);
@@ -2707,6 +2709,74 @@ void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdA
                                 errorMessage.c_str(), nullptr);
     }
 }
+
+std::string explainSendError(const std::string &error)
+{
+    // Telegram tells nobody of complaints, nor of a block, as such: these errors are all that shows of them
+    if (error == "PEER_FLOOD")
+        // TRANSLATOR: In-chat error message, after "Failed to send message". The bot's name is not translated.
+        return _("Telegram limits this account's messages to people who do not have it in their contacts, "
+                 "usually after complaints of spam. Its @SpamBot says why, and until when.");
+    if (error == "FROZEN_METHOD_INVALID")
+        // TRANSLATOR: In-chat error message, after "Failed to send message". The bot's name is not translated.
+        return _("This account is frozen: Telegram lets it read, but not send. Telegram's @SpamBot takes "
+                 "appeals.");
+    return std::string();
+}
+
+void showServiceNotification(const td::td_api::updateServiceNotification &notification, TdAccountData &account)
+{
+    // A notice from Telegram to show at once; those not for a pop-up are messages in the "Telegram" chat
+    purple_debug_misc(config::pluginId, "Service notification of type %s\n", notification.type_.c_str());
+    const auto *text = objectAs<td::td_api::messageText>(notification.content_);
+    std::string html;
+    if (text && text->text_)
+        html = getMessageText(*text->text_);
+    if (html.empty())
+        // TRANSLATOR: Text of a pop-up from Telegram whose content could not be shown
+        html = _("Telegram sent a notice that cannot be shown here; another Telegram app shows it.");
+    // TRANSLATOR: Title of a pop-up with a notice from Telegram's servers
+    purple_notify_formatted(purple_account_get_connection(account.purpleAccount), _("Notice from Telegram"),
+                            _("Notice from Telegram"), nullptr, html.c_str(), nullptr, nullptr);
+}
+
+#if TDLIB_API_FREEZE_STATE
+void updateFreezeState(const td::td_api::updateFreezeState &state, TdAccountData &account)
+{
+    PurpleConnection *gc = purple_account_get_connection(account.purpleAccount);
+    if (!state.is_frozen_) {
+        if (account.accountFrozen)
+            // TRANSLATOR: Title of a pop-up, and its text, after the account was frozen
+            purple_notify_info(gc, _("Account unfrozen"), _("Telegram has unfrozen this account."), nullptr);
+        account.accountFrozen = false;
+        return;
+    }
+    account.accountFrozen = true;
+
+    struct tm frozen, deleted;
+    time_t    frozenAt  = state.freezing_date_;
+    time_t    deletedAt = state.deletion_date_;
+    localtime_r(&frozenAt, &frozen);
+    localtime_r(&deletedAt, &deleted);
+    // TRANSLATOR: Pop-up text; the argument is a date
+    std::string html = formatMessage(_("Telegram froze this account on {}, usually after complaints about it: "
+                                       "it can read, but not send."), escapeForDisplay(purple_date_format_long(&frozen)));
+    if (state.deletion_date_ > 0)
+        // TRANSLATOR: Pop-up text, after "Telegram froze this account"; the argument is a date
+        html += " " + formatMessage(_("Unless the appeal succeeds, it will be deleted on {}."),
+                                    escapeForDisplay(purple_date_format_long(&deleted)));
+    if (!state.appeal_link_.empty()) {
+        gchar *link = g_markup_escape_text(state.appeal_link_.c_str(), -1);
+        // TRANSLATOR: Pop-up text, after "Telegram froze this account"; the argument is a link
+        html += "<br>" + formatMessage(_("To appeal: {}"), "<a href=\"" + std::string(link) + "\">" +
+                                       std::string(link) + "</a>");
+        g_free(link);
+    }
+    // TRANSLATOR: Title of a pop-up
+    purple_notify_formatted(gc, _("Account frozen"), _("This Telegram account is frozen"), nullptr, html.c_str(),
+                            nullptr, nullptr);
+}
+#endif
 
 void updateOption(const td::td_api::updateOption &option, TdAccountData &account)
 {

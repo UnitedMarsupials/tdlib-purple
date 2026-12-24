@@ -393,7 +393,9 @@ struct ShownMessage {
     bool        edited      = false; // its versions, if logged, shown from its note
     WipeChoice  wipe        = WipeChoice::AsSet;
     time_t      timestamp = 0;
-    time_t      moved     = 0; // when a live location's move was last shown, if it was
+    time_t      moved     = 0; // when a live location was sent, or its move last shown
+    double      latitude  = 0; // where it was then
+    double      longitude = 0;
     // Who gave which reaction, as far as anyone has been named, and whether it was us
     std::map<std::string, bool> reactions;
     // Those giving each reaction now, by its key: as many as are named, the latest first, all once
@@ -459,6 +461,8 @@ public:
         unsigned maxPollCountries = 0;
         int64_t  myUserId         = 0;
     } options;
+    // Telegram has frozen the account, as was shown: to say so when it is no longer
+    bool accountFrozen = false;
 
     // As tabs are filled anew, for this session: messages found too far back for their tab once,
     // which they are no nearer to since; chats whose tabs show their first message; and how many
@@ -482,6 +486,7 @@ public:
 
     void updateUser(TdUserPtr user);
     void setUserStatus(UserId UserId, td::td_api::object_ptr<td::td_api::UserStatus> status);
+    // Only the current photo's: a file of one replaced since is let be
     void updateSmallProfilePhoto(UserId userId, td::td_api::object_ptr<td::td_api::file> photo);
     void updateBasicGroup(TdGroupPtr group);
     void setBasicGroupInfoRequested(BasicGroupId groupId);

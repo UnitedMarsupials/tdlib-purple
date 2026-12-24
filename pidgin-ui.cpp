@@ -2682,12 +2682,16 @@ void blankMessage(PurpleConversation *conv, MessageId messageId, const char *htm
     insertAtMark(imhtml, getMessageMark(buffer, messageId, MarkKind::End), html);
 }
 
+bool canDefaultToCancel()
+{
+    return g_pidginUi && LOOK_UP(gtk_window_list_toplevels) && LOOK_UP(gtk_window_get_role) &&
+           LOOK_UP(gtk_dialog_get_action_area) && LOOK_UP(gtk_container_get_children) &&
+           LOOK_UP(gtk_widget_grab_default) && LOOK_UP(gtk_widget_grab_focus);
+}
+
 void defaultToCancel()
 {
-    if (!g_pidginUi || (!p_gtk_widget_grab_default &&
-                        !(LOOK_UP(gtk_window_list_toplevels) && LOOK_UP(gtk_window_get_role) &&
-                          LOOK_UP(gtk_dialog_get_action_area) && LOOK_UP(gtk_container_get_children) &&
-                          LOOK_UP(gtk_widget_grab_default) && LOOK_UP(gtk_widget_grab_focus))))
+    if (!canDefaultToCancel())
         return;
     // Pidgin's, by its role, which adds Cancel first, then OK, which it makes the default; the
     // newest such, last in the list. Not by the title: on Windows they are all titled "Pidgin".
@@ -5716,6 +5720,11 @@ void removeMessage(PurpleConversation *, MessageId)
 
 void blankMessage(PurpleConversation *, MessageId, const char *)
 {
+}
+
+bool canDefaultToCancel()
+{
+    return false;
 }
 
 void defaultToCancel()

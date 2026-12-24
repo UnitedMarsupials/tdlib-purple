@@ -299,6 +299,60 @@ TEST_F(LocationTest, MoveOfUnshownMessage)
     wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }
 
+// The phone may correct the place as soon as it is shared: told a minute later, not before the
+// message itself is in the log, which waits for its map's picture
+TEST_F(LocationTest, LiveLocationMovedAsShared)
+{
+    loginWithOneContact();
+    tgl.update(newMessageUpdate(makeMessage(messageId, userIds[0], chatIds[0], false, time(nullptr),
+                                            makeLocation(50.4501, 30.5234, 0, 28800, 28800))));
+    tgl.verifyRequest(*makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    tgl.reply(makeError(400, "No map"));
+    prpl.discardEvents();
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId, makeLocation(50.4502, 30.5235, 0, 28800, 28800)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// A phone lying still gives places a few metres apart, or as far as it is unsure of: neither told nor
+// charted, till they add up to a move its map would show
+TEST_F(LocationTest, LiveLocationLyingStill)
+{
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(messageId));
+    loginWithOneContact();
+    receive(makeLocation(50.4501, 30.5234, 5, 0x7FFFFFFF, 0x7FFFFFFF),
+            "Live location: <a href=\"file://geo:50.450100,30.523400;u=5\">50.450100, 30.523400</a>",
+            makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    setLogMarkersEnabled(true);
+    takeLoggedMessages();
+
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.45013, 30.5234, 5, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.45008, 30.52345, 5, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.4511, 30.5234, 200, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    if (canChartLiveRoutes())
+        EXPECT_EQ(std::vector<std::string>({"50.450100"}), getLatitudes(getLiveRoutePoints(route)));
+
+    // Slowly, as from where it was last shown
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.45018, 30.5234, 5, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyNoRequests();
+    tgl.update(makeUpdateMessageContent(chatIds[0], messageId,
+                                        makeLocation(50.45026, 30.5234, 5, 0x7FFFFFFF, 0x7FFFFFFF)));
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    if (canChartLiveRoutes())
+        EXPECT_EQ(std::vector<std::string>({"50.450100", "50.450260"}), getLatitudes(getLiveRoutePoints(route)));
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
 // A logged conversation's notices of a live location's moves have its points since the last notice,
 // for the log alone: those let be within the minute too
 TEST_F(LocationTest, LiveRouteLoggedWithNotices)
@@ -323,6 +377,9 @@ TEST_F(LocationTest, LiveRouteLoggedWithNotices)
     std::vector<std::string> logged = takeLoggedMessages();
     ASSERT_EQ(1u, logged.size());
     EXPECT_NE(std::string::npos, logged[0].find("moved the live location"));
+    // Where it was is a version of the message, found by its marks in whatever language
+    EXPECT_NE(std::string::npos, logged[0].find("<!--tdlib-edit--><a href=\"file://geo:50.450200,30.523500\">"
+                                                "50.450200, 30.523500</a><!--/tdlib-edit-->"));
     std::vector<RoutePoint> points = getLoggedPoints(logged, messageId);
     if (!canChartLiveRoutes()) {
         EXPECT_TRUE(points.empty());

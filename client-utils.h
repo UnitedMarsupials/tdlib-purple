@@ -187,10 +187,10 @@ void        unmarkLogOnly(std::string &html);
 // Whether the comment there says only what the log around it is, holding nothing of a message: not
 // the file of its picture, nor a live location's way
 bool        isLogStructure(const std::string &html, size_t comment);
-// In a log as written, between from and to: where the message's marker is, or npos
-size_t      findLogMarker(const std::string &html, MessageId messageId, size_t from, size_t to);
+// In a line of a log as written: where the message's marker is, or npos
+size_t      findLogMarker(const std::string &line, MessageId messageId);
 // ...and where the new version an edit's notice gives is, between its markers
-bool        findEditVersion(const std::string &html, size_t from, size_t to, size_t &start, size_t &end);
+bool        findEditVersion(const std::string &line, size_t from, size_t &start, size_t &end);
 // Around the new version an edit's notice gives, for the log to say where it is: the message's text,
 // or its caption, its pictures staying as they were (empty if removed). Given back as it is where
 // log markers are not used.
@@ -228,6 +228,14 @@ std::string getDownloadXferPeerName(ChatId chatId,
                                     TdAccountData &account);
 
 void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdAccountData &account);
+// What a send's error means, when Telegram's own words for it say little; empty if nothing to add
+std::string explainSendError(const std::string &error);
+// A notice Telegram's servers send for a pop-up
+void showServiceNotification(const td::td_api::updateServiceNotification &notification, TdAccountData &account);
+#if TDLIB_API_FREEZE_STATE
+// The account frozen, usually over complaints, or no longer
+void updateFreezeState(const td::td_api::updateFreezeState &state, TdAccountData &account);
+#endif
 void updateChatConversation(PurpleConvChat *purpleChat, const td::td_api::basicGroupFullInfo &groupInfo,
                     const TdAccountData &account);
 void updateChatConversation(PurpleConvChat *purpleChat, const td::td_api::supergroupFullInfo &groupInfo,

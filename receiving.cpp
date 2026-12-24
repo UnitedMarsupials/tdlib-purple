@@ -177,6 +177,28 @@ static std::string makeLocationLink(const td::td_api::location &location)
     return "<a href=\"" + escapeForDisplay(makeLinkTarget(uri)) + "\">" + coordinates + "</a>";
 }
 
+enum {
+    MAP_ZOOM       = 15, // streets, and the blocks around
+    VENUE_MAP_ZOOM = 16  // a place, and its street
+};
+
+// Whether a live location has moved from where it was, as far as its map would show and the phone can
+// tell: lying still, a phone gives places a few metres apart, every few seconds
+static bool isNoticeableMove(double latitude, double longitude, const td::td_api::location &to)
+{
+    enum { NOTICEABLE_PIXELS = 4 };
+    static const double RADIAN          = 3.14159265358979 / 180;
+    static const double METRES_A_DEGREE = 111320;
+    // Of a map in tiles 256 pixels wide, one for the whole equator at zoom 0
+    static const double METRES_A_PIXEL  = METRES_A_DEGREE * 360 / 256 / (1 << MAP_ZOOM);
+
+    double shrink = std::cos(to.latitude_ * RADIAN); // of a degree of longitude, away from the equator
+    double east   = std::fabs(to.longitude_ - longitude);
+    double metres = std::hypot((to.latitude_ - latitude) * METRES_A_DEGREE,
+                               std::min(east, 360 - east) * METRES_A_DEGREE * shrink);
+    return (metres >= std::max(NOTICEABLE_PIXELS * METRES_A_PIXEL * shrink, to.horizontal_accuracy_));
+}
+
 // The name a live location's way goes by: a path in the account's folder, as the file it is written
 // to for the desktop's program for GPS tracks is, for those of a chat or an account to be forgotten
 // together
@@ -211,8 +233,16 @@ struct UnloggedRoute {
 }
 
 static std::map<std::string, UnloggedRoute> g_unloggedRoutes;
-// When each way was last told where it is, as a point the same as the last is not
-static std::map<std::string, time_t> g_lastObserved;
+namespace {
+// When a way was last told where it is, though it be no news, and its last point
+struct ObservedPlace {
+    time_t when      = 0;
+    double latitude  = 0;
+    double longitude = 0;
+};
+}
+
+static std::map<std::string, ObservedPlace> g_lastObserved;
 // The ways read back from the logs in this session, once each
 static std::set<std::string> g_routesRead;
 // Logs of conversations not open, by account and conversation, written to while the account is
@@ -415,26 +445,39 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
         last = 0;
     auto observed = g_lastObserved.find(name);
     if (observed != g_lastObserved.end())
-        last = std::max(last, observed->second);
+        last = std::max(last, observed->second.when);
     if (shown && last && (when <= last))
         return;
-    g_lastObserved[name] = std::max(last, when);
-    RoutePoint point = addLiveRoutePoint(name, location.location->latitude_, location.location->longitude_, when);
-    if (!logsChat(account, *chat) || !logMarkersEnabled())
-        return;
-    UnloggedRoute &route = g_unloggedRoutes[name];
-    if (route.points.empty()) {
-        route.account   = account.purpleAccount;
-        route.messageId = messageId;
-        getChatConversationName(account, *chat, route.type, route.conversation);
+    const td::td_api::location &place = *location.location;
+    // The first told in this session is a point too, and so is its last place
+    bool news = (observed == g_lastObserved.end()) || isStoppedLiveLocation(location) ||
+                isNoticeableMove(observed->second.latitude, observed->second.longitude, place);
+    ObservedPlace &latest = g_lastObserved[name];
+    latest.when = std::max(last, when);
+    bool logged = logsChat(account, *chat) && logMarkersEnabled();
+    if (news) {
+        latest.latitude  = place.latitude_;
+        latest.longitude = place.longitude_;
+        RoutePoint point = addLiveRoutePoint(name, place.latitude_, place.longitude_, when);
+        if (logged) {
+            UnloggedRoute &route = g_unloggedRoutes[name];
+            if (route.points.empty()) {
+                route.account   = account.purpleAccount;
+                route.messageId = messageId;
+                getChatConversationName(account, *chat, route.type, route.conversation);
+            }
+            route.points.push_back(std::move(point));
+        }
     }
-    route.points.push_back(std::move(point));
-    // A message shown has its notices take them; one not shown, a line of the log alone
-    if (!account.findShownMessage(chatId, messageId) &&
-        (isStoppedLiveLocation(location) || (when - route.points.front().when >= LIVE_LOCATION_MOVE_INTERVAL)))
+    // A message shown has its notices take them; one not shown, a line of the log alone, though the
+    // phone has come to rest since
+    auto unlogged = g_unloggedRoutes.find(name);
+    if (logged && (unlogged != g_unloggedRoutes.end()) && !account.findShownMessage(chatId, messageId) &&
+        (isStoppedLiveLocation(location) ||
+         (when - unlogged->second.points.front().when >= LIVE_LOCATION_MOVE_INTERVAL)))
         logUnloggedRoute(name, formatMessage(isStoppedLiveLocation(location) ? _("Location: {}")
                                                                               : _("Live location: {}"),
-                                             makeLocationLink(*location.location)));
+                                             makeLocationLink(place)));
 }
 
 void forgetLiveTracks(const std::string &namePrefix)
@@ -644,6 +687,8 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
                     result.content = "stopped";
                 else
                     result.content = makeLocationLink(*location.location);
+                result.latitude  = location.location->latitude_;
+                result.longitude = location.location->longitude_;
             }
             break;
         }
@@ -2376,7 +2421,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
     std::string   notice;
     bool          complete = true;
     if (getShownLocation(content, location) && (location.livePeriod != 0) && !isStoppedLiveLocation(location)) {
-        std::string link = makeLocationLink(*location.location);
+        std::string link = markEditVersion(makeLocationLink(*location.location));
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
             notice = formatMessage(_("The live location from {0} moved: {1}"), {sentAt, link});
@@ -2386,7 +2431,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
         notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id) +
                   takeUnloggedRoute(account.purpleAccount, getId(chat), messageInfo.id);
     } else if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
-        std::string link = makeLocationLink(*location.location);
+        std::string link = markEditVersion(makeLocationLink(*location.location));
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
             notice = formatMessage(_("The live location from {0} is no longer shared: {1}"), {sentAt, link});
@@ -4147,11 +4192,6 @@ static void getMapSize(int32_t &width, int32_t &height, int32_t &scale)
     width  = std::max(16, std::min(1024, height * 4 / 3));
 }
 
-enum {
-    MAP_ZOOM       = 15, // streets, and the blocks around
-    VENUE_MAP_ZOOM = 16  // a place, and its street
-};
-
 static void mapThumbnailResponse(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t width,
                                  int32_t height, td::td_api::object_ptr<td::td_api::Object> object)
 {
@@ -4612,10 +4652,14 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         for (const GivenReaction &reaction: reactions)
             shownMessage.reactions.emplace(reaction.key, reaction.self);
         shownMessage.givers = getReactionGivers(message->interaction_info_.get());
-        // Drawn again, it keeps when a live location's move was last shown, by the minute
+        // Drawn again, it keeps when a live location's move was last shown, by the minute. The first
+        // waits its minute too: a phone may correct the place at once, before the message is logged.
         const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
-        if (earlier)
-            shownMessage.moved = earlier->moved;
+        shownMessage.moved = earlier ? earlier->moved : message->date_;
+        if (earlier) {
+            shownMessage.deletedHere = earlier->deletedHere;
+            shownMessage.wipe        = earlier->wipe;
+        }
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 
@@ -4659,8 +4703,13 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
             std::map<std::string, bool> reactions = std::move(shownMessage->reactions);
             auto                        givers    = std::move(shownMessage->givers);
             bool                        edited    = shownMessage->edited;
+            // ...nor its deletion, if asked for meanwhile
+            bool                        deleted   = shownMessage->deletedHere;
+            WipeChoice                  wipe      = shownMessage->wipe;
             *shownMessage           = edit.previous;
             shownMessage->edited    = edited;
+            shownMessage->deletedHere = deleted;
+            shownMessage->wipe        = wipe;
             shownMessage->reactions = std::move(reactions);
             shownMessage->givers    = std::move(givers);
         }
@@ -4760,6 +4809,8 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     // A live location may move every few seconds: shown once a minute at most, each move with a new
     // map. The one shown after is the latest; its stopping is shown whenever it comes.
     bool   moved = live && !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
+    if (moved && !isNoticeableMove(shownMessage->latitude, shownMessage->longitude, *location.location))
+        return;
     if (moved && (now - shownMessage->moved < LIVE_LOCATION_MOVE_INTERVAL)) {
         purple_debug_misc(config::pluginId, "Live location %" G_GINT64_FORMAT " moved again within a minute\n",
                           messageId.value());
@@ -4792,6 +4843,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
     editedMessage.deletedHere = shownMessage->deletedHere;
+    editedMessage.wipe        = shownMessage->wipe;
     editedMessage.edited      = shownMessage->edited;
     editedMessage.moved       = moved ? now : shownMessage->moved;
     // Edits leave reactions be
@@ -4849,7 +4901,7 @@ static bool wipeLoggedMessage(TdAccountData &account, const td::td_api::chat &ch
     std::string            name;
     getChatConversationName(account, chat, type, name);
     return wipeLoggedMessage(account.purpleAccount, type, name.c_str(), (sentAt > BEFORE_SENT) ? sentAt - BEFORE_SENT : 0,
-                             messageId, getJumpLinkAddress(account.purpleAccount, getId(chat), messageId)) > 0;
+                             messageId, getJumpLinkAddress(account.purpleAccount, getId(chat), messageId));
 }
 
 // Messages deleted that this session has not shown, as older ones are deleted from another client,
@@ -5007,10 +5059,15 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             // As chosen in the dialog deleting it from here, or else as set
             bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessages(account.purpleAccount, node, message.outgoing)
                                                         : (wipe == WipeChoice::Wipe);
-            message.wiped = wiping && wipeLoggedMessage(account, *chat, messageId, message.timestamp);
-            // A live location's way with it
-            if (wiping)
+            if (wiping) {
+                // Nor is it to be logged once its pictures come
+                UnloggedSent waiting;
+                bool         unlogged = account.extractUnloggedSent(chatId, messageId, waiting);
+                releaseImages(waiting);
+                message.wiped = wipeLoggedMessage(account, *chat, messageId, message.timestamp) || unlogged;
+                // A live location's way with it
                 wipeLiveTrack(account, chatId, messageId);
+            }
             if (!keepsDeletedMessages(account.purpleAccount, node))
                 removeMessage(conv, messageId);
             else if (message.wiped)
@@ -5281,13 +5338,12 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
             keep = false;
         else if (line.messageId.valid()) {
             keep = !ids.count(line.messageId.value()) && keepDeleted;
-            bool wiped = (line.html.find_first_not_of(" \n", line.bodyStart) == std::string::npos);
-            if (keep && wiped)
+            if (keep && line.wiped)
                 // Of its versions, nothing is left either
                 line.html = line.html.substr(0, line.bodyStart) + makeWipedNote();
             else if (keep)
                 line.html = line.html.substr(0, line.bodyStart) + "<s>" + line.html.substr(line.bodyStart) + "</s>";
-            line.edited = !wiped && (line.edited || edited.count(line.messageId.value()));
+            line.edited = !line.wiped && (line.edited || edited.count(line.messageId.value()));
         } else
             keep = !hasNear(line.when, !line.message) &&
                    (line.message || !line.closing || (line.html.find(JUMP_LINK_SCHEME) != std::string::npos));
