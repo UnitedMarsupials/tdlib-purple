@@ -169,6 +169,28 @@ static std::string makeLocationLink(const td::td_api::location &location)
     return "<a href=\"" + escapeForDisplay(makeLinkTarget(uri)) + "\">" + coordinates + "</a>";
 }
 
+enum {
+    MAP_ZOOM       = 15, // streets, and the blocks around
+    VENUE_MAP_ZOOM = 16  // a place, and its street
+};
+
+// Whether a live location has moved from where it was, as far as its map would show and the phone can
+// tell: lying still, a phone gives places a few metres apart, every few seconds
+static bool isNoticeableMove(double latitude, double longitude, const td::td_api::location &to)
+{
+    enum { NOTICEABLE_PIXELS = 4 };
+    static const double RADIAN          = 3.14159265358979 / 180;
+    static const double METRES_A_DEGREE = 111320;
+    // Of a map in tiles 256 pixels wide, one for the whole equator at zoom 0
+    static const double METRES_A_PIXEL  = METRES_A_DEGREE * 360 / 256 / (1 << MAP_ZOOM);
+
+    double shrink = std::cos(to.latitude_ * RADIAN); // of a degree of longitude, away from the equator
+    double east   = std::fabs(to.longitude_ - longitude);
+    double metres = std::hypot((to.latitude_ - latitude) * METRES_A_DEGREE,
+                               std::min(east, 360 - east) * METRES_A_DEGREE * shrink);
+    return (metres >= std::max(NOTICEABLE_PIXELS * METRES_A_PIXEL * shrink, to.horizontal_accuracy_));
+}
+
 // The name a live location's way goes by: a path in the account's folder, as the file it is written
 // to for the desktop's program for GPS tracks is, for those of a chat or an account to be forgotten
 // together
@@ -203,8 +225,16 @@ struct UnloggedRoute {
 }
 
 static std::map<std::string, UnloggedRoute> g_unloggedRoutes;
-// When each way was last told where it is, as a point the same as the last is not
-static std::map<std::string, time_t> g_lastObserved;
+namespace {
+// When a way was last told where it is, though it be no news, and its last point
+struct ObservedPlace {
+    time_t when      = 0;
+    double latitude  = 0;
+    double longitude = 0;
+};
+}
+
+static std::map<std::string, ObservedPlace> g_lastObserved;
 // The ways read back from the logs in this session, once each
 static std::set<std::string> g_routesRead;
 // Logs of conversations not open, by account and conversation, written to while the account is
@@ -407,26 +437,39 @@ static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId mes
         last = 0;
     auto observed = g_lastObserved.find(name);
     if (observed != g_lastObserved.end())
-        last = std::max(last, observed->second);
+        last = std::max(last, observed->second.when);
     if (shown && last && (when <= last))
         return;
-    g_lastObserved[name] = std::max(last, when);
-    RoutePoint point = addLiveRoutePoint(name, location.location->latitude_, location.location->longitude_, when);
-    if (!logsChat(account, *chat) || !logMarkersEnabled())
-        return;
-    UnloggedRoute &route = g_unloggedRoutes[name];
-    if (route.points.empty()) {
-        route.account   = account.purpleAccount;
-        route.messageId = messageId;
-        getChatConversationName(account, *chat, route.type, route.conversation);
+    const td::td_api::location &place = *location.location;
+    // The first told in this session is a point too, and so is its last place
+    bool news = (observed == g_lastObserved.end()) || isStoppedLiveLocation(location) ||
+                isNoticeableMove(observed->second.latitude, observed->second.longitude, place);
+    ObservedPlace &latest = g_lastObserved[name];
+    latest.when = std::max(last, when);
+    bool logged = logsChat(account, *chat) && logMarkersEnabled();
+    if (news) {
+        latest.latitude  = place.latitude_;
+        latest.longitude = place.longitude_;
+        RoutePoint point = addLiveRoutePoint(name, place.latitude_, place.longitude_, when);
+        if (logged) {
+            UnloggedRoute &route = g_unloggedRoutes[name];
+            if (route.points.empty()) {
+                route.account   = account.purpleAccount;
+                route.messageId = messageId;
+                getChatConversationName(account, *chat, route.type, route.conversation);
+            }
+            route.points.push_back(std::move(point));
+        }
     }
-    route.points.push_back(std::move(point));
-    // A message shown has its notices take them; one not shown, a line of the log alone
-    if (!account.findShownMessage(chatId, messageId) &&
-        (isStoppedLiveLocation(location) || (when - route.points.front().when >= LIVE_LOCATION_MOVE_INTERVAL)))
+    // A message shown has its notices take them; one not shown, a line of the log alone, though the
+    // phone has come to rest since
+    auto unlogged = g_unloggedRoutes.find(name);
+    if (logged && (unlogged != g_unloggedRoutes.end()) && !account.findShownMessage(chatId, messageId) &&
+        (isStoppedLiveLocation(location) ||
+         (when - unlogged->second.points.front().when >= LIVE_LOCATION_MOVE_INTERVAL)))
         logUnloggedRoute(name, formatMessage(isStoppedLiveLocation(location) ? _("Location: {}")
                                                                               : _("Live location: {}"),
-                                             makeLocationLink(*location.location)));
+                                             makeLocationLink(place)));
 }
 
 void forgetLiveTracks(const std::string &namePrefix)
@@ -636,6 +679,8 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
                     result.content = "stopped";
                 else
                     result.content = makeLocationLink(*location.location);
+                result.latitude  = location.location->latitude_;
+                result.longitude = location.location->longitude_;
             }
             break;
         }
@@ -4143,11 +4188,6 @@ static void getMapSize(int32_t &width, int32_t &height, int32_t &scale)
     width  = std::max(16, std::min(1024, height * 4 / 3));
 }
 
-enum {
-    MAP_ZOOM       = 15, // streets, and the blocks around
-    VENUE_MAP_ZOOM = 16  // a place, and its street
-};
-
 static void mapThumbnailResponse(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t width,
                                  int32_t height, td::td_api::object_ptr<td::td_api::Object> object)
 {
@@ -4749,6 +4789,8 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     // A live location may move every few seconds: shown once a minute at most, each move with a new
     // map. The one shown after is the latest; its stopping is shown whenever it comes.
     bool   moved = live && !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
+    if (moved && !isNoticeableMove(shownMessage->latitude, shownMessage->longitude, *location.location))
+        return;
     if (moved && (now - shownMessage->moved < LIVE_LOCATION_MOVE_INTERVAL)) {
         purple_debug_misc(config::pluginId, "Live location %" G_GINT64_FORMAT " moved again within a minute\n",
                           messageId.value());
