@@ -143,6 +143,8 @@ public:
     // A link to the message's file was clicked: fetches the file, if need be, and opens it, or puts it
     // on the clipboard; a variant, if given, names one of the sizes a photo or video comes in
     enum class FileUse { Open, Copy };
+    // A live location's way as logged before, read for it to be charted or opened whole
+    void loadLiveRoute(ChatId chatId, MessageId messageId);
     void openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant = std::string(),
                          FileUse use = FileUse::Open);
     // What is known of the chat, and its messages of each kind, in a window of tabs, where there is

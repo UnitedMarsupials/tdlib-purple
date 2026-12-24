@@ -1,6 +1,5 @@
 #include "live-route.h"
 #include "buildopt.h"
-#include "gpx-track.h"
 #include <fmt/format.h>
 #include <glib.h>
 #include <algorithm>
@@ -8,34 +7,59 @@
 #include <utility>
 #include <vector>
 
-namespace {
-// A point as charted: its coordinates as GPX writes them, and when it was
-struct MemoryPoint {
-    std::string latitude, longitude;
-    time_t      when;
-};
+// The points of each way that came since the plugin was loaded, by its name...
+static std::map<std::string, std::vector<RoutePoint>> g_memoryRoutes;
+// ...and those it had before, as read back
+static std::map<std::string, std::vector<RoutePoint>> g_routeHistories;
+
+void setLiveRouteHistory(const std::string &name, std::vector<RoutePoint> points)
+{
+    const bool any = !points.empty();
+    g_routeHistories[name] = std::move(points);
+    if (any)
+        liveRouteUpdated(name);
 }
 
-// The ways not written to a file, by the name it would have
-static std::map<std::string, std::vector<MemoryPoint>> g_memoryRoutes;
-
-static bool hasFile(const std::string &path)
+// Each point of the way: memory has every one since the plugin was loaded, in the order they came; the
+// history, those from before, which come first
+template <typename Callback> static void forEachPoint(const std::string &name, Callback callback)
 {
-    return g_file_test(path.c_str(), G_FILE_TEST_EXISTS);
+    auto         memory = g_memoryRoutes.find(name);
+    const bool   held   = (memory != g_memoryRoutes.end()) && !memory->second.empty();
+    const time_t since  = held ? memory->second.front().when : 0;
+    auto         history = g_routeHistories.find(name);
+    if (history != g_routeHistories.end())
+        for (const RoutePoint &point: history->second)
+            if (!held || (point.when < since))
+                callback(point);
+    if (held)
+        for (const RoutePoint &point: memory->second)
+            callback(point);
 }
 
-bool getLiveRouteEnd(const std::string &gpxPath, time_t &when)
+std::vector<RoutePoint> getLiveRoutePoints(const std::string &name)
 {
-    // The later of the file's last point and memory's
-    time_t file  = 0;
-    bool   found = hasFile(gpxPath) && getLastTrackPointTime(gpxPath, file);
-    when         = file;
-    auto it = g_memoryRoutes.find(gpxPath);
-    if ((it != g_memoryRoutes.end()) && !it->second.empty()) {
-        when  = std::max(when, it->second.back().when);
-        found = true;
-    }
-    return found;
+    std::vector<RoutePoint> all;
+    forEachPoint(name, [&all](const RoutePoint &point) { all.push_back(point); });
+    return all;
+}
+
+bool getLiveRouteEnd(const std::string &name, time_t &when)
+{
+    bool any = false;
+    when = 0;
+    forEachPoint(name, [&any, &when](const RoutePoint &point) {
+        any  = true;
+        when = std::max(when, point.when);
+    });
+    return any;
+}
+
+static void forgetPoints(const std::string &namePrefix)
+{
+    for (auto *routes: {&g_memoryRoutes, &g_routeHistories})
+        for (auto it = routes->begin(); it != routes->end();)
+            it = it->first.compare(0, namePrefix.size(), namePrefix) ? std::next(it) : routes->erase(it);
 }
 
 #ifndef NoLibsoup
@@ -125,14 +149,14 @@ using RouteMessage = SoupMessage;
 // Each route under a path of its own, made up at random, which only the page opened for it is told:
 // one address leads to no other way, of another chat or account
 struct Route {
-    std::string path;  // its GPX file
+    std::string name;
     std::string token;
 };
 
 namespace {
 struct Waiting {
     RouteMessage *message;
-    std::string   path;  // its route's GPX file
+    std::string   name;  // its route's
     size_t        after;
     guint         timer;
     gulong        finished;
@@ -144,41 +168,15 @@ static std::string              g_base;   // http://127.0.0.1:<port>/
 static std::vector<Route>       g_routes;
 static std::vector<Waiting *>   g_waiting;
 
-// The way's points, as GPX has them, in the order they came: those written to its file, while the
-// conversation was logged, and those kept in memory, while it was not, together
-static std::vector<std::pair<std::string, std::string>> readPoints(const std::string &path)
+// The way's points, in the order they came, as coordinates for the page
+static std::vector<std::pair<std::string, std::string>> readPoints(const std::string &name)
 {
-    // Memory has every point since the plugin was loaded, logged or not, in the order they came; the
-    // file, those of the conversation's history from before, which come first
-    std::vector<MemoryPoint> all;
-    auto        it    = g_memoryRoutes.find(path);
-    const bool  held  = (it != g_memoryRoutes.end()) && !it->second.empty();
-    const time_t since = held ? it->second.front().when : 0;
-    gchar *data = nullptr;
-    if (g_file_get_contents(path.c_str(), &data, nullptr, nullptr)) {
-        for (const char *p = strstr(data, "<trkpt lat=\""); p; p = strstr(p + 1, "<trkpt lat=\"")) {
-            const char *lat    = p + strlen("<trkpt lat=\"");
-            const char *latEnd = strchr(lat, '"');
-            const char *lon    = latEnd ? strstr(latEnd, "lon=\"") : nullptr;
-            const char *lonEnd = lon ? strchr(lon + 5, '"') : nullptr;
-            if (!lonEnd)
-                break;
-            const char *time  = strstr(lonEnd, "<time>");
-            struct tm   utc   = {};
-            time_t      when  = (time && strptime(time + 6, "%Y-%m-%dT%H:%M:%SZ", &utc)) ? timegm(&utc) : 0;
-            if (!held || (when < since))
-                all.push_back({std::string(lat, latEnd), std::string(lon + 5, lonEnd), when});
-        }
-        g_free(data);
-    }
-    if (held)
-        all.insert(all.end(), it->second.begin(), it->second.end());
     std::vector<std::pair<std::string, std::string>> points;
     // Numbers only: what goes into the page as JSON
     auto isNumber = [](const std::string &s) {
         return !s.empty() && (s.find_first_not_of("-.0123456789") == std::string::npos);
     };
-    for (const MemoryPoint &point: all)
+    for (const RoutePoint &point: getLiveRoutePoints(name))
         if (isNumber(point.latitude) && isNumber(point.longitude))
             points.emplace_back(point.latitude, point.longitude);
     return points;
@@ -260,7 +258,7 @@ static void answer(Waiting *waiting)
     if (waiting->timer)
         g_source_remove(waiting->timer);
     g_signal_handler_disconnect(waiting->message, waiting->finished);
-    reply(waiting->message, SOUP_STATUS_OK, "application/json", makePointsJson(readPoints(waiting->path)));
+    reply(waiting->message, SOUP_STATUS_OK, "application/json", makePointsJson(readPoints(waiting->name)));
     unpause(waiting->message);
     delete waiting;
 }
@@ -285,7 +283,7 @@ static gboolean waitedLongEnough(gpointer data)
 
 static void handle(RouteMessage *message, const char *method, const char *path, GHashTable *query)
 {
-    // Only a route's own address, its page or its points: nothing by a file name
+    // Only a route's own address, its page or its points
     size_t      route = g_routes.size();
     std::string what;
     for (size_t i = 0; path && (i < g_routes.size()); i++) {
@@ -317,12 +315,12 @@ static void handle(RouteMessage *message, const char *method, const char *path, 
     // Answered at once if it has more than the page has, or held until it does
     const char *after  = query ? static_cast<const char *>(g_hash_table_lookup(query, "after")) : nullptr;
     size_t      known  = after ? strtoul(after, nullptr, 10) : 0;
-    auto        points = readPoints(g_routes[route].path);
+    auto        points = readPoints(g_routes[route].name);
     if (points.size() > known) {
         reply(message, SOUP_STATUS_OK, "application/json", makePointsJson(points));
         return;
     }
-    Waiting *waiting  = new Waiting{message, g_routes[route].path, known, 0, 0};
+    Waiting *waiting  = new Waiting{message, g_routes[route].name, known, 0, 0};
     waiting->timer    = g_timeout_add_seconds(WAIT_SECONDS, waitedLongEnough, waiting);
     waiting->finished = g_signal_connect(message, "finished", G_CALLBACK(waitingFinished), waiting);
     g_waiting.push_back(waiting);
@@ -399,40 +397,41 @@ bool canChartLiveRoutes()
     return true;
 }
 
-std::string serveLiveRoute(const std::string &gpxPath)
+std::string serveLiveRoute(const std::string &name)
 {
     if (!startServer())
         return std::string();
-    auto it = std::find_if(g_routes.begin(), g_routes.end(), [&gpxPath](const Route &r) { return r.path == gpxPath; });
+    auto it = std::find_if(g_routes.begin(), g_routes.end(), [&name](const Route &r) { return r.name == name; });
     if (it == g_routes.end())
-        it = g_routes.insert(g_routes.end(), Route{gpxPath, makeToken()});
+        it = g_routes.insert(g_routes.end(), Route{name, makeToken()});
     return g_base + it->token + "/";
 }
 
-void liveRouteUpdated(const std::string &gpxPath)
+void liveRouteUpdated(const std::string &name)
 {
     std::vector<Waiting *> ready;
     for (Waiting *waiting: g_waiting)
-        if (waiting->path == gpxPath)
+        if (waiting->name == name)
             ready.push_back(waiting);
     for (Waiting *waiting: ready)
         answer(waiting);
 }
 
-void addLiveRoutePoint(const std::string &gpxPath, double latitude, double longitude, time_t when)
+RoutePoint addLiveRoutePoint(const std::string &name, double latitude, double longitude, time_t when)
 {
-    g_memoryRoutes[gpxPath].push_back({fmt::format("{:.6f}", latitude), fmt::format("{:.6f}", longitude), when});
-    liveRouteUpdated(gpxPath);
+    RoutePoint point{fmt::format("{:.6f}", latitude), fmt::format("{:.6f}", longitude), when};
+    g_memoryRoutes[name].push_back(point);
+    liveRouteUpdated(name);
+    return point;
 }
 
-void forgetLiveRoutes(const std::string &pathPrefix)
+void forgetLiveRoutes(const std::string &namePrefix)
 {
-    for (auto it = g_memoryRoutes.begin(); it != g_memoryRoutes.end();)
-        it = it->first.compare(0, pathPrefix.size(), pathPrefix) ? std::next(it) : g_memoryRoutes.erase(it);
+    forgetPoints(namePrefix);
     // Pages waiting for points of a way that is no more are let go, with nothing
     std::vector<Waiting *> gone;
     for (Waiting *waiting: g_waiting)
-        if (!waiting->path.compare(0, pathPrefix.size(), pathPrefix))
+        if (!waiting->name.compare(0, namePrefix.size(), namePrefix))
             gone.push_back(waiting);
     for (Waiting *waiting: gone) {
         g_waiting.erase(std::remove(g_waiting.begin(), g_waiting.end(), waiting), g_waiting.end());
@@ -444,7 +443,7 @@ void forgetLiveRoutes(const std::string &pathPrefix)
         delete waiting;
     }
     g_routes.erase(std::remove_if(g_routes.begin(), g_routes.end(),
-                                  [&pathPrefix](const Route &r) { return !r.path.compare(0, pathPrefix.size(), pathPrefix); }),
+                                  [&namePrefix](const Route &r) { return !r.name.compare(0, namePrefix.size(), namePrefix); }),
                    g_routes.end());
 }
 
@@ -459,6 +458,7 @@ void stopLiveRoutes()
     g_server = nullptr;
     g_routes.clear();
     g_memoryRoutes.clear();
+    g_routeHistories.clear();
 }
 
 #else
@@ -477,14 +477,14 @@ void liveRouteUpdated(const std::string &)
 {
 }
 
-void addLiveRoutePoint(const std::string &, double, double, time_t)
+RoutePoint addLiveRoutePoint(const std::string &, double, double, time_t)
 {
+    return {};
 }
 
-void forgetLiveRoutes(const std::string &pathPrefix)
+void forgetLiveRoutes(const std::string &namePrefix)
 {
-    for (auto it = g_memoryRoutes.begin(); it != g_memoryRoutes.end();)
-        it = it->first.compare(0, pathPrefix.size(), pathPrefix) ? std::next(it) : g_memoryRoutes.erase(it);
+    forgetPoints(namePrefix);
 }
 
 void stopLiveRoutes()
