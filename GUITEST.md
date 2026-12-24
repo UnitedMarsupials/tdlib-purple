@@ -415,6 +415,30 @@ Since: a picture fetched again after its caption was edited was shown over the m
 opened behind the others, so that it seemed to open only at a second click, which brought it up;
 the message's menu had no way to it.
 
+### M10. Edited before the tab was filled
+
+In a logged group, edit a word of a message of ours, of a reply of ours, and of a picture's caption
+of ours; have the other account edit one of theirs. Close the tab and open it again; then restart
+Pidgin and open it once more.
+
+* Each message is where it was, once, with "edited" after it; the word changed in each text is
+  marked, removed and added, as it was when the edit came, the lines quoting the message replied
+  to not. No line "… edited the message from …" stands under them.
+* The menu of the text has "Show the latest version", which leaves its new text and "edited"
+  alone, and then "Show the latest edit".
+* "edited" opens the window of its versions; the reply's has nothing of the quote marked.
+
+Edit the first message again.
+
+* Only the word changed now is marked, "edited" after the text once.
+
+With Pidgin not running, edit another message of ours on the phone; start Pidgin and open the tab.
+
+* It has its "edited", and its change marked, against the version the log has.
+
+Since: the message came back as its latest version, unmarked and without "edited", with the notice
+of the edit, meant for the log only, on a line of its own under it.
+
 ## History
 
 ### H1. Opening a chat
@@ -558,7 +582,7 @@ the tab and open it again; scroll up to the group's first message, then down
 to the end.
 
 * The deleted message comes back at the end, struck out, with the lines of
-  its reaction, its edit and its deletion, as the tab showed them when opened.
+  its reaction, its edit and its deletion, as the log has them.
 
 Since: scrolling down, the log was read only from the earliest message
 fetched, so what it held between the tab's end and that message, a message
