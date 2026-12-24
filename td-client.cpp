@@ -402,6 +402,20 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
         break;
     }
 
+    case td::td_api::updateServiceNotification::ID: {
+        auto &notification = static_cast<const td::td_api::updateServiceNotification &>(update);
+        showServiceNotification(notification, m_data);
+        break;
+    }
+
+#if TDLIB_API_FREEZE_STATE
+    case td::td_api::updateFreezeState::ID: {
+        auto &state = static_cast<const td::td_api::updateFreezeState &>(update);
+        updateFreezeState(state, m_data);
+        break;
+    }
+#endif
+
     case td::td_api::updateCall::ID: {
         auto &callUpdate = static_cast<const td::td_api::updateCall &>(update);
         if (callUpdate.call_) {
@@ -3604,7 +3618,7 @@ void PurpleTdClient::fillChatInfoTab(ChatId chatId, const InfoWindowRef &window,
     std::string accountName = purple_account_get_username(m_account);
     UserId      userId      = isPrivateChat(*chat) ? getUserIdByPrivateChat(*chat) : UserId();
     if ((tab == 0) && userId.valid()) {
-        fetchProfilePhotos(userId, [accountName, userId, window](const td::td_api::chatPhotos *photos) {
+        fetchInfoPhotos(userId, [accountName, userId, window](const td::td_api::chatPhotos *photos) {
             PurpleTdClient *client = findConnected(accountName.c_str());
             const td::td_api::user *user = client ? client->m_data.getUser(userId) : nullptr;
             std::vector<int>        imageIds;
@@ -3819,17 +3833,69 @@ void PurpleTdClient::fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &wi
 
 static constexpr unsigned PROFILE_PHOTOS_WAIT_SECONDS = 10;
 
-void PurpleTdClient::fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done)
+static bool shouldDownloadAvatar(const td::td_api::file &file)
+{
+    return (file.local_ && !file.local_->is_downloading_completed_ &&
+            !file.local_->is_downloading_active_ && file.remote_ && file.remote_->is_uploading_completed_ &&
+            file.local_->can_be_downloaded_);
+}
+
+static td::td_api::object_ptr<td::td_api::getUserProfilePhotos> makeProfilePhotosRequest(UserId userId)
 {
     auto request = td::td_api::make_object<td::td_api::getUserProfilePhotos>();
     request->user_id_ = userId.value();
     request->offset_  = 0;
     // As many as the phone app pages through
     request->limit_   = 100;
+    return request;
+}
+
+void PurpleTdClient::fetchProfilePhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done)
+{
     // Not waited for longer, as what is known already is shown only then; none if it comes late
-    m_transceiver.sendQueryWithTimeout(std::move(request), [done](uint64_t, TdObjectPtr object) {
+    m_transceiver.sendQueryWithTimeout(makeProfilePhotosRequest(userId), [done](uint64_t, TdObjectPtr object) {
         done(objectAs<td::td_api::chatPhotos>(object));
     }, PROFILE_PHOTOS_WAIT_SECONDS);
+}
+
+void PurpleTdClient::fetchInfoPhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done)
+{
+    struct Fetched {
+        int        waiting = 1;
+        TdObjectPtr photos;
+    };
+    auto fetched = std::make_shared<Fetched>();
+    auto finish  = [fetched, done]() {
+        if (--fetched->waiting == 0)
+            done(objectAs<td::td_api::chatPhotos>(fetched->photos));
+    };
+    // Both asked at once, so as not to keep the window waiting twice as long
+    const auto *user  = m_data.getUser(userId);
+    const auto *small = (user && user->profile_photo_) ? user->profile_photo_->small_.get() : nullptr;
+    // Also if it is being downloaded already, in the background: asked for again, it comes sooner,
+    // and the window knows when
+    if (small && small->local_ && !small->local_->is_downloading_completed_ && small->local_->can_be_downloaded_ &&
+        small->remote_ && small->remote_->is_uploading_completed_) {
+        fetched->waiting++;
+        m_transceiver.sendQueryWithTimeout(makeDownloadFile(small->id_, OPEN_DOWNLOAD_PRIORITY, true),
+            [this, userId, finish](uint64_t, TdObjectPtr object) {
+                auto *file = objectAs<td::td_api::file>(object);
+                if (file && file->local_ && file->local_->is_downloading_completed_) {
+                    m_data.updateSmallProfilePhoto(userId, td::move_tl_object_as<td::td_api::file>(object));
+                    // A contact's icon too, which the window would show rather than TDLib's file
+                    const auto *user = m_data.getUser(userId);
+                    const auto *chat = m_data.getPrivateChatByUserId(userId);
+                    if (user && chat && isChatInContactList(m_data, *chat, user))
+                        updatePrivateChat(m_data, chat, *user);
+                }
+                finish();
+            }, PROFILE_PHOTOS_WAIT_SECONDS);
+    }
+    m_transceiver.sendQueryWithTimeout(makeProfilePhotosRequest(userId),
+        [fetched, finish](uint64_t, TdObjectPtr object) {
+            fetched->photos = std::move(object);
+            finish();
+        }, PROFILE_PHOTOS_WAIT_SECONDS);
 }
 
 void PurpleTdClient::openUserPhoto(UserId userId, int64_t photoId, FileUse use)
@@ -4704,6 +4770,10 @@ void PurpleTdClient::sendMessageResponse(uint64_t requestId, td::td_api::object_
             endUnsentUpload(request->upload);
         // TRANSLATOR: In-chat error message, argument will be a user-sent message
         std::string errorMessage = formatMessage(_("Failed to send message: {}"), getDisplayedError(object));
+        const auto *error = objectAs<td::td_api::error>(object);
+        std::string why   = error ? explainSendError(error->message_) : std::string();
+        if (!why.empty())
+            errorMessage += ". " + why;
         // Not one deleted here meanwhile, whose tab shows nothing more
         const td::td_api::chat *chat = m_data.isChatDeleted(request->chatId) ? nullptr
                                                                               : m_data.getChat(request->chatId);
@@ -4771,13 +4841,6 @@ void PurpleTdClient::updateUser(td::td_api::object_ptr<td::td_api::user> userInf
         if (user)
             updateUserInfo(*user, chat);
     }
-}
-
-static bool shouldDownloadAvatar(const td::td_api::file &file)
-{
-    return (file.local_ && !file.local_->is_downloading_completed_ &&
-            !file.local_->is_downloading_active_ && file.remote_ && file.remote_->is_uploading_completed_ &&
-            file.local_->can_be_downloaded_);
 }
 
 // A user's or chat's small photo, if it is not here yet; owner is the user or the chat

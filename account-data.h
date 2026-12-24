@@ -326,6 +326,7 @@ struct IncomingMessage {
     // Not a message but a line of Pidgin's log, as it is, put among them in the tab when it is filled;
     // with the pictures of the image store it shows, which it holds
     std::string      loggedHtml;
+    bool             loggedEdited = false; // as an edit's notice in the log says
     std::vector<int> loggedImageIds;
     MessageId        loggedId;           // the message the line is, if the log says
 };
@@ -386,6 +387,7 @@ struct ShownMessage {
     std::string sender;    // who sent it, as the conversation names them; empty if not known
     bool        outgoing    = false;
     bool        deletedHere = false; // asked to be, from this client: by us, then
+    bool        edited      = false; // its versions, if logged, shown from its note
     time_t      timestamp = 0;
     time_t      moved     = 0; // when a live location was sent, or its move last shown
     double      latitude  = 0; // where it was then
@@ -455,6 +457,8 @@ public:
         unsigned maxPollCountries = 0;
         int64_t  myUserId         = 0;
     } options;
+    // Telegram has frozen the account, as was shown: to say so when it is no longer
+    bool accountFrozen = false;
 
     // As tabs are filled anew, for this session: messages found too far back for their tab once,
     // which they are no nearer to since; chats whose tabs show their first message; and how many
@@ -478,6 +482,7 @@ public:
 
     void updateUser(TdUserPtr user);
     void setUserStatus(UserId UserId, td::td_api::object_ptr<td::td_api::UserStatus> status);
+    // Only the current photo's: a file of one replaced since is let be
     void updateSmallProfilePhoto(UserId userId, td::td_api::object_ptr<td::td_api::file> photo);
     void updateBasicGroup(TdGroupPtr group);
     void setBasicGroupInfoRequested(BasicGroupId groupId);

@@ -160,6 +160,8 @@ std::string getJumpLinkAddress(PurpleAccount *account, ChatId chatId, MessageId 
 // links to messages cannot work
 std::string linkToMessageVersions(PurpleAccount *account, ChatId chatId, MessageId messageId,
                                   const std::string &markup);
+// " (edited)", after an edited message, or a notice of one, the word linking to its versions
+std::string makeEditNote(PurpleAccount *account, ChatId chatId, MessageId messageId, bool formattingOnly = false);
 // Put after a message's text, for the log to say which message it is: a comment, which Pidgin's
 // log viewer does not show, and which Pidgin's conversation window is not given; Finch shows no
 // markup. Not where it would go on to other clients, as from BitlBee; enabled when the plugin loads.
@@ -215,6 +217,14 @@ std::string getDownloadXferPeerName(ChatId chatId,
                                     TdAccountData &account);
 
 void notifySendFailed(const td::td_api::updateMessageSendFailed &sendFailed, TdAccountData &account);
+// What a send's error means, when Telegram's own words for it say little; empty if nothing to add
+std::string explainSendError(const std::string &error);
+// A notice Telegram's servers send for a pop-up
+void showServiceNotification(const td::td_api::updateServiceNotification &notification, TdAccountData &account);
+#if TDLIB_API_FREEZE_STATE
+// The account frozen, usually over complaints, or no longer
+void updateFreezeState(const td::td_api::updateFreezeState &state, TdAccountData &account);
+#endif
 void updateChatConversation(PurpleConvChat *purpleChat, const td::td_api::basicGroupFullInfo &groupInfo,
                     const TdAccountData &account);
 void updateChatConversation(PurpleConvChat *purpleChat, const td::td_api::supergroupFullInfo &groupInfo,

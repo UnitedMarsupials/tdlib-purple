@@ -192,6 +192,14 @@ TEST_F(LocationTest, LiveLocationMovedAndStopped)
     ));
     tgl.verifyNoRequests();
 
+    // Deleted, it is not said to have been edited, only moved as it has
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0),
+        "The message " + userFirstNames[0] + " " + userLastNames[0] + " sent at " + sentAt + " has been deleted",
+        PURPLE_MESSAGE_SYSTEM, 0
+    ));
+
     setMessageLinksEnabled(false);
     overrideGpxProgramName(nullptr);
     // The move let be within the minute is in it too

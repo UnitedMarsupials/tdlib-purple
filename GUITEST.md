@@ -452,6 +452,15 @@ tab again.
 Since: the message came back as its latest version, unmarked and without "edited", with the notice
 of the edit, meant for the log only, on a line of its own under it.
 
+Have the other account delete a message of theirs it edited, with the chat set to keep deleted
+messages, then another with it set not to; close the tab and open it again.
+
+* The notice of each deletion ends with "edited", which opens the message's versions. The first
+  message comes back struck out, with an "edited" of its own that opens them too.
+
+Since: a deleted message, gone from the tab or back from the log, left nothing to open its
+versions from.
+
 ## History
 
 ### H1. Opening a chat
@@ -786,6 +795,8 @@ Open "Get Info" of a contact who has a picture, and has changed it at least once
 * Right-clicking any of these links offers "Copy the file", which copies the picture.
 * A contact without a picture shows neither; one who hides earlier ones from us shows only the
   current.
+* Someone who is not a buddy, such as a stranger who wrote first, shows their picture too, as
+  the phone app does; it was not downloaded before.
 
 Since: the window showed no picture at all.
 
