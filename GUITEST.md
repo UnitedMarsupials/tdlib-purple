@@ -858,7 +858,8 @@ minute or two.
   it comes. A tab where the message has been trimmed away gets the notices only. Built with libsoup
   (the configure output does not say "will not be charted"), each notice ends with "(route)", which opens the web browser on the way so far, a line on a map ending in a dot,
   which moves on as the location does, the map fitted to it until it is moved by hand. After
-  Pidgin is restarted, "(route)" still opens it, the way before the restart read from the log.
+  Pidgin is restarted, "(route)" still opens it, the way before the restart read from the log. The tab,
+  filled from the log, has the notices without the points.
   Log: `Serving routes on 127.0.0.1:<port>`, and `<n> logged points of live location <id>` as
   it is read. The log's notices of moves have `<!--tdlib-route <id> lat,lon,time ...-->` in
   them, with every point since the notice before, the tab showing none of it. Quit Pidgin within
