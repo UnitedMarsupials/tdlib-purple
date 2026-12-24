@@ -578,7 +578,7 @@ TEST_F(LocationTest, LiveRouteLogBeforeAnother)
     PurpleConversation *conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(0).c_str());
     object_ptr<message> pending = makeMessage(tempId, userIds[0], chatIds[0], true, date, makeTextMessage("Bye"));
     pending->sending_state_ = make_object<messageSendingStatePending>();
-    tgl.update(make_object<updateNewMessage>(std::move(pending)));
+    tgl.update(newMessageUpdate(std::move(pending)));
     tgl.verifyRequest(viewMessages(chatIds[0], {tempId}, nullptr, true));
     purple_conversation_destroy(conv);
     prpl.discardEvents();
@@ -590,6 +590,20 @@ TEST_F(LocationTest, LiveRouteLogBeforeAnother)
     ASSERT_EQ(begun + 1, getLogsBegun());
     tgl.update(makeUpdateMessageContent(chatIds[0], 9, makeLocation(50.4504, 30.5237, 0, 0x7FFFFFFF, 0)));
     EXPECT_EQ(begun + (canChartLiveRoutes() ? 2 : 1), getLogsBegun());
+    prpl.discardEvents();
+    wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
+}
+
+// ...or until its logs are deleted with the chat: not into the file deleted, nor holding it open
+TEST_F(LocationTest, LiveRouteLogOfDeletedChat)
+{
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    tgl.update(makeUpdateMessageContent(chatIds[0], 7, makeLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0)));
+    unsigned begun = getLogsBegun();
+    wipeChatTraces(account, chatIdOf(chatIds[0]), purpleUserName(0), PURPLE_CONV_TYPE_IM);
+    tgl.update(makeUpdateMessageContent(chatIds[0], 9, makeLocation(50.4504, 30.5237, 0, 0x7FFFFFFF, 0)));
+    EXPECT_EQ(begun + (canChartLiveRoutes() ? 1 : 0), getLogsBegun());
     prpl.discardEvents();
     wipeChatLiveTracks(account, chatIdOf(chatIds[0]));
 }

@@ -342,8 +342,7 @@ static void writeRouteLine(const UnloggedRoute &route, const std::string &html, 
     }
 }
 
-// The log kept for a closed conversation's ways let go, as another begins
-static void closeRouteLog(PurpleAccount *account, PurpleConversationType type, const std::string &conversation)
+void closeRouteLog(PurpleAccount *account, PurpleConversationType type, const std::string &conversation)
 {
     auto log = g_routeLogs.find(std::make_pair(account, std::to_string(type) + " " + conversation));
     if (log != g_routeLogs.end()) {
