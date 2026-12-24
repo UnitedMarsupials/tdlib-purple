@@ -12,6 +12,7 @@
 #include "sticker.h"
 #include "media-variants.h"
 #include "pidgin-ui.h"
+#include "pidgin-poll-window.h"
 #include "thumbnail.h"
 #include "file-opener.h"
 #include "clipboard.h"
@@ -237,6 +238,9 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
             m_data.renameShownMessage(getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                                       getId(*sendSucceeded.message_));
             renameMessageMarks(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
+            // What was ticked or typed in it, as it was being sent, goes with it
+            renamePollWidgets(m_data.purpleAccount, getOldMessageId(sendSucceeded), getId(*sendSucceeded.message_));
+            pollSent(m_data, getOldMessageId(sendSucceeded), *sendSucceeded.message_);
             logSentMessage(m_data, getChatId(*sendSucceeded.message_), getOldMessageId(sendSucceeded),
                            getId(*sendSucceeded.message_));
         }
@@ -266,6 +270,13 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                     endUnsentUpload(upload);
             }
         deleteMessages(m_data, deleteUpdate);
+        break;
+    }
+
+    case td::td_api::updatePoll::ID: {
+        auto &pollUpdate = static_cast<const td::td_api::updatePoll &>(update);
+        if (pollUpdate.poll_)
+            updatePoll(m_data, *pollUpdate.poll_);
         break;
     }
 
@@ -716,6 +727,19 @@ void PurpleTdClient::databasePasswordCancelled(DatabaseKeyUse use)
 
 void PurpleTdClient::openDatabase(const std::string &key, DatabaseOpening opening)
 {
+    // Not with an SQLite that cannot read it: TDLib would take the database for a bad one, and
+    // destroy it
+    std::string foreign = findForeignSqlite();
+    if (!foreign.empty()) {
+        purple_debug_error(config::pluginId, "SQLite of %s loaded before SQLCipher: database not opened\n",
+                           foreign.c_str());
+        purple_connection_error_reason(purple_account_get_connection(m_account), PURPLE_CONNECTION_ERROR_OTHER_ERROR,
+                                       // TRANSLATOR: Connection error message. The argument is a library's file name.
+                                       formatMessage(_("The local database is not opened: {} is loaded before "
+                                                       "SQLCipher, and its SQLite would have TDLib destroy the "
+                                                       "database. Load SQLCipher first."), foreign).c_str());
+        return;
+    }
     m_databaseOpening = opening;
     auto parameters = td::td_api::make_object<td::td_api::setTdlibParameters>();
     const char *username = purple_account_get_username(m_account);
@@ -1622,11 +1646,12 @@ void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const st
 
     purple_debug_misc(config::pluginId, "%s file of message %" G_GINT64_FORMAT "\n",
                       (use == FileUse::Copy) ? "Copying" : "Opening", messageId.value());
+    // Copied, it is the file itself, as an animated sticker's animation, to be passed on
     fetchMessageFile(chatId, messageId, variant,
         [this, chatId, messageId, variant, key, use](const std::string &path, const std::string &description,
                                                      bool picture, const std::string &error) {
             finishOpeningFile(chatId, messageId, variant, key, use, description, path, picture, error);
-        });
+        }, use != FileUse::Copy);
 }
 
 void PurpleTdClient::dragMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant,
@@ -1640,7 +1665,7 @@ void PurpleTdClient::dragMessageFile(ChatId chatId, MessageId linkedId, const st
             if (path.empty())
                 showFileError(chatId, FileUse::Copy, description, error);
             found(path, picture);
-        });
+        }, true);
 }
 
 void PurpleTdClient::dragConversationFile(PurpleConversation *conv, MessageId messageId,
@@ -1654,12 +1679,12 @@ void PurpleTdClient::dragConversationFile(PurpleConversation *conv, MessageId me
 }
 
 void PurpleTdClient::fetchMessageFile(ChatId chatId, MessageId messageId, const std::string &variant,
-                                      FileFetched fetched)
+                                      FileFetched fetched, bool picture)
 {
     auto request = makeGetMessage(chatId, messageId);
     m_transceiver.sendQuery(std::move(request),
-        [this, chatId, variant, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
-            fetchMessageFileResponse(chatId, variant, fetched, std::move(object));
+        [this, chatId, variant, picture, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
+            fetchMessageFileResponse(chatId, variant, picture, fetched, std::move(object));
         });
 }
 
@@ -1783,7 +1808,8 @@ void PurpleTdClient::showMessageMenu(ChatId chatId, MessageId messageId, OpenMen
             menu.isCaption = false;
         if (menu.isCaption)
             getMessageMedia(message, menu.media);
-        menu.date = message.date_;
+        menu.date   = message.date_;
+        menu.edited = (message.edit_date_ != 0);
         if (message.content_)
             getMessageFileKind(*message.content_, menu.hasFile, menu.picture);
         if (!message.is_outgoing_)
@@ -1954,6 +1980,19 @@ void PurpleTdClient::showMessageMenuResponse(ChatId chatId, MessageId messageId,
         items.push_back(std::move(item));
     }
     items.push_back(std::move(reactionItem));
+
+    // Its versions, as "edited" after it opens them
+    if (menu.edited && conv) {
+        MenuItem item;
+        // TRANSLATOR: Item of an edited message's menu: it opens a window of the message's versions, as "edited" after the message does.
+        item.label  = _("View revision history");
+        item.action = onClient(accountName, [chatId, messageId](PurpleTdClient &client) {
+            if (!client.showMessageVersions(chatId, messageId))
+                purple_debug_misc(config::pluginId, "No versions shown of message %" G_GINT64_FORMAT "\n",
+                                  messageId.value());
+        });
+        items.push_back(std::move(item));
+    }
 
     bool marked;
     if (canMarkChanges(conv, messageId, marked)) {
@@ -3221,8 +3260,8 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
     });
 }
 
-void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &variant, FileFetched fetched,
-                                              TdObjectPtr object)
+void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &variant, bool wantPicture,
+                                              FileFetched fetched, TdObjectPtr object)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
     if (!chat || !object || (object->get_id() != td::td_api::message::ID)) {
@@ -3246,6 +3285,33 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         if (biggest)
             fileInfo.file = biggest;
     }
+    // An animated sticker's own file is Telegram's gzipped Lottie, which no desktop program opens:
+    // its picture instead, as the thumbnail Telegram makes of it
+    bool        stickerPicture = false;
+    std::string original;
+    int64_t     originalSize = 0;
+    int32_t     originalId   = 0;
+    if (wantPicture && variant.empty() && fullMessage.message->content_ &&
+        (fullMessage.message->content_->get_id() == td::td_api::messageSticker::ID)) {
+        const auto &message = static_cast<const td::td_api::messageSticker &>(*fullMessage.message->content_);
+        const td::td_api::sticker *sticker = message.sticker_.get();
+        // Taken out of the sticker into the message's own, as it was made
+        if (sticker && sticker->format_ && (sticker->format_->get_id() == td::td_api::stickerFormatTgs::ID) &&
+            sticker->thumbnail_ && sticker->thumbnail_->format_ &&
+            (sticker->thumbnail_->format_->get_id() != td::td_api::thumbnailFormatTgs::ID) &&
+            fullMessage.thumbnail) {
+            // The original, where it is here already, if the picture cannot be had
+            if (fileInfo.file) {
+                originalSize = getFileSize64(*fileInfo.file);
+                if (fileInfo.file->local_ && fileInfo.file->local_->is_downloading_completed_)
+                    original = fileInfo.file->local_->path_;
+                else
+                    originalId = fileInfo.file->id_;
+            }
+            fileInfo.file  = fullMessage.thumbnail.get();
+            stickerPicture = true;
+        }
+    }
     if (!fileInfo.file) {
         // Unlikely error message not worth translating
         // TRANSLATOR: In-chat error message, the reason in "Could not open {0}: {1}".
@@ -3254,6 +3320,7 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     }
     bool hasFile, picture;
     getMessageFileKind(*fullMessage.message->content_, hasFile, picture);
+    picture = picture || stickerPicture;
 
     // What the message says of the file, to check it against: a photo's sizes are JPEG, and of a
     // video's other sizes nothing is said
@@ -3261,13 +3328,15 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     std::string  statedType;
     if (fullMessage.message->content_->get_id() == td::td_api::messagePhoto::ID)
         statedType = "image/jpeg";
-    else if (variant.empty() && getContentParts(*fullMessage.message->content_, parts) && parts.mimeType)
+    else if (variant.empty() && !stickerPicture && getContentParts(*fullMessage.message->content_, parts) &&
+             parts.mimeType)
         statedType = *parts.mimeType;
     MessageId   messageId    = fullMessage.messageInfo.id;
     int64_t     size         = getFileSize64(*fileInfo.file);
     std::string origin       = getFileOrigin(*fullMessage.message, m_data);
     unsigned    replacements = m_data.countFileReplacements(chatId, messageId);
-    fetched = [this, chatId, messageId, variant, statedType, size, origin, replacements,
+    fetched = [this, chatId, messageId, variant, statedType, size, stickerPicture, originalSize, origin,
+               replacements,
                fetched = std::move(fetched)]
               (const std::string &path, const std::string &description, bool picture, const std::string &error) {
         // Replaced while it came, it is not what the message has any more, and not what was clicked
@@ -3276,8 +3345,10 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
             fetched(std::string(), description, picture, _("the file was replaced meanwhile"));
             return;
         }
+        // The sticker's own file, where its picture could not be had, is checked against its own size
         if (!path.empty())
-            checkFetchedFile(chatId, messageId, variant, path, statedType, size, origin);
+            checkFetchedFile(chatId, messageId, variant, path, statedType,
+                             (stickerPicture && !picture) ? originalSize : size, origin);
         fetched(path, description, picture, error);
     };
 
@@ -3293,12 +3364,30 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
     std::string description = fileInfo.description;
     auto downloadReq = makeDownloadFile(fileInfo.file->id_, OPEN_DOWNLOAD_PRIORITY, true);
     m_transceiver.sendQuery(std::move(downloadReq),
-        [fetched, description, picture](uint64_t, TdObjectPtr object) {
+        [this, fetched, description, picture, original, originalId](uint64_t, TdObjectPtr object) {
             const td::td_api::file *file = objectAs<td::td_api::file>(object);
             if (file && file->local_ && file->local_->is_downloading_completed_)
                 fetched(file->local_->path_, description, picture, std::string());
+            else if (!original.empty())
+                fetched(original, description, false, std::string());
+            else if (originalId != 0)
+                downloadStickerOriginal(originalId, description, fetched);
             else
                 fetched(std::string(), description, picture, getDisplayedError(object));
+        });
+}
+
+// An animated sticker's own file, downloaded where its picture could not be: Telegram's gzipped
+// Lottie, which a drop can still take
+void PurpleTdClient::downloadStickerOriginal(int32_t fileId, const std::string &description, FileFetched fetched)
+{
+    m_transceiver.sendQuery(makeDownloadFile(fileId, OPEN_DOWNLOAD_PRIORITY, true),
+        [fetched, description](uint64_t, TdObjectPtr object) {
+            const td::td_api::file *file = objectAs<td::td_api::file>(object);
+            if (file && file->local_ && file->local_->is_downloading_completed_)
+                fetched(file->local_->path_, description, false, std::string());
+            else
+                fetched(std::string(), description, false, getDisplayedError(object));
         });
 }
 
@@ -4160,6 +4249,70 @@ void PurpleTdClient::pressButton(ChatId chatId, MessageId messageId, const td::t
 }
 
 // Whether it is ours is asked of TDLib, as the line may not be up to date with it
+void PurpleTdClient::pollAction(PurpleConversation *conv, [[maybe_unused]] MessageId messageId,
+                                [[maybe_unused]] PollAction action, [[maybe_unused]] const std::vector<int> &indices,
+                                [[maybe_unused]] const std::string &text)
+{
+#if TDLIB_API_POLL_MEDIA
+    const td::td_api::chat *chat = findConversationChat(m_data, conv);
+    if (!chat)
+        return;
+    ChatId                                   chatId = getId(*chat);
+    td::td_api::object_ptr<td::td_api::Function> request;
+    switch (action) {
+    case PollAction::Vote:
+    case PollAction::Retract: {
+        auto answer         = td::td_api::make_object<td::td_api::setPollAnswer>();
+        answer->chat_id_    = chatId.value();
+        answer->message_id_ = messageId.value();
+        if (action == PollAction::Vote)
+            answer->option_ids_.assign(indices.begin(), indices.end());
+        request = std::move(answer);
+        break;
+    }
+    case PollAction::Stop: {
+        auto stop         = td::td_api::make_object<td::td_api::stopPoll>();
+        stop->chat_id_    = chatId.value();
+        stop->message_id_ = messageId.value();
+        request           = std::move(stop);
+        break;
+    }
+    case PollAction::AddOption: {
+        auto option          = td::td_api::make_object<td::td_api::inputPollOption>();
+        option->text_        = td::td_api::make_object<td::td_api::formattedText>();
+        option->text_->text_ = text;
+        auto add             = td::td_api::make_object<td::td_api::addPollOption>();
+        add->chat_id_        = chatId.value();
+        add->message_id_     = messageId.value();
+        add->option_         = std::move(option);
+        request              = std::move(add);
+        break;
+    }
+    case PollAction::DeleteOption: {
+        auto remove         = td::td_api::make_object<td::td_api::deletePollOption>();
+        remove->chat_id_    = chatId.value();
+        remove->message_id_ = messageId.value();
+        remove->option_id_  = text;
+        request             = std::move(remove);
+        break;
+    }
+    }
+    m_transceiver.sendQuery(std::move(request), [this, chatId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+        if (object && (object->get_id() == td::td_api::ok::ID))
+            return;
+        const td::td_api::chat *chat = m_data.getChat(chatId);
+        // TRANSLATOR: In-chat error message, about a poll voted in, stopped, or an answer added or removed. The argument is Telegram's reason.
+        std::string error = formatMessage(_("The poll could not be changed: {}"),
+                                          escapeForDisplay(getDisplayedError(object)));
+        if (chat)
+            showChatNotification(m_data, *chat, error.c_str());
+        // Its widgets show what was asked for, as a refused answer chosen: shown as Telegram has it
+        // again, so that the answer can be chosen again
+        fetchShownPolls(chatId);
+    });
+#endif
+}
+
 void PurpleTdClient::reactionClicked(PurpleConversation *conv, MessageId messageId, const std::string &key)
 {
     const td::td_api::chat *chat = findConversationChat(m_data, conv);
@@ -4226,12 +4379,30 @@ void PurpleTdClient::conversationShown(PurpleConversation *conv, bool shown)
         m_transceiver.sendQuery(std::move(request), [this, chatId](uint64_t, TdObjectPtr object) {
             if (object && (object->get_id() == td::td_api::error::ID))
                 m_openChats.erase(chatId);
+            else
+                fetchShownPolls(chatId);
         });
         checkViewedLater(conv);
     } else {
         m_openChats.erase(chatId);
         m_transceiver.sendQuery(td::td_api::make_object<td::td_api::closeChat>(chatId.value()), nullptr);
     }
+}
+
+// Votes given while the chat was closed are told of by no update
+void PurpleTdClient::fetchShownPolls(ChatId chatId)
+{
+    std::vector<MessageId> messageIds = getShownPollMessages(m_data, chatId);
+    if (messageIds.empty())
+        return;
+    auto request = td::td_api::make_object<td::td_api::getMessages>();
+    request->chat_id_ = chatId.value();
+    for (MessageId messageId: messageIds)
+        request->message_ids_.push_back(messageId.value());
+    m_transceiver.sendQuery(std::move(request), [this](uint64_t, TdObjectPtr object) {
+        if (object && (object->get_id() == td::td_api::messages::ID))
+            pollMessagesFetched(m_data, static_cast<const td::td_api::messages &>(*object));
+    });
 }
 
 void PurpleTdClient::messagesViewed(PurpleConversation *conv, const std::vector<MessageId> &messageIds)
@@ -4543,9 +4714,16 @@ void PurpleTdClient::sendMessageResponse(uint64_t requestId, td::td_api::object_
             endUnsentUpload(request->upload);
         // TRANSLATOR: In-chat error message, argument will be a user-sent message
         std::string errorMessage = formatMessage(_("Failed to send message: {}"), getDisplayedError(object));
-        const td::td_api::chat *chat = m_data.getChat(request->chatId);
+        // Not one deleted here meanwhile, whose tab shows nothing more
+        const td::td_api::chat *chat = m_data.isChatDeleted(request->chatId) ? nullptr
+                                                                              : m_data.getChat(request->chatId);
         if (chat)
             showChatNotification(m_data, *chat, errorMessage.c_str());
+        else
+            // Removed while it was being sent, as a buddy deleted meanwhile: said all the same
+            // TRANSLATOR: Title of a notice of a message that failed to send to a chat no longer in the list
+            purple_notify_error(purple_account_get_connection(m_account), _("Failed to send message"),
+                                errorMessage.c_str(), nullptr);
     }
 }
 
@@ -6611,6 +6789,113 @@ std::string PurpleTdClient::getChatTitle(ChatId chatId)
     // A person by their name, as their tab and buddy have it: TDLib may give their chat no title
     std::string name = isPrivateChat(*chat) ? m_data.getDisplayName(getUserIdByPrivateChat(*chat)) : std::string();
     return name.empty() ? chat->title_ : name;
+}
+
+bool PurpleTdClient::canSendPoll(ChatId chatId) const
+{
+#if TDLIB_API_POLL_MEDIA
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (!chat || getSecretChatId(*chat).valid() || !canPostTo(m_data, *chat))
+        return false;
+    if (isPrivateChat(*chat)) {
+        UserId                  userId = getUserIdByPrivateChat(*chat);
+        const td::td_api::user *user   = m_data.getUser(userId);
+        return (userId.value() == m_data.options.myUserId) ||
+               (user && user->type_ && (user->type_->get_id() == td::td_api::userTypeBot::ID));
+    }
+    // A member, not an administrator, as the group lets members, or this one
+    bool                                isChannel = false;
+    const td::td_api::ChatMemberStatus *status = getOwnStatus(m_data, *chat, isChannel);
+    if (status && (status->get_id() == td::td_api::chatMemberStatusRestricted::ID)) {
+        const auto &restricted = static_cast<const td::td_api::chatMemberStatusRestricted &>(*status);
+        return restricted.permissions_ && restricted.permissions_->can_send_polls_;
+    }
+    if (status && (status->get_id() == td::td_api::chatMemberStatusMember::ID))
+        return !chat->permissions_ || chat->permissions_->can_send_polls_;
+    return true;
+#else
+    return false;
+#endif
+}
+
+void PurpleTdClient::createPoll(ChatId chatId)
+{
+    const td::td_api::chat *chat = m_data.getChat(chatId);
+    if (!chat)
+        return;
+    PollLimits limits;
+    limits.descriptionLength = m_data.options.maxCaptionLength;
+    limits.maxOptions        = m_data.options.maxPollOptions;
+    limits.maxOpenPeriod     = m_data.options.maxPollPeriod;
+    limits.maxCountries      = m_data.options.maxPollCountries;
+    getOwnStatus(m_data, *chat, limits.channel);
+    std::string accountName = purple_account_get_username(m_data.purpleAccount);
+    // TRANSLATOR: Title of the window to make a poll in. The argument is the chat's name.
+    openPollWindow(formatMessage(_("New poll in {}"), getChatTitle(chatId)), limits,
+                   [accountName, chatId](const PollDraft &draft) -> std::string {
+                       // Gone offline, or away, while it was being made
+                       PurpleTdClient *client = PurpleTdClient::findConnected(accountName.c_str());
+                       if (!client)
+                           // TRANSLATOR: Poll window, error: the account is not connected now
+                           return _("The account is offline: send the poll once it is connected again.");
+                       return client->sendPoll(chatId, draft);
+                   });
+}
+
+#if TDLIB_API_POLL_MEDIA
+static td::td_api::object_ptr<td::td_api::formattedText> makePlainText(const std::string &text)
+{
+    auto result   = td::td_api::make_object<td::td_api::formattedText>();
+    result->text_ = text;
+    return result;
+}
+#endif
+
+std::string PurpleTdClient::sendPoll([[maybe_unused]] ChatId chatId, [[maybe_unused]] const PollDraft &draft)
+{
+#if TDLIB_API_POLL_MEDIA
+    // Removed, or deleted here, while the poll was being made: a refusal would then have no chat to
+    // be told in
+    if (!m_data.getChat(chatId) || m_data.isChatDeleted(chatId))
+        // TRANSLATOR: Poll window, error: the chat the poll was being made for was removed meanwhile
+        return _("This chat is no longer in the account's list.");
+    auto poll = td::td_api::make_object<td::td_api::inputMessagePoll>();
+    poll->question_ = makePlainText(draft.question);
+    for (const std::string &text: draft.options) {
+        auto option   = td::td_api::make_object<td::td_api::inputPollOption>();
+        option->text_ = makePlainText(text);
+        poll->options_.push_back(std::move(option));
+    }
+    if (!draft.description.empty())
+        poll->description_ = makePlainText(draft.description);
+    poll->is_anonymous_              = draft.anonymous;
+    poll->allows_multiple_answers_   = draft.multipleAnswers;
+    poll->allows_revoting_           = draft.revoting;
+    poll->members_only_              = draft.membersOnly;
+    poll->country_codes_             = draft.countries;
+    poll->shuffle_options_           = draft.shuffle;
+    poll->hide_results_until_closes_ = draft.hideResults;
+    if (draft.quiz) {
+        auto quiz = td::td_api::make_object<td::td_api::inputPollTypeQuiz>();
+        quiz->correct_option_ids_.assign(draft.correct.begin(), draft.correct.end());
+        if (!draft.explanation.empty())
+            quiz->explanation_ = makePlainText(draft.explanation);
+        poll->type_ = std::move(quiz);
+    } else {
+        auto regular                   = td::td_api::make_object<td::td_api::inputPollTypeRegular>();
+        regular->allow_adding_options_ = draft.addingOptions;
+        poll->type_                    = std::move(regular);
+    }
+    poll->open_period_ = draft.openPeriod;
+    poll->close_date_  = draft.closeDate;
+
+    auto request                    = td::td_api::make_object<td::td_api::sendMessage>();
+    request->chat_id_               = chatId.value();
+    request->input_message_content_ = std::move(poll);
+    uint64_t requestId = m_transceiver.sendQuery(std::move(request), &PurpleTdClient::sendMessageResponse);
+    m_data.addPendingRequest<SendMessageRequest>(requestId, chatId, nullptr);
+#endif
+    return std::string();
 }
 
 bool PurpleTdClient::canReportChat(ChatId chatId)

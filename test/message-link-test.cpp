@@ -12,6 +12,7 @@
 #include "thumbnail.h"
 #include <glib/gstdio.h>
 #include <algorithm>
+#include <memory>
 #if defined(HAVE_EXTATTR_SET_FILE)
 #include <sys/types.h>
 #include <sys/extattr.h>
@@ -115,6 +116,130 @@ TEST_F(MessageLinkTest, OpenDownloaded)
     tgprpl_open_message_link(link().c_str());
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+}
+
+// An animated sticker's own file, gzipped Lottie, is nothing a desktop program opens: its picture is
+// opened instead, as Telegram's thumbnail of it
+TEST_F(MessageLinkTest, OpenAnimatedSticker)
+{
+    loginWithOneContact();
+    auto makeStickerMessage = [&]() {
+        auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000, "/path/sticker.tgs"),
+                                         makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                       ::makeFile(fileId + 1, 1000, "/path/thumb.webp")));
+        stickerObject->format_ = make_object<stickerFormatTgs>();
+        return makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject)));
+    };
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeStickerMessage());
+    prpl.verifyEvents(NotifyUriEvent("file:///path/thumb.webp"));
+
+    // Dragged, it is its picture too, a picture to drop
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    std::string path;
+    bool        picture = false;
+    client->dragMessageFile(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"),
+                            std::string(), [&](const std::string &found, bool isPicture) {
+                                path    = found;
+                                picture = isPicture;
+                            });
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeStickerMessage());
+    EXPECT_EQ("/path/thumb.webp", path);
+    EXPECT_TRUE(picture);
+}
+
+// An animated sticker whose picture cannot be had, while its own file is here: that is dragged
+TEST_F(MessageLinkTest, DragAnimatedStickerWithoutPicture)
+{
+    loginWithOneContact();
+    auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000, "/path/sticker.tgs"),
+                                     makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                   ::makeFile(fileId + 1, 1000)));
+    stickerObject->format_ = make_object<stickerFormatTgs>();
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    std::string path;
+    bool        picture = true;
+    client->dragMessageFile(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"),
+                            std::string(), [&](const std::string &found, bool isPicture) {
+                                path    = found;
+                                picture = isPicture;
+                            });
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
+    tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
+    prpl.discardEvents();
+    tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
+    EXPECT_EQ("/path/sticker.tgs", path);
+    EXPECT_FALSE(picture);
+}
+
+// The sticker's own file, opened where its picture cannot be had, is checked against its own size,
+// not its picture's: nothing is said of it, and it is opened at the first click
+TEST_F(MessageLinkTest, OpenAnimatedStickerWithoutPicture)
+{
+    loginWithOneContact();
+    // Removed however the test ends
+    std::unique_ptr<gchar, void (*)(gchar *)> dir(g_dir_make_tmp("sticker-original-XXXXXX", nullptr),
+                                                  [](gchar *path) {
+                                                      g_unlink((std::string(path) + "/sticker.tgs").c_str());
+                                                      g_rmdir(path);
+                                                      g_free(path);
+                                                  });
+    ASSERT_NE(nullptr, dir);
+    std::string original = std::string(dir.get()) + "/sticker.tgs";
+    ASSERT_TRUE(g_file_set_contents(original.c_str(), std::string(10000, 'x').c_str(), 10000, nullptr));
+    auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000, original),
+                                     makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                   ::makeFile(fileId + 1, 1000)));
+    stickerObject->format_ = make_object<stickerFormatTgs>();
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
+    tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
+    prpl.discardEvents();
+    tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
+    prpl.verifyEvents(NotifyUriEvent("file://" + original));
+}
+
+// An animated sticker of which neither the picture nor its own file is here: its own file is
+// downloaded where the picture cannot be, for a drop to have something
+TEST_F(MessageLinkTest, DragAnimatedStickerDownloadedWithoutPicture)
+{
+    loginWithOneContact();
+    auto stickerObject = makeSticker(512, 512, "", ::makeFile(fileId, 10000),
+                                     makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                   ::makeFile(fileId + 1, 1000)));
+    stickerObject->format_ = make_object<stickerFormatTgs>();
+
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    std::string path;
+    bool        picture = true;
+    int         found   = 0;
+    client->dragMessageFile(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"),
+                            std::string(), [&](const std::string &filePath, bool isPicture) {
+                                path    = filePath;
+                                picture = isPicture;
+                                found++;
+                            });
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(stickerObject))));
+    tgl.verifyRequest(downloadFile(fileId + 1, 32, 0, 0, true));
+    prpl.discardEvents();
+    tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
+    tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
+    EXPECT_EQ(0, found);
+    tgl.reply(::makeFile(fileId, 10000, "/path/sticker.tgs"));
+    EXPECT_EQ("/path/sticker.tgs", path);
+    EXPECT_FALSE(picture);
+    EXPECT_EQ(1, found);
 }
 
 // The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where
@@ -713,7 +838,7 @@ TEST_F(MessageLinkTest, MessageMenu)
     // A failure is told in the conversation
     client->deleteMessage(chat, message, false);
     tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {messageId}, false));
-    tgl.reply(make_object<error>(400, "MESSAGE_DELETE_FORBIDDEN"));
+    tgl.reply(makeError(400, "MESSAGE_DELETE_FORBIDDEN"));
     prpl.verifyEvents(NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
                       ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
                                              "Cannot delete the message: code 400 (MESSAGE_DELETE_FORBIDDEN)",
@@ -847,7 +972,7 @@ TEST_F(MessageLinkTest, BlockUser)
     ASSERT_EQ(1u, g_slist_length(account->deny));
     client->setUserBlocked(UserId::fromString(std::to_string(userIds[0]).c_str()), false);
     tgl.verifyRequest(setMessageSenderBlockList(make_object<messageSenderUser>(userIds[0]), nullptr));
-    tgl.reply(make_object<error>(400, "FAILED"));
+    tgl.reply(makeError(400, "FAILED"));
     ASSERT_EQ(1u, g_slist_length(account->deny));
     prpl.discardEvents();
 
@@ -2105,7 +2230,7 @@ TEST_F(ConversationInfoTest, FromMenu)
     // Telegram failing, the tab says so, and chosen again, it asks again
     chooseInfoTab(window, 4);
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));
-    tgl.reply(make_object<error>(500, "Internal error"));
+    tgl.reply(makeError(500, "Internal error"));
     EXPECT_NE("Asking Telegram…", getInfoTabText(window, 4));
     chooseInfoTab(window, 4);
     tgl.verifyRequest(*makeSearchChatMessages(chatIds[0], 100, make_object<searchMessagesFilterAudio>()));

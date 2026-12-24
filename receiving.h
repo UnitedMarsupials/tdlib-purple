@@ -5,6 +5,7 @@
 #include "log-history.h"
 #include "message-versions.h"
 #include <purple.h>
+#include <functional>
 #include <map>
 
 std::string makeNoticeWithSender(const td::td_api::chat &chat, const TgMessageInfo &message,
@@ -28,6 +29,15 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
 std::string escapeForDisplay(const std::string &text);
 // A file:// URI for the path
 std::string makeFileUri(const std::string &filePath);
+// The GPX file a live location's way is kept in, as it is charted
+std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId);
+// A live location's way, from its file or memory, wiped as its message is from the log, by request,
+// its page's address leading nowhere from then on; or all the ways of a chat whose traces are wiped
+void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId);
+// What is kept of the ways whose files' paths begin so, in memory and to be written, forgotten, their
+// pages' addresses leading nowhere: as an account's data is deleted
+void forgetLiveTracks(const std::string &pathPrefix);
+void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId);
 void sendConversationReadReceipts(TdAccountData &account, PurpleConversation *conv);
 void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &message,
                      const char *text, const char *notification, uint32_t extraFlags = 0);
@@ -114,6 +124,13 @@ time_t getLoggedLinesSince(const std::vector<td::td_api::object_ptr<td::td_api::
 std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
                                         const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
                                         bool stopsShort, bool keepDeleted, MessageId after, time_t afterDate);
+// Takes out of the log's lines the notices of edits of the messages, or of those in the tab before
+// them, which the tab shows where the messages are: with the live message written over, they were
+// for the log only. What the latest edit changed of those that are text is returned, by their ids.
+// The links to the chat's messages begin as given.
+std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
+                                        const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
+                                        const std::string &linkPrefix, const std::function<bool(MessageId)> &isInTab);
 // What of a logged line is a version of the message, the link to it being as given
 VersionPart findMessageVersion(const LoggedLine &line, MessageId messageId, const std::string &linkAddress);
 // The message's versions, as its conversation's log has them, oldest first
@@ -191,6 +208,14 @@ void updateUnreadReactions(TdAccountData &account, td::td_api::updateMessageUnre
 // button's, and where it is among the message's
 bool isButtonKey(const std::string &key);
 bool parseButtonKey(const std::string &key, size_t &row, size_t &column, std::string &url);
+// A poll's votes, or its closing, shown in its messages' tabs
+void updatePoll(TdAccountData &account, const td::td_api::poll &poll);
+// The poll of a message just sent, under its new id
+void pollSent(TdAccountData &account, MessageId oldId, const td::td_api::message &message);
+// The messages of a chat's polls shown, to be fetched again once it is open: TDLib tells of votes
+// only in the messages it holds, and lets go of a closed chat's
+std::vector<MessageId> getShownPollMessages(const TdAccountData &account, ChatId chatId);
+void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &messages);
 void updateMessageButtons(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::ReplyMarkup> markup);
 

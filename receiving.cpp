@@ -10,10 +10,16 @@
 #include "config.h"
 #include "call.h"
 #include "pidgin-ui.h"
+#include "pidgin-poll.h"
 #include "log-history.h"
 #include "message-versions.h"
 #include "member-mute.h"
+#include "gpx-track.h"
+#include "live-route.h"
 #include <algorithm>
+#include <cerrno>
+#include <map>
+#include <glib/gstdio.h>
 #include <cmath>
 #include <limits>
 #include <tuple>
@@ -151,6 +157,14 @@ static bool isStoppedLiveLocation(const ShownLocation &location)
     return (location.livePeriod != 0) && (location.expiresIn == 0);
 }
 
+// By its sender, that is: a live location's moves are dated as edits too
+static bool isEdited(const td::td_api::message &message)
+{
+    ShownLocation location;
+    return (message.edit_date_ != 0) &&
+           !(message.content_ && getShownLocation(*message.content_, location) && (location.livePeriod != 0));
+}
+
 // A link to the place as a geo: URI (RFC 5870), which leaves the choice of map to whatever opens
 // it. The coordinates are written the same in every locale, with a decimal point.
 static std::string makeLocationLink(const td::td_api::location &location)
@@ -160,6 +174,150 @@ static std::string makeLocationLink(const td::td_api::location &location)
     if (location.horizontal_accuracy_ > 0)
         uri += fmt::format(";u={:.0f}", location.horizontal_accuracy_);
     return "<a href=\"" + escapeForDisplay(makeLinkTarget(uri)) + "\">" + coordinates + "</a>";
+}
+
+// Where a live location's way is kept, beside what TDLib keeps of the account
+std::string getTrackPath(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    gchar *path = g_build_filename(purple_user_dir(), config::configSubdir, purple_account_get_username(account),
+                                   "live-locations",
+                                   (std::to_string(chatId.value()) + "-" + std::to_string(messageId.value()) +
+                                    ".gpx").c_str(),
+                                   nullptr);
+    std::string result = path;
+    g_free(path);
+    return result;
+}
+
+namespace {
+struct TrackPoint {
+    double latitude, longitude;
+    time_t when;
+};
+}
+
+// Points that could not be written, by their file, to be tried again with the next one: a way left
+// short would be drawn straight across what is missing
+static std::map<std::string, std::vector<TrackPoint>> g_unwrittenPoints;
+// When each way was last told where it is, written or not, as a point the same as the last is not
+static std::map<std::string, time_t> g_lastObserved;
+
+template <typename Map> static void eraseByPrefix(Map &map, const std::string &prefix)
+{
+    for (auto it = map.begin(); it != map.end();)
+        it = it->first.compare(0, prefix.size(), prefix) ? std::next(it) : map.erase(it);
+}
+
+// Whether what is said in the chat is logged: by its conversation's own switch, or by Pidgin's for a
+// conversation opened now
+static bool logsChat(TdAccountData &account, const td::td_api::chat &chat)
+{
+    PurpleConversation *conv = findMessageConversation(account, chat);
+    if (conv)
+        return purple_conversation_is_logging(conv);
+    bool im = chat.type_ && ((chat.type_->get_id() == td::td_api::chatTypePrivate::ID) ||
+                             (chat.type_->get_id() == td::td_api::chatTypeSecret::ID));
+    return purple_prefs_get_bool(im ? "/purple/logging/log_ims" : "/purple/logging/log_chats");
+}
+
+// Each point a live location is told to be at, moves let be by the minute included, for its way. As
+// a message is shown, its place only if it is newer than the way's end: an older one shown again,
+// after the moves since, is not. Kept as the conversation is: in memory, charted from there, and in a
+// file as well while the chat is logged, its history kept.
+static void recordLivePoint(TdAccountData &account, ChatId chatId, MessageId messageId,
+                            const ShownLocation &location, time_t when, bool shown = false)
+{
+    // Not for a chat deleted here, whose traces are wiped
+    const td::td_api::chat *chat = account.getChat(chatId);
+    if ((location.livePeriod == 0) || !location.location || !canChartLiveRoutes() || !chat ||
+        account.isChatDeleted(chatId))
+        return;
+    std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
+    time_t      last = 0;
+    if (!getLiveRouteEnd(path, last))
+        last = 0;
+    auto observed = g_lastObserved.find(path);
+    if (observed != g_lastObserved.end())
+        last = std::max(last, observed->second);
+    if (shown && last && (when <= last))
+        return;
+    g_lastObserved[path] = std::max(last, when);
+    // Kept in memory, in the order it came, charted from there; written to the file as well only
+    // while the conversation is logged, its history kept
+    addLiveRoutePoint(path, location.location->latitude_, location.location->longitude_, when);
+    if (!logsChat(account, *chat))
+        return;
+    std::vector<TrackPoint> &unwritten = g_unwrittenPoints[path];
+    unwritten.push_back({location.location->latitude_, location.location->longitude_, when});
+    while (!unwritten.empty() &&
+           appendTrackPoint(path, unwritten.front().latitude, unwritten.front().longitude, unwritten.front().when))
+        unwritten.erase(unwritten.begin());
+    if (unwritten.empty())
+        g_unwrittenPoints.erase(path);
+    else
+        purple_debug_warning(config::pluginId, "Cannot write the way of live location %" G_GINT64_FORMAT
+                             ": %u points waiting\n", messageId.value(), (unsigned)unwritten.size());
+}
+
+void forgetLiveTracks(const std::string &pathPrefix)
+{
+    eraseByPrefix(g_unwrittenPoints, pathPrefix);
+    eraseByPrefix(g_lastObserved, pathPrefix);
+    forgetLiveRoutes(pathPrefix);
+}
+
+static void removeTrackFile(const char *path)
+{
+    if ((g_remove(path) != 0) && (errno != ENOENT))
+        purple_debug_warning(config::pluginId, "Cannot remove the route %s: %s\n", path, g_strerror(errno));
+}
+
+void wipeLiveTrack(TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    std::string path = getTrackPath(account.purpleAccount, chatId, messageId);
+    forgetLiveTracks(path);
+    removeTrackFile(path.c_str());
+}
+
+void wipeChatLiveTracks(PurpleAccount *account, ChatId chatId)
+{
+    gchar      *dir    = g_path_get_dirname(getTrackPath(account, chatId, MessageId::invalid).c_str());
+    std::string prefix = std::to_string(chatId.value()) + "-";
+    std::string start  = std::string(dir) + G_DIR_SEPARATOR_S + prefix;
+    forgetLiveTracks(start);
+    GDir       *files = g_dir_open(dir, 0, nullptr);
+    const char *name;
+    while (files && (name = g_dir_read_name(files)))
+        if (g_str_has_prefix(name, prefix.c_str())) {
+            gchar *path = g_build_filename(dir, name, nullptr);
+            removeTrackFile(path);
+            g_free(path);
+        }
+    if (files)
+        g_dir_close(files);
+    g_free(dir);
+}
+
+// " (route)", charting the way kept, where it can be: through a link of the plugin's own, as the
+// address it is served at changes with each start
+static std::string makeRouteLink(PurpleAccount *account, ChatId chatId, MessageId messageId)
+{
+    std::string path = getTrackPath(account, chatId, messageId);
+    time_t      end  = 0;
+    if (!canChartLiveRoutes() || !messageLinksEnabled() || !getLiveRouteEnd(path, end))
+        return std::string();
+    // TRANSLATOR: In-chat notification, a link after a live location's coordinates, opening the way it went on a map
+    std::string links = "<a href=\"" + escapeForDisplay(makeMessageLink(account, chatId, messageId, ROUTE_VARIANT)) +
+                        "\">" + std::string(_("route")) + "</a>";
+    // The way so far in the desktop's own program for GPS tracks, where it has one: none follows a file
+    // as it grows, but it may do more with it than the page
+    // Only a way kept in a file, as the conversation is logged, is there for another program to open
+    std::string program = g_file_test(path.c_str(), G_FILE_TEST_EXISTS) ? getGpxProgramName() : std::string();
+    if (!program.empty())
+        // TRANSLATOR: In-chat notification, after "route": a link opening the way so far in the program named, as "in GpsPrune"
+        links += ", <a href=\"" + escapeForDisplay(makeFileLinkTarget(path)) + "\">" +
+                 escapeForDisplay(formatMessage(_("in {}"), program)) + "</a>";
+    return " (" + links + ")";
 }
 
 static std::string makeLocationText(const ShownLocation &shown)
@@ -269,20 +427,27 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
         case td::td_api::messageChatChangeTitle::ID:
             result.content = static_cast<const td::td_api::messageChatChangeTitle &>(content).title_;
             break;
-        case td::td_api::messagePoll::ID: {
+        case td::td_api::messagePoll::ID:
+#if TDLIB_API_POLL_MEDIA
+            // Its votes, closing and answers added are no edit: the tab's widgets show them as
+            // they come
+            break;
+#else
+        {
             // Its question and options stay as they are; the votes are no edit, but closing it is
             const auto &poll = static_cast<const td::td_api::messagePoll &>(content);
             if (poll.poll_ && poll.poll_->is_closed_)
                 result.content = "closed";
             break;
         }
+#endif
         case td::td_api::messageLocation::ID:
         case td::td_api::messageVenue::ID:
 #if TDLIB_API_LIVE_LOCATION
         case td::td_api::messageLiveLocation::ID:
 #endif
         {
-            // A live location moves all the time, which is no edit; that it no longer does is shown
+            // A live location's moves are shown as edits, as is its stopping
             ShownLocation location;
             // TRANSLATOR: What a message is, as in "reacted with 👍 to location from 12:00".
             result.kind = _("location");
@@ -291,6 +456,8 @@ static void getShownContent(const td::td_api::MessageContent &content, ShownMess
                     result.content = makeLocationText(location);
                 else if (isStoppedLiveLocation(location))
                     result.content = "stopped";
+                else
+                    result.content = makeLocationLink(*location.location);
             }
             break;
         }
@@ -486,6 +653,7 @@ int addImageFile(gchar *data, size_t length, const std::string &filePath)
     gchar *name = g_path_get_basename(filePath.c_str());
     int    id   = purple_imgstore_add_with_id(data, length, name);
     g_free(name);
+    rememberImageFile(id, filePath);
     return id;
 }
 
@@ -575,6 +743,14 @@ void showMessageTextIm(TdAccountData &account, const char *purpleUserName, const
             purple_conv_im_write(purple_conversation_get_im_data(conv),
                                  purple_account_get_name_for_display(account.purpleAccount),
                                  text, flags, timestamp);
+        } else if ((account.purpleAccount->perm_deny == PURPLE_PRIVACY_DENY_USERS) &&
+                   !purple_privacy_check(account.purpleAccount, purpleUserName)) {
+            // From someone blocked, which is blocking them in Telegram too: Telegram sends nothing of
+            // theirs since, so it was sent before, as their chat's history is when it is opened, and
+            // is shown, which serv_got_im would not. Only for the block list, the mode the plugin
+            // sets: in another one Pidgin was told to drop more, such as all but buddies.
+            conv = getImConversation(account.purpleAccount, purpleUserName);
+            purple_conv_im_write(purple_conversation_get_im_data(conv), purpleUserName, text, flags, timestamp);
         } else {
             serv_got_im(purple_account_get_connection(account.purpleAccount), purpleUserName, text,
                         flags, timestamp);
@@ -817,7 +993,7 @@ PurpleConversation *getMessageConversation(TdAccountData &account, const td::td_
     return nullptr;
 }
 
-static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId);
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId chatId, MessageId newId);
 static void holdImages(UnloggedSent &waiting);
 static void releaseImages(UnloggedSent &waiting);
 
@@ -885,8 +1061,14 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     }
     if (!newText.empty())
         text = newText.c_str();
-
+    // Logged later, its pictures are left out then, or kept, as the conversation has it by that time
     std::string forLog = text ? text : "";
+    // Its pictures left to TDLib's cache: in the tab, but not copied beside the log
+    std::string withoutImages;
+    if (text && !logsMedia(account.purpleAccount, findChatBlistNode(account, chat))) {
+        withoutImages = hideImagesFromLog(text);
+        text          = withoutImages.c_str();
+    }
 
     // Which message it is, for the log, once it has its id for good: whatever the front-end now, a
     // tab of Pidgin's may be filled from the log later
@@ -922,7 +1104,7 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
                             purple_conversation_get_name(unloggedConv)};
     };
     if (unsent)
-        account.addUnloggedSent(getId(chat), message.id, makeUnlogged(text));
+        account.addUnloggedSent(getId(chat), message.id, makeUnlogged(forLog.c_str()));
     if (deferred && unloggedConv) {
         UnloggedSent shown = makeUnlogged(forLog.c_str());
         shown.awaitingPictures = true;
@@ -937,7 +1119,7 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
             holdImages(shown);
             account.addUnloggedSent(getId(chat), message.id, std::move(shown));
         } else
-            writeLog(account, shown, message.id);
+            writeLog(account, shown, getId(chat), message.id);
     }
 }
 
@@ -977,7 +1159,7 @@ void logMessagesAwaitingPictures(TdAccountData &account)
     account.extractAwaitingPictures(messages);
     for (auto &message: messages) {
         if (!account.isChatDeleted(std::get<0>(message)))
-            writeLog(account, std::get<2>(message), std::get<1>(message));
+            writeLog(account, std::get<2>(message), std::get<0>(message), std::get<1>(message));
         releaseImages(std::get<2>(message));
     }
 }
@@ -989,15 +1171,20 @@ void logSentMessage(TdAccountData &account, ChatId chatId, MessageId oldId, Mess
     if (!account.extractUnloggedSent(chatId, oldId, sent))
         return;
     if (!account.isChatDeleted(chatId))
-        writeLog(account, sent, newId);
+        writeLog(account, sent, chatId, newId);
     releaseImages(sent);
 }
 
 // Into the log alone, under the message's id: of the conversation it was written into, if still open,
 // or else a log of its own
-static void writeLog(TdAccountData &account, const UnloggedSent &sent, MessageId newId)
+static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId chatId, MessageId newId)
 {
-    std::string             marked = sent.text + makeLogMarker(newId, sent.timestamp);
+    // Its pictures left out as the conversation has them now: it may have been told so while the
+    // message waited
+    const td::td_api::chat *chat   = account.getChat(chatId);
+    std::string             marked = ((chat && !logsMedia(account.purpleAccount, findChatBlistNode(account, *chat)))
+                                          ? hideImagesFromLog(sent.text) : sent.text) +
+                                     makeLogMarker(newId, sent.timestamp);
     PurpleMessageFlags      flags  = (PurpleMessageFlags)sent.flags;
     const char             *self   = !sent.who.empty() ? sent.who.c_str()
                                                            : purple_account_get_name_for_display(account.purpleAccount);
@@ -1197,15 +1384,40 @@ void showDownloadedFileInline(ChatId chatId, TgMessageInfo &message,
     }
 }
 
+// The message with a link that invites somewhere, and who invites: its sender in a group, else the
+// person the chat is with; nobody named for our own
+struct InvitingMessage {
+    ChatId      chatId;
+    MessageId   messageId;
+    time_t      timestamp = 0;
+    std::string sender;
+};
+
+// Under the message, with its time, where the tab shows it, as it may be one from the history that
+// the link was looked into for only now; else at the end of the conversation
+static void showInvitationNotice(TdAccountData &account, const td::td_api::chat &chat,
+                                 const InvitingMessage &message, const std::string &link, const std::string &text)
+{
+    // By its id now, if it was sent meanwhile, and with the time of its header, not of an edit
+    PurpleConversation *conv      = findMessageConversation(account, chat);
+    MessageId           messageId = account.getSentMessageId(message.chatId, message.messageId);
+    const auto         *shown     = account.findShownMessage(message.chatId, messageId);
+    time_t              timestamp = shown ? shown->timestamp : message.timestamp;
+    if (conv && showMessageNotice(conv, messageId, timestamp, link, text))
+        return;
+    showChatNotification(account, chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
+}
+
 // An invitation to a chat, after the message with its link: who invites to what, which can be
 // seen first if Telegram lets it, and joined with a click
-static void showInvitation(TdAccountData &account, ChatId chatId, const std::string &sender,
+static void showInvitation(TdAccountData &account, const InvitingMessage &message,
                            const std::string &inviteLink, const td::td_api::chatInviteLinkInfo &info)
 {
     // Not after the conversation was closed, which the notice would open again
-    const td::td_api::chat *chat = account.getChat(chatId);
+    const td::td_api::chat *chat = account.getChat(message.chatId);
     if (!chat || !findMessageConversation(account, *chat))
         return;
+    const std::string &sender = message.sender;
     std::string group = "<b>" + escapeForDisplay(info.title_) + "</b>";
     // Only a chat Telegram gives already, as it does one public or open to look into first
     const td::td_api::chat *invitedTo = account.getChat(getChatId(info));
@@ -1242,17 +1454,18 @@ static void showInvitation(TdAccountData &account, ChatId chatId, const std::str
                 (info.creates_join_request_ ? _("Ask to join") :
                  // TRANSLATOR: In-chat link, after an invitation to a group or channel: clicked, it joins
                  _("Accept")) + "</a>";
-    showChatNotification(account, *chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
+    showInvitationNotice(account, *chat, message, inviteLink, text);
 }
 
 // An invitation of a kind not followed here, as to a chat folder or a call: told of, as the phone
 // app does, by what it invites to, with its link to review it in a web browser
-static void showOtherInvitation(TdAccountData &account, ChatId chatId, const std::string &sender,
-                                const std::string &link, const char *kind)
+static void showOtherInvitation(TdAccountData &account, const InvitingMessage &message, const std::string &link,
+                                const char *kind)
 {
-    const td::td_api::chat *chat = account.getChat(chatId);
+    const td::td_api::chat *chat = account.getChat(message.chatId);
     if (!chat || !findMessageConversation(account, *chat))
         return;
+    const std::string &sender = message.sender;
     std::string invitation = "<a href=\"" + escapeForDisplay(link) + "\">" + kind + "</a>";
     std::string text       = sender.empty() ?
                              // TRANSLATOR: In-chat notice, after one's own message with a link inviting to something, as a chat folder or a call. Argument is a link, its text from "an invitation to a chat folder" and the like.
@@ -1260,7 +1473,7 @@ static void showOtherInvitation(TdAccountData &account, ChatId chatId, const std
                              // TRANSLATOR: In-chat notice, after a message with a link inviting to something, as a chat folder or a call. Arguments are who sent it and a link, its text from "an invitation to a chat folder" and the like.
                              formatMessage(_("{} sent you {}; click to review it in the browser."),
                                            {escapeForDisplay(sender), invitation});
-    showChatNotification(account, *chat, text.c_str(), PURPLE_MESSAGE_NO_LOG);
+    showInvitationNotice(account, *chat, message, link, text);
 }
 
 // What the link invites to, as TDLib knows it; none for a link of another kind
@@ -1287,7 +1500,7 @@ static const char *getInvitationKind(const td::td_api::InternalLinkType &type)
 
 // A link of Telegram's, once TDLib says what kind it is: an invitation to a group or channel told of
 // with what Telegram says of it, another invitation by its kind
-static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::string &sender, const std::string &link,
+static void linkTypeKnown(TdAccountData &account, const InvitingMessage &message, const std::string &link,
                           td::td_api::object_ptr<td::td_api::Object> object)
 {
     if (!object || (object->get_id() == td::td_api::error::ID))
@@ -1297,9 +1510,9 @@ static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::stri
         auto request          = td::td_api::make_object<td::td_api::checkChatInviteLink>();
         request->invite_link_ = invite;
         account.transceiver.sendQuery(std::move(request),
-            [&account, chatId, sender, invite](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+            [&account, message, invite](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
                 if (object && (object->get_id() == td::td_api::chatInviteLinkInfo::ID))
-                    showInvitation(account, chatId, sender, invite,
+                    showInvitation(account, message, invite,
                                    static_cast<const td::td_api::chatInviteLinkInfo &>(*object));
                 else
                     purple_debug_misc(config::pluginId, "Invitation link not checked: %s\n",
@@ -1313,16 +1526,16 @@ static void linkTypeKnown(TdAccountData &account, ChatId chatId, const std::stri
         return;
     // A tg: link, which a web browser cannot open, as the web one TDLib makes of it
     if (g_ascii_strncasecmp(link.c_str(), "tg:", 3)) {
-        showOtherInvitation(account, chatId, sender, link, kind);
+        showOtherInvitation(account, message, link, kind);
         return;
     }
     auto request      = td::td_api::make_object<td::td_api::getInternalLink>();
     request->type_    = td::td_api::move_object_as<td::td_api::InternalLinkType>(object);
     request->is_http_ = true;
     account.transceiver.sendQuery(std::move(request),
-        [&account, chatId, sender, link, kind](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+        [&account, message, link, kind](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             bool web = object && (object->get_id() == td::td_api::httpUrl::ID);
-            showOtherInvitation(account, chatId, sender,
+            showOtherInvitation(account, message,
                                 web ? static_cast<const td::td_api::httpUrl &>(*object).url_ : link, kind);
         });
 }
@@ -1334,11 +1547,12 @@ static void expandInvitations(TdAccountData &account, const td::td_api::chat &ch
 {
     std::vector<std::string> links;
     getFormattedTextLinks(text, links);
-    // Who invites: the sender in a group, else the person the chat is with; nobody named for our own
-    std::string sender;
+    InvitingMessage inviting;
+    inviting.chatId    = getId(chat);
+    inviting.messageId = message.id;
+    inviting.timestamp = message.timestamp;
     if (!message.outgoing)
-        sender = isGroupChat(chat) ? message.incomingGroupchatSender : chat.title_;
-    ChatId chatId = getId(chat);
+        inviting.sender = isGroupChat(chat) ? message.incomingGroupchatSender : chat.title_;
     for (size_t i = 0; i < links.size(); i++) {
         const std::string &link = links[i];
         if (!isTelegramLink(link) || (std::find(links.begin(), links.begin() + i, link) != links.begin() + i))
@@ -1346,8 +1560,8 @@ static void expandInvitations(TdAccountData &account, const td::td_api::chat &ch
         auto request   = td::td_api::make_object<td::td_api::getInternalLinkType>();
         request->link_ = link;
         account.transceiver.sendQuery(std::move(request),
-            [&account, chatId, sender, link](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
-                linkTypeKnown(account, chatId, sender, link, std::move(object));
+            [&account, inviting, link](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
+                linkTypeKnown(account, inviting, link, std::move(object));
             });
     }
 }
@@ -1600,6 +1814,8 @@ static void convertSticker(TdAccountData &account, const TgMessageInfo &message,
 {
     if (!account.startStickerConversion(fileId, chatId, message.id))
         return;
+    purple_debug_misc(config::pluginId, "Converting sticker (file id %d) of message %" G_GINT64_FORMAT "\n",
+                      (int)fileId, message.id.value());
     StickerConversionThread *thread = new StickerConversionThread(account.purpleAccount, path, chatId, &message);
     thread->fileId = fileId;
     thread->owner  = account.lifetime;
@@ -1608,6 +1824,8 @@ static void convertSticker(TdAccountData &account, const TgMessageInfo &message,
 
 void stickerConverted(TdAccountData &account, int32_t fileId, int imageId)
 {
+    purple_debug_misc(config::pluginId, "Sticker (file id %d) %s\n", (int)fileId,
+                      imageId ? "converted" : "not converted");
     if (!imageId)
         account.setConversionFailed(fileId);
     std::vector<std::pair<ChatId, MessageId>> waiting;
@@ -1638,6 +1856,8 @@ static void showSticker(const td::td_api::chat &chat, IncomingMessage &fullMessa
     if (here && convert) {
         int converted = account.getConvertedSticker(file.id_);
         if (converted) {
+            // Named by its own file, for the log read while the conversion is still at hand
+            rememberImageFile(converted, file.local_->path_);
             text = makeInlineImageText(converted);
             showMessageText(account, chat, message, text.c_str(), nullptr, PURPLE_MESSAGE_IMAGES);
             return;
@@ -1968,7 +2188,16 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
     ShownLocation location;
     std::string   notice;
     bool          complete = true;
-    if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
+    if (getShownLocation(content, location) && (location.livePeriod != 0) && !isStoppedLiveLocation(location)) {
+        std::string link = makeLocationLink(*location.location);
+        if (anonymous)
+            // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+            notice = formatMessage(_("The live location from {0} moved: {1}"), {sentAt, link});
+        else
+            // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
+            notice = formatMessage(_("{0} moved the live location from {1}: {2}"), {sender, sentAt, link});
+        notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id);
+    } else if (getShownLocation(content, location) && isStoppedLiveLocation(location)) {
         std::string link = makeLocationLink(*location.location);
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
@@ -1977,6 +2206,7 @@ static bool showEditNotice(const td::td_api::chat &chat, IncomingMessage &fullMe
             // TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
             notice = formatMessage(_("{0} stopped sharing the live location from {1}: {2}"),
                                    {sender, sentAt, link});
+        notice += makeRouteLink(account.purpleAccount, getId(chat), messageInfo.id);
     } else if (fullMessage.captionOnly && fileInfo.caption.empty()) {
         if (anonymous)
             // TRANSLATOR: In-chat notification in a channel. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
@@ -2209,6 +2439,425 @@ static std::vector<ShownReaction> formatButtons(const td::td_api::ReplyMarkup *m
     return lines;
 }
 
+#if TDLIB_API_POLL_MEDIA
+static bool isOwnSender(const td::td_api::MessageSender *sender, const TdAccountData &account)
+{
+    return sender && (sender->get_id() == td::td_api::messageSenderUser::ID) &&
+           (static_cast<const td::td_api::messageSenderUser &>(*sender).user_id_ == account.options.myUserId);
+}
+
+// The poll as its answers are to be shown, and what may be done with it now
+static ShownPoll makeShownPoll(const td::td_api::poll &poll, bool outgoing, bool canAddOption,
+                               const TdAccountData &account)
+{
+    ShownPoll shown;
+    bool      quiz  = poll.type_ && (poll.type_->get_id() == td::td_api::pollTypeQuiz::ID);
+    bool      voted = std::any_of(poll.options_.begin(), poll.options_.end(),
+                                  [](const td::td_api::object_ptr<td::td_api::pollOption> &option) {
+                                      return option && option->is_chosen_;
+                                  });
+    bool      open  = !poll.is_closed_;
+    std::vector<int32_t> correct;
+    if (quiz)
+        correct = static_cast<const td::td_api::pollTypeQuiz &>(*poll.type_).correct_option_ids_;
+    // In the order each voter is to see them in, if one is given
+    std::vector<int32_t> order = poll.option_order_;
+    if (order.size() != poll.options_.size()) {
+        order.clear();
+        for (size_t i = 0; i < poll.options_.size(); i++)
+            order.push_back(i);
+    }
+    for (int32_t index: order) {
+        if ((index < 0) || (size_t(index) >= poll.options_.size()) || !poll.options_[index])
+            continue;
+        const td::td_api::pollOption &option = *poll.options_[index];
+        ShownPollOption               shownOption;
+        shownOption.index   = index;
+        shownOption.id      = option.id_;
+        shownOption.text    = option.text_ ? option.text_->text_ : std::string();
+        shownOption.chosen  = option.is_chosen_;
+        shownOption.correct = std::find(correct.begin(), correct.end(), index) != correct.end();
+        if (poll.can_see_results_ && (voted || !open || outgoing)) {
+            shownOption.votes   = option.voter_count_;
+            shownOption.percent = option.vote_percentage_;
+        }
+        // Answers added later, by the poll's author or by whoever added them; Telegram says if not
+        shownOption.canDelete = open && option.addition_date_ && (outgoing || isOwnSender(option.author_.get(), account));
+        shown.options.push_back(std::move(shownOption));
+    }
+    shown.multipleAnswers = poll.allows_multiple_answers_;
+    shown.canVote         = open && !poll.vote_restriction_reason_ && (!voted || poll.allows_revoting_);
+    shown.canRetract      = open && voted && poll.allows_revoting_ && !quiz;
+    shown.canStop         = open && outgoing;
+    shown.canAddOption    = open && canAddOption;
+
+    if (!open)
+        // TRANSLATOR: Poll in a conversation, under its answers: it takes no more votes
+        shown.status = _("Closed");
+    else if (poll.close_date_) {
+        time_t closing = poll.close_date_;
+        // TRANSLATOR: Poll in a conversation, under its answers. The argument is a date and time.
+        shown.status = formatMessage(_("Closes {}"), std::string(purple_date_format_long(localtime(&closing))));
+    }
+    // TRANSLATOR: Poll in a conversation, under its answers: how many voted in it
+    std::string voters = formatMessage(_("Votes: {}"), poll.total_voter_count_);
+    shown.status = shown.status.empty() ? voters : shown.status + " · " + voters;
+    if (poll.is_anonymous_)
+        // TRANSLATOR: Poll in a conversation, under its answers, after how many voted
+        shown.status += std::string(" · ") + _("anonymous");
+    if (quiz) {
+        const auto &type = static_cast<const td::td_api::pollTypeQuiz &>(*poll.type_);
+        if (type.explanation_ && !type.explanation_->text_.empty())
+            shown.status += "\n" + type.explanation_->text_;
+    }
+    return shown;
+}
+
+// The poll as text, for the log and front-ends other than Pidgin: its question and description,
+// then its answers, as chosen and with their votes, which Pidgin's tab shows as widgets instead
+static std::string makePollText(const td::td_api::messagePoll &content, const ShownPoll &shown)
+{
+    const td::td_api::poll &poll = *content.poll_;
+    std::string text = "\xf0\x9f\x93\x8a <b>" + escapeForDisplay(poll.question_ ? poll.question_->text_ : "") + "</b>";
+    if (content.description_ && !content.description_->text_.empty())
+        text += "\n" + escapeForDisplay(content.description_->text_);
+    std::string answers;
+    for (const ShownPollOption &option: shown.options) {
+        answers += std::string("\n") + (option.chosen ? "\xe2\x97\x8f " : "\xe2\x97\x8b ") + escapeForDisplay(option.text);
+        if (option.votes >= 0)
+            answers += " \xe2\x80\x94 " + std::to_string(option.votes) + " (" + std::to_string(option.percent) + "%)";
+        if (option.correct)
+            answers += " \xe2\x9c\x93";
+    }
+    answers += "\n" + escapeForDisplay(shown.status);
+    return text + (canShowPolls() ? makeLogOnly(answers) : answers);
+}
+
+using ShownPollAnswers = std::vector<TdAccountData::ShownPollMessage::Answer>;
+
+// Its answers' votes, where they can be seen, and who voted for each, where they are not anonymous
+static ShownPollAnswers getPollAnswers(const td::td_api::poll &poll, bool outgoing)
+{
+    bool voted = std::any_of(poll.options_.begin(), poll.options_.end(),
+                             [](const td::td_api::object_ptr<td::td_api::pollOption> &option) {
+                                 return option && option->is_chosen_;
+                             });
+    bool countsShown = poll.can_see_results_ && (voted || poll.is_closed_ || outgoing);
+    ShownPollAnswers answers;
+    for (size_t i = 0; i < poll.options_.size(); i++) {
+        if (!poll.options_[i])
+            continue;
+        const td::td_api::pollOption            &option = *poll.options_[i];
+        TdAccountData::ShownPollMessage::Answer answer;
+        answer.id    = option.id_.empty() ? std::to_string(i) : option.id_;
+        answer.text  = option.text_ ? option.text_->text_ : std::string();
+        answer.votes  = countsShown ? option.voter_count_ : -1;
+        answer.chosen = option.is_chosen_;
+        if (!poll.is_anonymous_)
+            for (const auto &voter: option.recent_voter_ids_) {
+                if (voter && (voter->get_id() == td::td_api::messageSenderUser::ID))
+                    answer.voters.push_back(
+                        "u" + std::to_string(static_cast<const td::td_api::messageSenderUser &>(*voter).user_id_));
+                else if (voter && (voter->get_id() == td::td_api::messageSenderChat::ID))
+                    answer.voters.push_back(
+                        "c" + std::to_string(static_cast<const td::td_api::messageSenderChat &>(*voter).chat_id_));
+            }
+        answers.push_back(std::move(answer));
+    }
+    return answers;
+}
+
+static std::string getPollVoterName(TdAccountData &account, const std::string &key)
+{
+    if (key.empty())
+        return key;
+    if (key[0] == 'u')
+        return account.getDisplayName(UserId::fromString(key.c_str() + 1));
+    const td::td_api::chat *chat = account.getChat(ChatId::fromString(key.c_str() + 1));
+    return chat ? chat->title_ : std::string();
+}
+
+static std::string quotePollAnswers(const std::vector<std::string> &texts)
+{
+    std::string result;
+    for (const std::string &text: texts) {
+        if (!result.empty())
+            result += ", ";
+        // TRANSLATOR: In-chat notice of votes in a poll: one of its answers, in a list of them. Use the quotation marks of your language.
+        result += formatMessage(_("\"{}\""), escapeForDisplay(text));
+    }
+    return result;
+}
+
+// What changed in the poll since it was last shown, told in its tab, unlogged, as edits are: who
+// voted for what, if TDLib names all who voted, else how the counts changed
+// False if there is no conversation to tell of it in yet: the change is told once there is
+static bool tellPollChanges(TdAccountData &account, const TdAccountData::ShownPollMessage &before,
+                            const ShownPollAnswers &answers, bool closed, int32_t total)
+{
+    const td::td_api::chat *chat  = account.getChat(before.chatId);
+    ShownMessage           *shown = account.findShownMessage(before.chatId, before.messageId);
+    if (before.answers.empty() || !chat || !shown)
+        return true;
+    if (!findMessageConversation(account, *chat))
+        return false;
+
+    // Our own vote, given here or elsewhere, is no news: the change is ours alone if the voters are
+    // more or fewer by our vote, and each answer's votes by our choosing it or not
+    auto votedIn = [](const ShownPollAnswers &list) {
+        return std::any_of(list.begin(), list.end(),
+                           [](const TdAccountData::ShownPollMessage::Answer &answer) { return answer.chosen; });
+    };
+    // Where all who voted are named, any of them but us changing is news, whatever the counts are. Where
+    // only some are, as the most recent, one may drop off the list as we vote, which is no news
+    const std::string self = "u" + std::to_string(account.options.myUserId);
+    auto othersChanged = [&self](const std::vector<std::string> &now, const std::vector<std::string> &then) {
+        for (const std::string &voter: now)
+            if ((voter != self) && (std::find(then.begin(), then.end(), voter) == then.end()))
+                return true;
+        for (const std::string &voter: then)
+            if ((voter != self) && (std::find(now.begin(), now.end(), voter) == now.end()))
+                return true;
+        return false;
+    };
+    bool ours = !closed || before.closed;
+    ours      = ours && (total - before.total == int32_t(votedIn(answers)) - int32_t(votedIn(before.answers)));
+    for (const auto &answer: answers) {
+        auto old = std::find_if(before.answers.begin(), before.answers.end(),
+                                [&answer](const TdAccountData::ShownPollMessage::Answer &oldAnswer) {
+                                    return oldAnswer.id == answer.id;
+                                });
+        if (old == before.answers.end())
+            continue;
+        const bool allNamed = (answer.votes >= 0) && (old->votes >= 0) &&
+                              (answer.voters.size() == size_t(answer.votes)) &&
+                              (old->voters.size() == size_t(old->votes));
+        ours = ours && !(allNamed && othersChanged(answer.voters, old->voters));
+        if ((answer.votes < 0) || (old->votes < 0))
+            continue;
+        ours = ours && (answer.votes - old->votes == int32_t(answer.chosen) - int32_t(old->chosen));
+    }
+    if (ours)
+        return true;
+    std::string sentAt = linkToMessage(account.purpleAccount, before.chatId, before.messageId,
+                                       formatMessageTime(shown->timestamp));
+    std::vector<std::string> notices;
+
+    // Each voter's answers taken and left, if the voters of every answer are all known
+    bool                                   named = true;
+    std::vector<std::string>               voters;
+    std::map<std::string, std::vector<std::string>> chosen, left;
+    std::vector<std::string>               counts;
+    for (const auto &answer: answers) {
+        auto old = std::find_if(before.answers.begin(), before.answers.end(),
+                                [&answer](const TdAccountData::ShownPollMessage::Answer &oldAnswer) {
+                                    return oldAnswer.id == answer.id;
+                                });
+        // One added is told of by its own message
+        if (old == before.answers.end())
+            continue;
+        named = named && (answer.votes >= 0) && (old->votes >= 0) && (size_t(answer.votes) == answer.voters.size()) &&
+                (size_t(old->votes) == old->voters.size());
+        for (const std::string &voter: answer.voters)
+            if (std::find(old->voters.begin(), old->voters.end(), voter) == old->voters.end()) {
+                if (!chosen.count(voter) && !left.count(voter))
+                    voters.push_back(voter);
+                chosen[voter].push_back(answer.text);
+            }
+        for (const std::string &voter: old->voters)
+            if (std::find(answer.voters.begin(), answer.voters.end(), voter) == answer.voters.end()) {
+                if (!chosen.count(voter) && !left.count(voter))
+                    voters.push_back(voter);
+                left[voter].push_back(answer.text);
+            }
+        if ((answer.votes >= 0) && (old->votes >= 0) && (answer.votes != old->votes))
+            counts.push_back(formatMessage("{0}: {1} → {2}", {quotePollAnswers({answer.text}),
+                                                               std::to_string(old->votes),
+                                                               std::to_string(answer.votes)}));
+    }
+    if (named && !voters.empty())
+        for (const std::string &voter: voters) {
+            std::string name = escapeForDisplay(getPollVoterName(account, voter));
+            std::string taken = quotePollAnswers(chosen[voter]);
+            std::string given = quotePollAnswers(left[voter]);
+            if (given.empty())
+                // TRANSLATOR: In-chat notice. Arguments are a user name, the answers voted for, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+                notices.push_back(formatMessage(_("{0} voted for {1} in the poll from {2}"), {name, taken, sentAt}));
+            else if (taken.empty())
+                // TRANSLATOR: In-chat notice. Arguments are a user name, the answers no longer voted for, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+                notices.push_back(formatMessage(_("{0} took back the vote for {1} in the poll from {2}"),
+                                                {name, given, sentAt}));
+            else
+                // TRANSLATOR: In-chat notice. Arguments are a user name, the answers voted for now, the time (or date and time) the poll was sent at, as the conversation window shows it, and the answers voted for before.
+                notices.push_back(formatMessage(_("{0} changed the vote in the poll from {2}: for {1}, not {3}"),
+                                                {name, taken, sentAt, given}));
+        }
+    else if (!counts.empty()) {
+        std::string list = counts[0];
+        for (size_t i = 1; i < counts.size(); i++)
+            list += ", " + counts[i];
+        // TRANSLATOR: In-chat notice. Arguments are the time (or date and time) the poll was sent at, as the conversation window shows it, and a list of its answers, each with its votes before and now.
+        notices.push_back(formatMessage(_("Votes in the poll from {0}: {1}"), {sentAt, list}));
+    } else if (total != before.total)
+        // TRANSLATOR: In-chat notice. Arguments are the time (or date and time) the poll was sent at, as the conversation window shows it, and how many voted in it, before and now.
+        notices.push_back(formatMessage(_("Votes in the poll from {0}: {1} → {2}"),
+                                        {sentAt, std::to_string(before.total), std::to_string(total)}));
+    if (closed && !before.closed)
+        // TRANSLATOR: In-chat notice. Argument is the time (or date and time) the poll was sent at, as the conversation window shows it.
+        notices.push_back(formatMessage(_("The poll from {} is closed"), sentAt));
+
+    for (const std::string &notice: notices)
+        showChatNotification(account, *chat, notice.c_str(), PURPLE_MESSAGE_NO_LOG);
+    return true;
+}
+
+// Its new state told of, and kept to tell the next change by; kept as it was while there is no
+// conversation to tell of it in, so that it is told once there is
+static void pollChanged(TdAccountData &account, TdAccountData::ShownPollMessage &shown,
+                        const td::td_api::poll &poll)
+{
+    ShownPollAnswers answers = getPollAnswers(poll, shown.outgoing);
+    if (!tellPollChanges(account, shown, answers, poll.is_closed_, poll.total_voter_count_))
+        return;
+    shown.answers = std::move(answers);
+    shown.closed  = poll.is_closed_;
+    shown.total   = poll.total_voter_count_;
+}
+
+static void rememberPoll(TdAccountData &account, ChatId chatId, MessageId messageId, const td::td_api::poll &poll,
+                         bool outgoing, bool canAddOption)
+{
+    TdAccountData::ShownPollMessage *shown = nullptr;
+    auto range = account.shownPolls.equal_range(poll.id_);
+    for (auto it = range.first; it != range.second; ++it)
+        if ((it->second.chatId == chatId) && (it->second.messageId == messageId))
+            shown = &it->second;
+    if (!shown)
+        shown = &account.shownPolls.emplace(poll.id_, TdAccountData::ShownPollMessage{chatId, messageId, outgoing,
+                                                                                      canAddOption})->second;
+    // Shown anew: nothing to tell of
+    shown->canAddOption = canAddOption;
+    shown->answers      = getPollAnswers(poll, shown->outgoing);
+    shown->closed       = poll.is_closed_;
+    shown->total        = poll.total_voter_count_;
+}
+
+static void showPollMessage(TdAccountData &account, const td::td_api::chat &chat, const TgMessageInfo &messageInfo,
+                            const td::td_api::messagePoll &content)
+{
+    if (!content.poll_) {
+        showUnsupportedMessage(chat, messageInfo, content, account);
+        return;
+    }
+    ShownPoll   shown = makeShownPoll(*content.poll_, messageInfo.outgoing, content.can_add_option_, account);
+    // Not to be voted in, stopped or added to until it is sent, if ever: it is shown again then. A copy
+    // taken before Telegram confirmed it still says it is being sent; the id it got then says it was.
+    ChatId chatId = getId(chat);
+    if (messageInfo.sentLocally &&
+        !account.isConfirmedSent(chatId, account.getSentMessageId(chatId, messageInfo.id))) {
+        shown.canVote = shown.canRetract = shown.canStop = shown.canAddOption = false;
+        for (ShownPollOption &option: shown.options)
+            option.canDelete = false;
+    }
+    std::string text  = makePollText(content, shown);
+    showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
+    rememberPoll(account, getId(chat), messageInfo.id, *content.poll_, messageInfo.outgoing,
+                 content.can_add_option_);
+    PurpleConversation *conv = pidginUiFound() ? findMessageConversation(account, chat) : nullptr;
+    if (conv)
+        showPoll(conv, messageInfo.id, shown);
+}
+
+void updatePoll(TdAccountData &account, const td::td_api::poll &poll)
+{
+    auto range = account.shownPolls.equal_range(poll.id_);
+    for (auto it = range.first; it != range.second; ++it) {
+        TdAccountData::ShownPollMessage &message = it->second;
+        pollChanged(account, message, poll);
+        PurpleConversation *conv = pidginUiFound() ? findMessageConversation(account, message.chatId) : nullptr;
+        if (conv)
+            showPoll(conv, message.messageId, makeShownPoll(poll, message.outgoing, message.canAddOption, account));
+    }
+}
+
+// Votes, closing and answers added come as the message's new content, not as updatePoll
+static void updatePollMessage(TdAccountData &account, ChatId chatId, MessageId messageId,
+                              const td::td_api::messagePoll &content)
+{
+    if (!content.poll_)
+        return;
+    auto range = account.shownPolls.equal_range(content.poll_->id_);
+    for (auto it = range.first; it != range.second; ++it)
+        if ((it->second.chatId == chatId) && (it->second.messageId == messageId)) {
+            it->second.canAddOption = content.can_add_option_;
+            pollChanged(account, it->second, *content.poll_);
+            PurpleConversation *conv = pidginUiFound() ? findMessageConversation(account, chatId) : nullptr;
+            if (conv)
+                showPoll(conv, messageId, makeShownPoll(*content.poll_, it->second.outgoing,
+                                                        content.can_add_option_, account));
+        }
+}
+
+void pollSent(TdAccountData &account, MessageId oldId, const td::td_api::message &message)
+{
+    if (!message.content_ || (message.content_->get_id() != td::td_api::messagePoll::ID))
+        return;
+    const auto &content = static_cast<const td::td_api::messagePoll &>(*message.content_);
+    ChatId      chatId  = getChatId(message);
+    // Kept under the poll's id from the server now, and shown again, as it can be voted in only now
+    for (auto it = account.shownPolls.begin(); it != account.shownPolls.end(); ++it)
+        if ((it->second.chatId == chatId) && (it->second.messageId == oldId)) {
+            account.shownPolls.erase(it);
+            if (content.poll_)
+                rememberPoll(account, chatId, getId(message), *content.poll_, true, content.can_add_option_);
+            updatePollMessage(account, chatId, getId(message), content);
+            break;
+        }
+}
+
+std::vector<MessageId> getShownPollMessages(const TdAccountData &account, ChatId chatId)
+{
+    std::vector<MessageId> result;
+    for (const auto &shown: account.shownPolls)
+        if (shown.second.chatId == chatId)
+            result.push_back(shown.second.messageId);
+    return result;
+}
+
+void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &messages)
+{
+    for (const auto &message: messages.messages_) {
+        if (!message || !message->content_ || (message->content_->get_id() != td::td_api::messagePoll::ID))
+            continue;
+        ChatId chatId = getChatId(*message);
+        // Still being sent, or failed to be: left as shown, its controls off
+        if (message->sending_state_ &&
+            !account.isConfirmedSent(chatId, account.getSentMessageId(chatId, getId(*message))))
+            continue;
+        updatePollMessage(account, chatId, getId(*message),
+                          static_cast<const td::td_api::messagePoll &>(*message->content_));
+    }
+}
+#else
+void updatePoll(TdAccountData &, const td::td_api::poll &)
+{
+}
+
+void pollSent(TdAccountData &, MessageId, const td::td_api::message &)
+{
+}
+
+std::vector<MessageId> getShownPollMessages(const TdAccountData &, ChatId)
+{
+    return {};
+}
+
+void pollMessagesFetched(TdAccountData &, const td::td_api::messages &)
+{
+}
+
+#endif
+
 // Shows the message's buttons under it once it has been written, before its reactions
 class ButtonsLine {
 public:
@@ -2305,6 +2954,32 @@ static std::string makeGroupEventNotice(const td::td_api::chat &chat, const TgMe
         // TRANSLATOR: In-chat status update. Arguments are user names.
         return formatMessage(_("{0} removed {1}"), {sender, getMemberName(account, userId)});
     }
+#if TDLIB_API_POLL_MEDIA
+    case td::td_api::messagePollOptionAdded::ID:
+    case td::td_api::messagePollOptionDeleted::ID: {
+        bool                     added = (content.get_id() == td::td_api::messagePollOptionAdded::ID);
+        const td::td_api::formattedText *text =
+            added ? static_cast<const td::td_api::messagePollOptionAdded &>(content).text_.get()
+                  : static_cast<const td::td_api::messagePollOptionDeleted &>(content).text_.get();
+        std::string   answer = escapeForDisplay(text ? text->text_ : std::string());
+        MessageId     pollId = getPollMessageId(message);
+        ShownMessage *poll   = account.findShownMessage(getId(chat), pollId);
+        if (!poll) {
+            if (added)
+                // TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
+                return formatMessage(_("{0} added the answer \"{1}\" to a poll"), {sender, answer});
+            // TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
+            return formatMessage(_("{0} removed the answer \"{1}\" from a poll"), {sender, answer});
+        }
+        std::string sentAt = linkToMessage(account.purpleAccount, getId(chat), pollId,
+                                           formatMessageTime(poll->timestamp));
+        if (added)
+            // TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+            return formatMessage(_("{0} added the answer \"{1}\" to the poll from {2}"), {sender, answer, sentAt});
+        // TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
+        return formatMessage(_("{0} removed the answer \"{1}\" from the poll from {2}"), {sender, answer, sentAt});
+    }
+#endif
     case td::td_api::messagePinMessage::ID:
         if (sender.empty())
             // TRANSLATOR: In-chat status update.
@@ -2431,14 +3106,18 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
     ReactionsLine reactionsLine(account, chat, messageInfo.id, message.interaction_info_.get());
     ButtonsLine   buttonsLine(account, chat, messageInfo.id, message.reply_markup_.get());
     // All its parts, notices included, are the message, and its menu goes before the first. An edit
-    // goes over the earlier version, saying it was edited; so does a message shown as edited
-    // already, as from history, a picture come late among them.
+    // goes over the earlier version, saying it was edited.
+    // The note links to the message's versions, as the log has them. A message shown again with a
+    // picture come late keeps it, if edited: its edit may have been what asked for the picture.
+    // One edited before it is shown has it too, unless a notice before it says so.
     std::string editNote;
-    if ((fullMessage.replacing && !fullMessage.refreshing) || messageInfo.edited)
-        editNote = makeEditNote(account.purpleAccount, getId(chat), messageInfo.id,
-                                fullMessage.replacing && fullMessage.formattingOnly);
-    MessageMarkScope markScope(messageInfo.id, !editNote.empty() ? editNote.c_str() : nullptr, true,
-                               message.content_->get_id() == td::td_api::messageText::ID, fullMessage.replacing);
+    bool        editedBefore = !fullMessage.replacing && messageInfo.edited && !fullMessage.editedMessageTime;
+    if (editedBefore || (fullMessage.replacing && (!fullMessage.refreshing || messageInfo.edited)))
+        editNote = makeEditNote(account.purpleAccount, getId(chat), messageInfo.id, fullMessage.formattingOnly);
+    bool             isText = (message.content_->get_id() == td::td_api::messageText::ID);
+    MessageMarkScope markScope(messageInfo.id, fullMessage.replacing ? editNote.c_str() : nullptr, true, isText);
+    if (editedBefore)
+        markScope.setEdited(editNote, isText, fullMessage.wordsBefore);
     FileInfo fileInfo;
     getFileFromMessage(fullMessage, fileInfo);
     if (fileInfo.secret) {
@@ -2513,6 +3192,10 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageChatJoinByLink::ID:
         case td::td_api::messageChatJoinByRequest::ID:
         case td::td_api::messageChatDeleteMember::ID:
+#if TDLIB_API_POLL_MEDIA
+        case td::td_api::messagePollOptionAdded::ID:
+        case td::td_api::messagePollOptionDeleted::ID:
+#endif
         case td::td_api::messagePinMessage::ID: {
             std::string notice = makeGroupEventNotice(chat, messageInfo, message, account);
             showMessageText(account, chat, messageInfo, nullptr, notice.c_str());
@@ -2534,8 +3217,13 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVenue::ID: {
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
+                // The map above the place's name and coordinates, as a photo is above its caption
                 std::string text = makeLocationText(location);
-                showMessageText(account, chat, messageInfo, text.c_str(), nullptr);
+                std::string map  = makePreviewImageText(fullMessage);
+                if (!map.empty())
+                    text = map + "\n" + text;
+                showMessageText(account, chat, messageInfo, text.c_str(), nullptr,
+                                map.empty() ? 0 : PURPLE_MESSAGE_IMAGES);
             } else
                 // Not supposed to be possible, but just in case
                 showUnsupportedMessage(chat, messageInfo, *message.content_, account);
@@ -2545,6 +3233,11 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageRichMessage::ID:
             showRichMessage(chat, fullMessage, static_cast<const td::td_api::messageRichMessage &>(*message.content_),
                             account);
+            break;
+#endif
+#if TDLIB_API_POLL_MEDIA
+        case td::td_api::messagePoll::ID:
+            showPollMessage(account, chat, messageInfo, static_cast<const td::td_api::messagePoll &>(*message.content_));
             break;
 #endif
         default:
@@ -2820,6 +3513,16 @@ bool getMediaPreview(const td::td_api::MessageContent &content, PurpleAccount *a
 
 static bool waitsForPreview(const IncomingMessage &fullMessage);
 
+// A location is shown with a map, as Telegram's apps show it, on the same terms as a video's
+// thumbnail: where pictures can be, and the chat's media are fetched unasked
+static bool showsMap(const IncomingMessage &fullMessage)
+{
+    ShownLocation location;
+    return fullMessage.message && fullMessage.message->content_ && !fullMessage.previewFileId &&
+           getShownLocation(*fullMessage.message->content_, location) && canShowImages() &&
+           fullMessage.downloadsMedia;
+}
+
 void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td_api::message> message,
                      IncomingMessage &fullMessage, const TdAccountData &account)
 {
@@ -2905,6 +3608,8 @@ void makeFullMessage(const td::td_api::chat &chat, td::td_api::object_ptr<td::td
     fullMessage.message = std::move(message);
     fullMessage.downloadsMedia = downloadsChatMedia(account, chat);
     fullMessage.previewWaited = waitsForPreview(fullMessage);
+    fullMessage.mapWaited     = showsMap(fullMessage);
+    fullMessage.mapLookupDone = false;
 }
 
 static const td::td_api::file *getSelectedPhotoSize(const IncomingMessage &fullMessage,
@@ -3134,6 +3839,8 @@ bool isMessageReady(const IncomingMessage &fullMessage, const TdAccountData &acc
 
     if (fullMessage.previewWaited && !fullMessage.previewFetchDone)
         return false;
+    if (fullMessage.mapWaited && !fullMessage.mapLookupDone)
+        return false;
 
     if (message.content_)
     {
@@ -3166,12 +3873,19 @@ static void refreshShownMessage(TdAccountData &account, ChatId chatId, MessageId
         [&account, chatId, messageId](uint64_t, td::td_api::object_ptr<td::td_api::Object> object) {
             const td::td_api::chat *chat = account.getChat(chatId);
             // Shown later, as it is by then
-            if (account.pendingMessages.findPendingMessage(chatId, messageId))
+            if (account.pendingMessages.findPendingMessage(chatId, messageId)) {
+                purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " still queued: shown later\n",
+                                  messageId.value());
                 return;
+            }
             // With nowhere to show it again, it is logged as it was shown, if it waited for that
-            if (!chat || !object || (object->get_id() != td::td_api::message::ID) ||
-                !canReplaceMessage(findMessageConversation(account, *chat), messageId))
-            {
+            const char *why = !chat ? "no chat" :
+                              (!object || (object->get_id() != td::td_api::message::ID)) ? "not fetched" :
+                              !canReplaceMessage(findMessageConversation(account, *chat), messageId) ?
+                              "not in a tab to write over" : nullptr;
+            if (why) {
+                purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " not shown again: %s\n",
+                                  messageId.value(), why);
                 logSentMessage(account, chatId, messageId, messageId);
                 return;
             }
@@ -3232,6 +3946,74 @@ static void previewDownloadResponse(TdAccountData &account, ChatId chatId, Messa
     checkMessageReady(pendingMessage, account);
 }
 
+// A map as tall as a picture in Pidgin's tab, or as Telegram's thumbnails elsewhere, and a third
+// wider, as its apps show maps. Telegram draws one of at most 1024 pixels either way, which its
+// scale, up to 3, multiplies.
+static void getMapSize(int32_t &width, int32_t &height, int32_t &scale)
+{
+    unsigned lineHeight = getTextLineHeight();
+    int32_t  wanted     = (lineHeight > 0) ? int32_t(lineHeight * PICTURE_LINES) : 240;
+    scale  = std::max(1, std::min(3, (wanted * 4 / 3 + 1023) / 1024));
+    height = std::max(16, std::min(1024, wanted / scale));
+    width  = std::max(16, std::min(1024, height * 4 / 3));
+}
+
+enum {
+    MAP_ZOOM       = 15, // streets, and the blocks around
+    VENUE_MAP_ZOOM = 16  // a place, and its street
+};
+
+static void mapThumbnailResponse(TdAccountData &account, ChatId chatId, MessageId messageId, int32_t width,
+                                 int32_t height, td::td_api::object_ptr<td::td_api::Object> object)
+{
+    IncomingMessage *pendingMessage = account.pendingMessages.findPendingMessage(chatId, messageId);
+    if (!pendingMessage) return;
+
+    pendingMessage->mapLookupDone = true;
+    // Without it, the location is shown as it was before there were maps
+    if (object && (object->get_id() == td::td_api::file::ID)) {
+        const auto &file = static_cast<const td::td_api::file &>(*object);
+        pendingMessage->previewFileId = file.id_;
+        pendingMessage->previewWidth  = width;
+        pendingMessage->previewHeight = height;
+        pendingMessage->previewSizeKb = getFileSizeKb(file);
+        if (file.local_ && file.local_->is_downloading_completed_) {
+            pendingMessage->previewPath      = file.local_->path_;
+            pendingMessage->previewFetchDone = true;
+        }
+    } else
+        purple_debug_misc(config::pluginId, "No map for message %" G_GINT64_FORMAT "\n", messageId.value());
+
+    checkMessageReady(pendingMessage, account);
+}
+
+static void fetchMap(IncomingMessage &fullMessage, TdAccountData &account)
+{
+    ShownLocation location;
+    if (!getShownLocation(*fullMessage.message->content_, location))
+        return;
+    MessageId messageId = getId(*fullMessage.message);
+    ChatId    chatId    = getChatId(*fullMessage.message);
+    int32_t   width, height, scale;
+    getMapSize(width, height, scale);
+
+    auto request = td::td_api::make_object<td::td_api::getMapThumbnailFile>();
+    request->location_            = td::td_api::make_object<td::td_api::location>();
+    request->location_->latitude_  = location.location->latitude_;
+    request->location_->longitude_ = location.location->longitude_;
+    request->zoom_    = location.venue ? VENUE_MAP_ZOOM : MAP_ZOOM;
+    request->width_   = width;
+    request->height_  = height;
+    request->scale_   = scale;
+    request->chat_id_ = chatId.value();
+    purple_debug_misc(config::pluginId, "Asking for a map for message %" G_GINT64_FORMAT "\n", messageId.value());
+    account.transceiver.sendQueryWithTimeout(std::move(request),
+        [&account, chatId, messageId, width, height, scale](uint64_t,
+                                                             td::td_api::object_ptr<td::td_api::Object> object) {
+            mapThumbnailResponse(account, chatId, messageId, width * scale, height * scale, std::move(object));
+        }, getMessageWaitSeconds(fullMessage.messageInfo));
+}
+
 void fetchExtras(IncomingMessage &fullMessage, TdAccountData &account,
                  TdTransceiver::ResponseCb2 onFetchReply)
 {
@@ -3260,6 +4042,9 @@ void fetchExtras(IncomingMessage &fullMessage, TdAccountData &account,
                 previewDownloadResponse(account, chatId, messageId, std::move(object));
             }, getMessageWaitSeconds(fullMessage.messageInfo));
     }
+
+    if (fullMessage.mapWaited && !fullMessage.mapLookupDone && message.content_)
+        fetchMap(fullMessage, account);
 
     FileInfo fileInfo;
     getFileFromMessage(fullMessage, fileInfo);
@@ -3631,17 +4416,26 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         getShownContent(*message->content_, shownMessage);
         shownMessage.timestamp = message->date_;
         shownMessage.outgoing  = message->is_outgoing_;
-        shownMessage.edited    = (message->edit_date_ != 0);
+        shownMessage.edited    = isEdited(*message);
         // Reactions it came with are no news
         std::vector<GivenReaction> reactions;
         getGivenReactions(message->interaction_info_.get(), reactions, nullptr);
         for (const GivenReaction &reaction: reactions)
             shownMessage.reactions.emplace(reaction.key, reaction.self);
         shownMessage.givers = getReactionGivers(message->interaction_info_.get());
+        // Drawn again, it keeps when a live location's move was last shown, by the minute
+        const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
+        if (earlier)
+            shownMessage.moved = earlier->moved;
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 
     MessageId messageId = getId(*message);
+    // Where a live one is, as it comes, before it waits for anything: its way's start, or a later
+    // place, where it was last edited, as when it is fetched again since moving
+    ShownLocation location;
+    if (message->content_ && getShownLocation(*message->content_, location))
+        recordLivePoint(account, chatId, messageId, location, std::max(message->date_, message->edit_date_), true);
     IncomingMessage fullMessage;
     makeFullMessage(chat, std::move(message), fullMessage, account);
     fullMessage.messageInfo.fromHistory = (action == PendingMessageQueue::Prepend) || redrawn;
@@ -3682,11 +4476,15 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
     }
 
     // Deleted meanwhile, which has been reported already
-    if (!account.findShownMessage(edit.chatId, edit.messageId)) {
+    ShownMessage *shownMessage = account.findShownMessage(edit.chatId, edit.messageId);
+    if (!shownMessage) {
         purple_debug_misc(config::pluginId, "Edited message %" G_GINT64_FORMAT " is gone\n",
                           edit.messageId.value());
         return;
     }
+
+    if (isEdited(static_cast<const td::td_api::message &>(*object)))
+        shownMessage->edited = true;
 
     // The message, or an earlier edit of it, may have gone into the queue meanwhile
     if (account.pendingMessages.findPendingMessage(edit.chatId, edit.messageId)) {
@@ -3708,6 +4506,9 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
     IncomingMessage fullMessage;
     makeFullMessage(*chat, std::move(message), fullMessage, account);
     fullMessage.editedMessageTime     = edit.messageTime;
+    // A live location moved or stopped, the one edit of a place, is said in a notice; its map is
+    // drawn anew only where the message is written over
+    fullMessage.mapWaited             = fullMessage.mapWaited && replacing;
     fullMessage.captionOnly           = edit.captionOnly;
     fullMessage.replacing             = replacing;
     fullMessage.formattingOnly        = edit.formattingOnly;
@@ -3734,16 +4535,46 @@ static void showPendingEdit(TdAccountData &account, ChatId chatId, MessageId mes
         requestEditedMessage(account, edit);
 }
 
+enum { LIVE_LOCATION_MOVE_INTERVAL = 60 }; // seconds
+
 void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::MessageContent> content)
 {
+    if (!content)
+        return;
+    // A live location's way is kept whether the message is shown or not
+    ShownLocation location;
+    bool   live = getShownLocation(*content, location) && (location.livePeriod != 0);
+    time_t now  = time(nullptr);
+    if (live)
+        recordLivePoint(account, chatId, messageId, location, now);
     // A message not shown in this session is in no conversation window to be corrected
     ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
-    if (!shownMessage || !content)
+    if (!shownMessage)
         return;
+#if TDLIB_API_POLL_MEDIA
+    // A poll's question and answers cannot be edited: what changes is its votes
+    if (content->get_id() == td::td_api::messagePoll::ID) {
+        // Not shown yet, as waiting for what it replies to: shown as it is by then
+        IncomingMessage *pending = account.pendingMessages.findPendingMessage(chatId, messageId);
+        if (pending && pending->message)
+            pending->message->content_ = std::move(content);
+        else
+            updatePollMessage(account, chatId, messageId, static_cast<const td::td_api::messagePoll &>(*content));
+        return;
+    }
+#endif
 
     ShownMessage editedMessage;
     getShownContent(*content, editedMessage);
+    // A live location may move every few seconds: shown once a minute at most, each move with a new
+    // map. The one shown after is the latest; its stopping is shown whenever it comes.
+    bool   moved = live && !isStoppedLiveLocation(location) && (editedMessage.content != shownMessage->content);
+    if (moved && (now - shownMessage->moved < LIVE_LOCATION_MOVE_INTERVAL)) {
+        purple_debug_misc(config::pluginId, "Live location %" G_GINT64_FORMAT " moved again within a minute\n",
+                          messageId.value());
+        return;
+    }
     // A file of ours, uploaded as the message is sent, is the same, only known by its remote
     // identifier from then on
     bool uploaded = g_str_has_prefix(shownMessage->file.c_str(), LOCAL_FILE_KEY) && !editedMessage.file.empty();
@@ -3752,8 +4583,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     {
         purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " changed out of sight\n",
                           messageId.value());
-        shownMessage->file   = editedMessage.file;
-        shownMessage->edited = true;
+        shownMessage->file = editedMessage.file;
         return;
     }
 
@@ -3772,7 +4602,8 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
     editedMessage.deletedHere = shownMessage->deletedHere;
-    editedMessage.edited      = true;
+    editedMessage.edited      = shownMessage->edited;
+    editedMessage.moved       = moved ? now : shownMessage->moved;
     // Edits leave reactions be
     editedMessage.reactions = shownMessage->reactions;
     editedMessage.givers    = shownMessage->givers;
@@ -3788,6 +4619,9 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
         {
             // Text needs nothing fetched for it, so the new can simply take the old one's place
             message->content_ = std::move(content);
+            // What the edit before this one changed, if the message fills a tab, is not the latest
+            pendingMessage->wordsBefore.clear();
+            pendingMessage->formattingOnly = false;
         } else
             // Requests made for the message are still under way, and would mistake the edit for it
             account.addPendingEdit(edit);
@@ -3964,6 +4798,9 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessages(account.purpleAccount, node, message.outgoing)
                                                         : (wipe == WipeChoice::Wipe);
             message.wiped = wiping && wipeLoggedMessage(account, *chat, messageId, message.timestamp);
+            // A live location's way with it
+            if (wiping)
+                wipeLiveTrack(account, chatId, messageId);
             if (!keepsDeletedMessages(account.purpleAccount, node))
                 removeMessage(conv, messageId);
             else if (message.wiped)
@@ -4180,7 +5017,8 @@ time_t getLoggedLinesSince(const std::vector<td::td_api::object_ptr<td::td_api::
 // What of the log goes into the tab with TDLib's messages: a message the log names that TDLib no
 // longer has was deleted, and is struck out or left out, as set for the chat; one the log does not
 // name, or a notice, is left out if TDLib has a message written the same way at much the same time,
-// as it is that one. Other notices, such as of edits and reactions, go in; but not the one closing a
+// as it is that one. Other notices, such as of reactions, go in, those of edits the messages show
+// taken out before (takeEdits); but not the one closing a
 // log, of no message, which is Pidgin's own that the account has disconnected, and which the
 // messages shown since make no news.
 std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
@@ -4315,18 +5153,102 @@ std::vector<MessageVersion> getMessageVersions(TdAccountData &account, ChatId ch
                                });
 }
 
+std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
+                                        const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
+                                        const std::string &linkPrefix, const std::function<bool(MessageId)> &isInTab)
+{
+    // With text or a caption: the notice of a location's move, or of a poll's votes, has much the
+    // form of an edit's, and says what the message does not
+    std::map<int64_t, const td::td_api::message *> edited;
+    // Without a caption: that it was removed is said by the notice alone, as when it was
+    std::set<int64_t>                              captionless;
+    for (const auto &message: messages) {
+        if (!message || !message->edit_date_ || !message->content_)
+            continue;
+        ContentParts parts;
+        bool         isText = (message->content_->get_id() == td::td_api::messageText::ID);
+        if (!isText && !getContentParts(*message->content_, parts))
+            continue;
+        edited.emplace(message->id_, message.get());
+        if (!isText && (!parts.caption || parts.caption->text_.empty()))
+            captionless.insert(message->id_);
+    }
+
+    std::map<int64_t, std::vector<LoggedText>> versions;
+    std::vector<LoggedLine>                    left;
+    for (LoggedLine &line: logged) {
+        MessageId id = line.messageId;
+        if (!line.message) {
+            size_t link = line.html.find("href=\"" + linkPrefix);
+            id = (link == std::string::npos)
+                 ? MessageId()
+                 : MessageId::fromString(line.html.substr(link + strlen("href=\"") + linkPrefix.size(),
+                                                          std::numeric_limits<int64_t>::digits10 + 1).c_str());
+        }
+        bool        known = id.valid() && edited.count(id.value());
+        VersionPart part;
+        if (known || (id.valid() && !line.message))
+            part = findMessageVersion(line, id, linkPrefix + std::to_string(id.value()));
+        if (known && (part.start <= line.html.size()) &&
+            ((part.kind == VersionPart::Kind::Message) || (part.kind == VersionPart::Kind::Edit)))
+            versions[id.value()].push_back({line.html.substr(part.start, (part.end == std::string::npos)
+                                                                         ? std::string::npos : part.end - part.start),
+                                            line.message ? 0 : line.when});
+        // Of a message the tab has from before, only by the marks in it, its kind not being known
+        bool marked = line.edit.follows || (line.edit.start != std::string::npos);
+        bool captionRemoved = (part.kind == VersionPart::Kind::CaptionEdit) && (part.start == part.end) &&
+                              captionless.count(id.value());
+        if (!line.message && (part.kind != VersionPart::Kind::None) && !captionRemoved &&
+            (known || (marked && isInTab(id))))
+            for (int imageId: line.imageIds)
+                purple_imgstore_unref_by_id(imageId);
+        else
+            left.push_back(std::move(line));
+    }
+    logged = std::move(left);
+
+    std::map<int64_t, LatestEdit> edits;
+    for (const auto &message: edited)
+        if (message.second->content_->get_id() == td::td_api::messageText::ID) {
+            const auto &text = static_cast<const td::td_api::messageText &>(*message.second->content_);
+            if (text.text_)
+                edits.emplace(message.first, findLatestEdit(versions[message.first], getMessageText(*text.text_),
+                                                            message.second->edit_date_));
+        }
+    return edits;
+}
+
+// With what the messages' latest edits changed, for the notices of those to be left out
 static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::td_api::chat &chat,
                                               PurpleConversation *conv,
                                               const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
-                                              bool stopsShort, MessageId after = MessageId(), time_t afterDate = 0)
+                                              bool stopsShort, std::map<int64_t, LatestEdit> &edits,
+                                              MessageId after = MessageId(), time_t afterDate = 0)
 {
     time_t since = getLoggedLinesSince(messages, afterDate);
     if (!since)
         return {};
     bool keepDeleted = keepsDeletedMessages(account.purpleAccount, findChatBlistNode(account, chat));
-    return pickLoggedLines(readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
-                                           purple_conversation_get_name(conv), since),
-                           messages, stopsShort, keepDeleted, after, afterDate);
+    std::vector<LoggedLine> logged = readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
+                                                     purple_conversation_get_name(conv), since);
+    // Up to the message's id
+    std::string link = getJumpLinkAddress(account.purpleAccount, getId(chat), MessageId());
+    edits = takeEdits(logged, messages, link.substr(0, link.rfind('/') + 1),
+                      [conv](MessageId id) { return canReplaceMessage(conv, id); });
+    return pickLoggedLines(std::move(logged), messages, stopsShort, keepDeleted, after, afterDate);
+}
+
+// A message a tab is filled with, queued, with what its latest edit changed
+static void setLatestEdit(TdAccountData &account, ChatId chatId, MessageId messageId,
+                          const std::map<int64_t, LatestEdit> &edits)
+{
+    auto             edit   = edits.find(messageId.value());
+    IncomingMessage *queued = (edit != edits.end()) ? account.pendingMessages.findPendingMessage(chatId, messageId)
+                                                    : nullptr;
+    if (queued) {
+        queued->wordsBefore    = edit->second.wordsBefore;
+        queued->formattingOnly = edit->second.formattingOnly;
+    }
 }
 
 // Ready to be shown among the messages, ahead of those already queued
@@ -4370,7 +5292,8 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
         // Its first message is shown only if gone back to it again, below
         account.historyComplete.erase(redraw.chatId.value());
         account.redrawnCounts[redraw.chatId.value()] = redraw.messages.size();
-        std::vector<LoggedLine> lines = getLoggedLines(account, *chat, conv, redraw.messages, stopsShort);
+        std::map<int64_t, LatestEdit> edits;
+        std::vector<LoggedLine>       lines = getLoggedLines(account, *chat, conv, redraw.messages, stopsShort, edits);
         // A chat never logged, as a channel only looked at, is logged as it is shown: else nothing
         // of it would be kept, nor bring it back to the buddy list after a restart
         bool firstLog = lines.empty() && !hasLog(account.purpleAccount, purple_conversation_get_type(conv),
@@ -4384,8 +5307,10 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
         for (auto &message: redraw.messages)
             if (message && !account.pendingMessages.findPendingMessage(redraw.chatId, getId(*message))) {
                 queueLinesSince(message->date_);
+                MessageId messageId = getId(*message);
                 handleIncomingMessage(account, *chat, std::move(message), PendingMessageQueue::Prepend, true,
                                       firstLog);
+                setLatestEdit(account, redraw.chatId, messageId, edits);
             }
         queueLinesSince(0);
     }
@@ -4676,7 +5601,8 @@ static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId en
                           reached ? ", up to the newest" : "");
         setTabEnd(conv, reached ? MessageId() : getId(*later.front()));
         keepViewLater(conv);
-        std::vector<LoggedLine> lines = getLoggedLines(account, *chat, conv, later, !reached, end, endDate);
+        std::map<int64_t, LatestEdit> edits;
+        std::vector<LoggedLine>       lines = getLoggedLines(account, *chat, conv, later, !reached, edits, end, endDate);
         auto line = lines.rbegin();
         auto queueLinesSince = [&](time_t since) {
             for (; (line != lines.rend()) && (line->when >= since); ++line)
@@ -4685,7 +5611,9 @@ static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId en
         for (auto &message: later)
             if (!account.pendingMessages.findPendingMessage(chatId, getId(*message))) {
                 queueLinesSince(message->date_);
+                MessageId messageId = getId(*message);
                 handleIncomingMessage(account, *chat, std::move(message), PendingMessageQueue::Prepend, true);
+                setLatestEdit(account, chatId, messageId, edits);
             }
         queueLinesSince(0);
     }
@@ -4925,7 +5853,7 @@ static void unreadReactionsMessageResponse(TdAccountData &account, ChatId chatId
         getShownContent(*message.content_, shownMessage);
         shownMessage.timestamp = message.date_;
         shownMessage.outgoing  = message.is_outgoing_;
-        shownMessage.edited    = (message.edit_date_ != 0);
+        shownMessage.edited    = isEdited(message);
 
         // Reactions other than the unread ones are no news
         std::set<std::string> unreadKeys;

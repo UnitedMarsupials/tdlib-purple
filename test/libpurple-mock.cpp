@@ -1552,9 +1552,35 @@ void serv_got_chat_in(PurpleConnection *g, int id, const char *who,
     EVENT(ServGotChatEvent, g, id, who, message, flags, mtime);
 }
 
+// As libpurple's: whom the account's privacy lets through
+gboolean purple_privacy_check(PurpleAccount *account, const char *who)
+{
+    auto listed = [who](GSList *list) {
+        for (GSList *item = list; item; item = item->next)
+            if (!strcmp(static_cast<const char *>(item->data), who))
+                return true;
+        return false;
+    };
+    switch (account->perm_deny) {
+    case PURPLE_PRIVACY_DENY_ALL:
+        return FALSE;
+    case PURPLE_PRIVACY_ALLOW_USERS:
+        return listed(account->permit);
+    case PURPLE_PRIVACY_DENY_USERS:
+        return !listed(account->deny);
+    case PURPLE_PRIVACY_ALLOW_BUDDYLIST:
+        return purple_find_buddy(account, who) != nullptr;
+    default:
+        return TRUE;
+    }
+}
+
 void serv_got_im(PurpleConnection *gc, const char *who, const char *msg,
 				 PurpleMessageFlags flags, time_t mtime)
 {
+    // Dropped, as libpurple drops it, from whoever the account's privacy keeps out
+    if (!purple_privacy_check(gc->account, who))
+        return;
     if (purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, who, gc->account) == nullptr) {
         purple_conversation_new_impl(PURPLE_CONV_TYPE_IM, gc->account, who);
     }
@@ -2066,12 +2092,24 @@ static PurpleLogLogger g_htmlLogger = [] {
     return logger;
 }();
 
+// The conversation's one log is this file, as the plugin finds it to write into
+static std::string g_logPath;
+extern "C++" void setLogFile(const std::string &path)
+{
+    g_logPath = path;
+}
+
 GList *purple_log_get_logs(PurpleLogType type, const char *name, PurpleAccount *account)
 {
-    if (g_logContent.empty())
+    if (g_logContent.empty() && g_logPath.empty())
         return nullptr;
     PurpleLog *log = purple_log_new(type, name, account, nullptr, g_logStart, nullptr);
     log->logger = &g_htmlLogger;
+    if (!g_logPath.empty()) {
+        auto *data       = g_new0(PurpleLogCommonLoggerData, 1);
+        data->path       = g_strdup(g_logPath.c_str());
+        log->logger_data = data;
+    }
     return g_list_append(nullptr, log);
 }
 
@@ -2121,6 +2159,10 @@ void purple_log_write(PurpleLog *, PurpleMessageFlags, const char *, time_t, con
 void purple_log_free(PurpleLog *log)
 {
     if (log) {
+        auto *data = static_cast<PurpleLogCommonLoggerData *>(log->logger_data);
+        if (data)
+            g_free(data->path);
+        g_free(data);
         g_free(log->name);
         g_free(log);
     }
@@ -2541,6 +2583,20 @@ void purple_signal_disconnect(void *, const char *signal,
                                               return (handler.signal == signal) && (handler.func == func);
                                           }),
                            g_signalHandlers.end());
+}
+
+void *purple_imgstore_get_handle()
+{
+    static int handle;
+    return &handle;
+}
+
+void deleteStoredImage(int id)
+{
+    PurpleStoredImage *image = purple_imgstore_find_by_id(id);
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
+        if (handler.signal == "image-deleting")
+            reinterpret_cast<void (*)(PurpleStoredImage *, void *)>(handler.func)(image, handler.data);
 }
 
 void *purple_blist_get_handle()

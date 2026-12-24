@@ -302,6 +302,10 @@ struct IncomingMessage {
     bool     downloadsMedia = true;
     bool     inlineDownloadComplete = false;
     bool     inlineDownloadTimeout = false;
+    // A location's map, Telegram's picture of the place, asked for as the message is received where
+    // pictures are shown and the chat's media fetched unasked: its file is then the preview
+    bool     mapWaited     = false;
+    bool     mapLookupDone = false;
 
     // For a message shown again because it was edited: when it was first sent, and whether
     // its caption is all that changed, and so all there is to show
@@ -313,6 +317,9 @@ struct IncomingMessage {
     bool     refreshing        = false;
     // Its words the same, only their formatting changed
     bool     formattingOnly    = false;
+    // The words of its text before its latest edit, where the log has them, for a message a tab is
+    // filled with to be shown as edited
+    std::string wordsBefore;
     // Deleted while waiting to be shown, which it then never is
     bool     deleted           = false;
 
@@ -386,6 +393,7 @@ struct ShownMessage {
     bool        edited      = false; // its versions, if logged, shown from its note
     WipeChoice  wipe        = WipeChoice::AsSet;
     time_t      timestamp = 0;
+    time_t      moved     = 0; // when a live location's move was last shown, if it was
     // Who gave which reaction, as far as anyone has been named, and whether it was us
     std::map<std::string, bool> reactions;
     // Those giving each reaction now, by its key: as many as are named, the latest first, all once
@@ -446,6 +454,9 @@ public:
     struct {
         unsigned maxCaptionLength = 0;
         unsigned maxMessageLength = 0;
+        unsigned maxPollOptions   = 0;
+        unsigned maxPollPeriod    = 0;
+        unsigned maxPollCountries = 0;
         int64_t  myUserId         = 0;
     } options;
 
@@ -600,6 +611,26 @@ public:
     void                       removeActiveCall();
 
     PendingMessageQueue        pendingMessages;
+    // The polls shown, by their ids, as their votes are told of by: which message each is, and
+    // what of it the update leaves out
+    struct ShownPollMessage {
+        ChatId    chatId;
+        MessageId messageId;
+        bool      outgoing;
+        bool      canAddOption;
+        // Its answers as last shown, for what changed to be told in the tab
+        struct Answer {
+            std::string              id;
+            std::string              text;
+            int32_t                  votes = -1; // if they can be seen
+            std::vector<std::string> voters;     // the recent ones TDLib gives, by sender key
+            bool                     chosen = false; // by us
+        };
+        std::vector<Answer> answers;
+        bool                closed = false;
+        int32_t             total  = 0;
+    };
+    std::multimap<int64_t, ShownPollMessage> shownPolls;
     // Reactions to our messages not seen yet, by chat
     std::map<ChatId, int32_t>  unreadReactionCounts;
     // What /paste and pasting in Pidgin gave placeholders for, kept as long as the account is
@@ -618,6 +649,8 @@ public:
     // The id a message sent goes by once it is, where it went by another while being sent, as the
     // links in its showing do
     MessageId                  getSentMessageId(ChatId chatId, MessageId messageId) const;
+    // Whether the message is one of ours that Telegram has confirmed as sent, by the id it got then
+    bool                       isConfirmedSent(ChatId chatId, MessageId messageId) const;
     void                       addPendingEdit(const PendingEdit &edit);
     bool                       extractPendingEdit(ChatId chatId, MessageId messageId, PendingEdit &edit);
     void                       addUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &&sent);

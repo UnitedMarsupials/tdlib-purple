@@ -397,9 +397,11 @@ one of ours, then a picture without a caption; then a message in a private chat.
 ### M9. An edited message's versions
 
 Edit a message of ours twice, then edit a picture's caption of ours and remove it, or have the
-other account do so. Click "edited" after each.
+other account do so. Click "edited" after each, once, with the conversation's window not the active
+one; then choose "View revision history" in the message's menu.
 
-* A window opens with the message's versions, oldest first: "Sent", then each "Edited", each with
+* A window opens at the first click, in front of the others, with the message's versions, oldest
+  first: "Sent", then each "Edited", each with
   its date and time, and the words added and removed marked as in the tab. The picture is shown
   with each version of its caption, right under the version's header, and once the caption is
   removed, with the caption after it, marked as removed.
@@ -409,22 +411,57 @@ Leave the window open, edit the message once more, and click "edited" again.
 * The same window comes up, with the new version too.
 
 Since: a picture fetched again after its caption was edited was shown over the message without its
-"edited", so there was nothing to click; a removed caption was put before the picture.
+"edited", so there was nothing to click; a removed caption was put before the picture. The window
+opened behind the others, so that it seemed to open only at a second click, which brought it up;
+the message's menu had no way to it.
 
-Close the chat's tab and open it again, or quit Pidgin and start it.
+### M10. Edited before the tab was filled
 
-* The edited messages have their "edited" again, each opening the same window as before.
+In a logged group, edit a word of a message of ours, of a reply of ours, and of a picture's caption
+of ours; have the other account edit one of theirs. Close the tab and open it again; then restart
+Pidgin and open it once more.
+
+* Each message is where it was, once, with "edited" after it; the word changed in each text is
+  marked, removed and added, as it was when the edit came, the lines quoting the message replied
+  to not. No line "… edited the message from …" stands under them.
+* The menu of the text has "Show the latest version", which leaves its new text and "edited"
+  alone, and then "Show the latest edit".
+* "edited" opens the window of its versions; the reply's has nothing of the quote marked.
+
+Edit the first message again.
+
+* Only the word changed now is marked, "edited" after the text once.
+
+With Pidgin not running, edit another message of ours on the phone; start Pidgin and open the tab.
+
+* It has its "edited", and its change marked, against the version the log has.
+
+The same, but only making a word bold, of a message with an edit in the log already.
+
+* It has its "edited", and no words marked.
+
+Edit a word out of a message of ours that has it as a spoiler, and open the tab again.
+
+* The message has its "edited"; the hidden word is not shown.
+
+In a private chat with standard file transfers, remove the caption of a document of ours; open the
+tab again.
+
+* The line saying that its caption was removed is there, as before.
+
+Since: the message came back as its latest version, unmarked and without "edited", with the notice
+of the edit, meant for the log only, on a line of its own under it.
 
 Have the other account delete a message of theirs it edited, with the chat set to keep deleted
-messages, then another with it set not to.
+messages, then another with it set not to; close the tab and open it again.
 
-* The first is struck out, its "edited" still opening its versions; the second is taken out, and
-  the notice of its deletion ends with "edited", which opens them.
+* The notice of each deletion ends with "edited", which opens the message's versions. The first
+  message comes back struck out, with an "edited" of its own that opens them too.
 
-Since: a message shown edited already, as a tab is filled anew, had no "edited", and one deleted
-from the tab left nothing to open its versions from.
+Since: a deleted message, gone from the tab or back from the log, left nothing to open its
+versions from.
 
-### M10. Deleted messages wiped from the log
+### M11. Deleted messages wiped from the log
 
 With "Wipe my deleted messages from the log" on, as it is unless changed, send a message, edit it,
 and delete it from its menu.
@@ -592,7 +629,7 @@ the tab and open it again; scroll up to the group's first message, then down
 to the end.
 
 * The deleted message comes back at the end, struck out, with the lines of
-  its reaction, its edit and its deletion, as the tab showed them when opened.
+  its reaction, its edit and its deletion, as the log has them.
 
 Since: scrolling down, the log was read only from the earliest message
 fetched, so what it held between the tab's end and that message, a message
@@ -695,10 +732,6 @@ Receive a video with a cover, and one without.
 
 * The cover, where there is one, is shown rather than the first frame; the links list the
   video's other sizes, the original marked.
-* A video sent to an open tab shows its cover blurred, then sharp in its place, once: not a
-  second copy of the message with the sharp cover below the blurred one.
-
-Since: the video, its cover come late, was shown again below itself, the first copy left blurred.
 
 ### F7. Rich messages
 
@@ -721,13 +754,16 @@ Since: such a post was shown as TDLib's description of it, cut short.
 
 With the network slowed (a slow proxy, or pulled out for a moment), open a channel whose recent
 posts have photos, stickers, animated ones too, and videos with covers, not fetched on this
-computer before; then have the test group sent a photo, and the same animated sticker twice.
+computer before; then have the test group sent a photo, and the same animated sticker twice. Pick
+"Keep pictures in the log" in the channel's menu and the group's first, for the log to keep the
+pictures (L1 checks them left out).
 
 * Each message shows at once, in order with those around it, each picture as a stand-in of its
   size: blurred, as the phone shows it while loading, or a grey box; a sticker's clear.
 * As each picture comes, it takes its stand-in's place; what is below it does not move.
-* The log viewer has each message once, with its picture, also for one whose picture came after
-  the tab was closed (then as its stand-in), or did not come before Pidgin quit.
+* The log has each message once, with its picture's file beside it, also for one whose picture came
+  after the tab was closed (then as its stand-in), or did not come before Pidgin quit. Pidgin's log
+  viewer shows no pictures, even copied ones: look in the log's folder, or fill a tab from the log.
 * A photo past the account's limit on what is fetched unasked stays as its stand-in, with no
   dialog or notice; its size links below fetch it.
 * Both messages of the animated sticker sent twice show its animation, the second at once.
@@ -827,6 +863,34 @@ links…"; then "Get Info" of the contact.
   the buddy list's menu: it quits without crashing, and no core file is left.
 
 Since: none of this was there; only the phone app had it.
+
+### F13. A location's map
+
+From the phone, share a location in the test group, then a place (a venue, as "Send selected
+location" with a place picked), then a live location for a quarter of an hour, stopping it after a
+minute or two.
+
+* Each comes with a map of the place above its coordinates, as tall as a picture is shown in the
+  tab: a grey stand-in at first, Telegram's map written over it as it comes. The place's map is
+  closer than the location's.
+* The coordinates still open the desktop's map, through the `file://geo:` link; the map itself is
+  only a picture.
+* Walk with the phone while the live location is shared: a notice says it moved, with the new
+  coordinates, at most once a minute, and the message is written over in place with them and a
+  new map, not logged again. Stopping it says so in a notice, with its last coordinates, whenever
+  it comes. A tab where the message has been trimmed away gets the notices only. Built with libsoup
+  (the configure output does not say "will not be charted"), each notice ends with "(route)", which opens the web browser on the way so far, a line on a map ending in a dot,
+  which moves on as the location does, the map fitted to it until it is moved by hand. After
+  Pidgin is restarted, "(route)" still opens it. Log: `Serving routes on 127.0.0.1:<port>`.
+  With a GPX program as the desktop's handler of `application/gpx+xml` (`xdg-mime default
+  gpsprune.desktop application/gpx+xml`), "in GpsPrune" follows "route", opening the way so far
+  in it; with a web browser as the handler, as GIO may fall back on for XML, nothing follows. Built
+  without libsoup, the notices have the coordinates alone, with no "(route)".
+* With "Download media automatically" off for the group, in its menu, another location comes with
+  no map, and no `Asking for a map` in the log.
+* Log: `Asking for a map for message <id>` for each.
+
+Since: locations came as their coordinates only.
 
 ## Groups
 
@@ -955,6 +1019,15 @@ From the other account, send links inviting elsewhere: `https://t.me/addlist/<sl
   chat"), "click to review it in the browser"; the invitation's words are a link, to `https://t.me/`
   for the `tg:` one as well, which the web browser opens. Nothing follows the channel's link.
 
+Then send a message after them, close the tab, and open it again from the buddy list.
+
+* Each notice is under its own message again, with that message's date and time, after its
+  reactions, if any; not at the end of the tab, under the newest message. None is in the log.
+* Reacting to one of those messages puts the reactions between it and its notice.
+
+Since: an invitation in a message from the history was told of at the end of the tab, as if it came
+with the newest message.
+
 ### G8. Muting a member
 
 Unmute the test group on the phone, if G5 left it muted, and check that Enable Sounds is on in its
@@ -976,3 +1049,88 @@ front.
   spacing of the name; `/unmute <name>` puts back the mute everywhere, and `/mute` alone then says
   nobody is muted. The commands' answers are grey, with no time before them (not one of 1969 or
   1970).
+
+## The log
+
+### L1. Pictures left out of the log
+
+With "Keep pictures in the log" off in the account's settings, as it is unless changed, and the
+group's menu saying "Keep pictures in the log" (else pick "Leave pictures out of the log" there, as
+an earlier run or F8 left it keeping them), receive a photo in the test group; then pick "Keep
+pictures in the log" in the group's menu, and receive another.
+
+* Both show in the tab as ever.
+* The log's folder has no picture file of the first, and the log has `<!--tdlib-img N file:///…-->`
+  where it was, naming the file in TDLib's cache; the second has its file beside the log, as before.
+* The group's menu now says "Leave pictures out of the log".
+* A picture pasted into the group's tab while it leaves pictures out has its file beside the log
+  all the same: the file it was pasted from may be changed or deleted later.
+
+Edit the first photo's caption, from its menu, then click "edited" after it.
+
+* The window of its versions shows the photo above each caption, read from TDLib's cache, not
+  "tdlib-img N" in its place.
+
+Since: a picture left out of the log was shown in that window as the text of its comment.
+
+## Polls
+
+### P1. Making a poll
+
+Open the test group's tab menu (right button on its title), or its buddy list entry's.
+
+* It has "New poll…", which opens a window titled "New poll in Перевірка зв'язку", the question
+  field focused, two empty answers under it. A contact's menu has no such item; a bot's and Saved
+  Messages' do.
+* Enter in the question goes to the first answer, Enter in an answer to the next, and in the last
+  adds another. "Remove" takes its answer away, but not the last one left; "Add an answer" is
+  greyed out at Telegram's limit.
+* "Quiz" shows a check box before each answer and the explanation field; "Poll" hides them.
+  "Voters may add answers" is greyed out, and unticked, while voting is anonymous or it is a quiz.
+  "After" and "At" make their fields usable, "When stopped" neither.
+* "Send" with the question empty, a single answer, the same answer twice, a quiz with no correct
+  answer, or "At" a time past or not as 2026-12-31 18:00 keeps the window open, the reason under
+  it in red.
+
+Send a regular poll, then a quiz with an explanation and "After" 1 hour.
+
+* The window closes, and each poll is in the group, on the phone as made: anonymous or not, its
+  answers, several choosable or not, the quiz's correct answer and explanation, and its closing
+  time.
+* Refused by Telegram, "Failed to send message: ..." is said in the tab.
+
+### P2. Voting in a poll
+
+Have the other account post, in the test group, a regular poll of one answer, one of several
+answers with "Voters may add answers", and a quiz; and post a poll of your own, with "New poll…"
+in the group's menu.
+
+* Each shows its question in bold and its description, then a line per answer with a radio button
+  (one answer) or a check box (several), greyed out where it cannot be voted in, and under them
+  how many voted, and "anonymous" where it is.
+* A radio button clicked votes: the counts appear as bars, "N · P%", the answer stays chosen, and
+  "Retract vote" takes the vote back. The phone shows the same. No line under the polls tells of
+  our own vote, given or taken back.
+* The poll of several answers is voted by ticking two, then "Vote", greyed out while nothing is
+  ticked. Voted, the button says "Change vote", greyed out until the boxes differ from the vote,
+  and "Retract vote" once all are unticked; clicked, the vote is what the boxes show. An answer of
+  several words typed in its field goes into it whole, none of it into the input field below; one and "Add an answer" appears in it, and leaves the field, with a ✕ that
+  removes it again; one Telegram refuses (as one already there) stays in the field; a line
+  says who added the answer, and one who removed it, each with the poll's time as a link to it.
+* The quiz, answered, marks its correct answer with ✓, and shows the explanation under it.
+* Your own poll, sent from "New poll…", is greyed out while it is being sent, and can be voted in
+  as soon as Telegram has it, with no line of your name alone under it, and after Pidgin is
+  restarted, too. One that fails to be sent (as with the network off) stays greyed out. It has "Stop poll", after which it says "Closed",
+  and nothing can be chosen; it is not said to be edited.
+* Votes from the phone change the counts in place, nothing written again in the tab, and a tab at
+  its end stays there as a poll is drawn again. A line, with no time and not in the log, says who
+  voted for what, or took the vote back, or changed it, in a poll that is not anonymous; in an
+  anonymous one, how the counts changed; and when a poll is closed. Votes from the phone while another tab is shown,
+  or Pidgin is idle, show once the group's tab is shown again.
+* With boxes ticked in the poll of several answers but not yet voted, and an answer half typed in
+  its field, a vote from the phone changes the counts, and leaves the boxes and the field as they
+  were.
+* A vote Telegram refuses, as in the quiz voted in from the phone first, says why in the tab, and
+  the poll shows the vote Telegram has; the answer can be clicked again.
+* The log viewer has each poll as text: the question, its answers as they stood, ● before the one
+  chosen.

@@ -14,6 +14,8 @@ extern "C" {
 void setFakeFileSize(const char *path, size_t size);
 void clearFakeFiles();
 int  getLastImgstoreId();
+// As libpurple tells of a picture its image store lets go of
+void deleteStoredImage(int id);
 // Of the image store's references to it, those the plugin took beyond the one it came with, less
 // those it gave up
 int  getImageRefs(int id);
@@ -78,6 +80,8 @@ void setLogTotalSize(int size);
 // The content of the one log purple_log_get_logs() gives of any conversation, begun at logStart;
 // none if empty, as by default
 void setLogContent(const std::string &content, time_t logStart);
+// ...or in a file, for what writes there; none if empty
+void setLogFile(const std::string &path);
 // Whether the account's presence is idle, as libpurple tells; not by default
 void setPresenceIdle(bool idle);
 

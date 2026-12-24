@@ -3,6 +3,7 @@
 #include "config.h"
 #include <glib/gstdio.h>
 #include <fcntl.h>
+#include "receiving.h"
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -184,7 +185,7 @@ static void loadLoggedImages(LoggedLine &line, const std::string &directory)
     }
 }
 
-// All of it blanks, but the markers, which are comments, and the line breaks; the pictures' names
+// All of it blanks, but the markers of what the log is, and the line breaks; the pictures' names
 static void blankRange(std::string &content, size_t start, size_t end, std::vector<std::string> &pictures)
 {
     static const char IMG_SRC[] = "<img src=";
@@ -196,7 +197,7 @@ static void blankRange(std::string &content, size_t start, size_t end, std::vect
             pictures.push_back(content.substr(nameStart + 1, nameEnd - nameStart - 1));
     }
     for (size_t i = start; i < end; ) {
-        if (content.compare(i, 4, "<!--") == 0) {
+        if (isLogStructure(content, i)) {
             size_t close = content.find("-->", i);
             if ((close != std::string::npos) && (close + 3 <= end)) {
                 i = close + 3;
@@ -329,6 +330,39 @@ unsigned wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, 
     return wiped;
 }
 
+// "<!--tdlib-img N file:///...-->": a picture left to TDLib's cache, read from there while it is
+// still there, else left out. One still in the image store, as an animated sticker converted in
+// this session, is taken from there: the sticker's own file is no picture to show.
+static void loadHiddenImages(LoggedLine &line)
+{
+    size_t      start, end;
+    std::string path;
+    for (size_t from = 0; findHiddenImage(line.html, from, start, end, path); ) {
+        gchar      *data = nullptr;
+        gsize       size = 0;
+        std::string replacement;
+        int         kept = path.empty() ? 0 : findImageFile(path);
+        if (kept) {
+            purple_imgstore_ref_by_id(kept);
+            line.imageIds.push_back(kept);
+            replacement = "<img id=\"" + std::to_string(kept) + "\">";
+        } else if (!path.empty() && !isStickerAnimated(path) &&
+                   g_file_get_contents(path.c_str(), &data, &size, nullptr)) {
+            gchar *name = g_path_get_basename(path.c_str());
+            // The store takes the data
+            int    id   = purple_imgstore_add_with_id(data, size, name);
+            g_free(name);
+            line.imageIds.push_back(id);
+            replacement = "<img id=\"" + std::to_string(id) + "\">";
+        }
+        line.html.replace(start, end - start, replacement);
+        for (size_t *offset: {&line.edit.start, &line.edit.end})
+            if ((*offset != std::string::npos) && (*offset > start))
+                *offset = *offset + replacement.size() - (end - start);
+        from = start + replacement.size();
+    }
+}
+
 bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *name)
 {
     return purple_log_get_total_size((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM, name,
@@ -360,6 +394,7 @@ std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversati
             if (line.when >= since) {
                 if (directory)
                     loadLoggedImages(line, directory);
+                loadHiddenImages(line);
                 lines.push_back(std::move(line));
             }
         g_free(directory);

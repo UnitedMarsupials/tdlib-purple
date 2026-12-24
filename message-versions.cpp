@@ -67,6 +67,56 @@ std::vector<MessageVersion> pickMessageVersions(std::vector<LoggedLine> lines, c
     return versions;
 }
 
+// Of a date taken from the log, which has the time of day for certain, but not always the day
+static bool isSameTimeOfDay(time_t logged, time_t date)
+{
+    struct tm loggedTime, time;
+    localtime_r(&logged, &loggedTime);
+    localtime_r(&date, &time);
+    return (loggedTime.tm_hour == time.tm_hour) && (loggedTime.tm_min == time.tm_min) &&
+           (loggedTime.tm_sec == time.tm_sec);
+}
+
+LatestEdit findLatestEdit(const std::vector<LoggedText> &versions, const std::string &html, time_t editDate)
+{
+    struct OwnText {
+        std::string html;
+        time_t      editDate;
+        bool        hidden; // any of it
+    };
+    std::vector<OwnText> texts;
+    for (const LoggedText &version: versions) {
+        std::string text = version.html.substr(findOwnText(version.html));
+        // Of all of it, as what is hidden may begin in lines only taken for a quote
+        bool hidden = hasSpoiler(version.html);
+        // As a message logged again with only its reactions changed
+        if (texts.empty() || (texts.back().html != text))
+            texts.push_back({std::move(text), version.editDate, hidden});
+        else {
+            if (version.editDate)
+                texts.back().editDate = version.editDate;
+            texts.back().hidden = texts.back().hidden || hidden;
+        }
+    }
+    // The version before the one the message is now: the last one logged, if edited since
+    std::string now = getHtmlWords(html);
+    LatestEdit  edit;
+    if (!texts.empty() && (getHtmlWords(texts.back().html) == now)) {
+        // Edited since all the same, its words kept: their formatting changed, or only its buttons
+        if (texts.back().editDate && !isSameTimeOfDay(texts.back().editDate, editDate))
+            return edit;
+        texts.pop_back();
+    }
+    if (!texts.empty()) {
+        edit.wordsBefore    = getHtmlWords(texts.back().html);
+        edit.formattingOnly = (edit.wordsBefore == now);
+        // Marked as removed, they would be there for all to read
+        if (!edit.formattingOnly && texts.back().hidden)
+            edit.wordsBefore.clear();
+    }
+    return edit;
+}
+
 std::string formatMessageVersions(const std::vector<MessageVersion> &versions, const std::string &removedColor,
                                   const std::string &addedColor)
 {
@@ -85,8 +135,14 @@ std::string formatMessageVersions(const std::vector<MessageVersion> &versions, c
                             _("Sent");
         html += std::string("<font size=\"2\">(") + purple_date_format_long(&when) + ")</font> <b>" + label +
                 "</b><br>";
-        html += (i == 0) ? version.html : markChanges(getHtmlWords(versions[i - 1].html), version.html, removedColor,
-                                                       addedColor);
+        if (i == 0)
+            html += version.html;
+        else {
+            // The quote a reply was logged with is not removed: an edit's notice is without it
+            const std::string &before = versions[i - 1].html;
+            std::string        words  = getHtmlWords(before.substr(findOwnText(before)));
+            html += markChanges(getWordsBefore(version.html, words), version.html, removedColor, addedColor);
+        }
         html += "<br><br>";
     }
     return html;

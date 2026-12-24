@@ -41,7 +41,7 @@ std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversati
 bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *name);
 
 // Overwrites a message with blanks in a log's text, as written: its own text, and the new versions
-// its edits' notices give, all but the markers, which are comments, and the line breaks, so that
+// its edits' notices give, all but the markers of what the log is, and the line breaks, so that
 // nothing moves. The names of the pictures it showed are added. False if it was not there.
 bool blankLoggedMessage(std::string &content, MessageId messageId, const std::string &linkAddress,
                         std::vector<std::string> &pictures);
