@@ -351,7 +351,9 @@ TEST_F(MessageEditTest, WipedPictures)
         g_free(name);
 }
 
-// A message waiting for its pictures to be logged is not, if deleted and wiped meanwhile
+#ifndef NoPidgin
+// A message waiting for its pictures to be logged is not, if deleted and wiped meanwhile;
+// in Pidgin, where they are shown as they come
 TEST_F(MessageEditTest, WaitingForPicturesWiped)
 {
     purple_account_set_bool(account, "wipe-others-deleted", TRUE);
@@ -375,6 +377,7 @@ TEST_F(MessageEditTest, WaitingForPicturesWiped)
     ASSERT_EQ(1u, logged.size());
     EXPECT_NE(std::string::npos, logged[0].find("caption 2"));
 }
+#endif
 
 TEST_F(MessageEditTest, DeletedWhileFetchingEdit)
 {
