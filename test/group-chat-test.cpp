@@ -4,6 +4,9 @@
 #include "td-client.h"
 #include "pidgin-ui.h"
 #include "member-mute.h"
+#include "live-route.h"
+#include "log-history.h"
+#include "receiving.h"
 #include <algorithm>
 #include <glib/gstrfuncs.h>
 #include <glib/gstdio.h>
@@ -1942,6 +1945,30 @@ TEST_F(GroupChatTest, NotLoggedAsPidginQuits)
 
     purple_account_destroy(other);
     prpl.discardEvents();
+}
+
+// A live location's points not logged yet are, in its open chat, before that
+TEST_F(GroupChatTest, LiveRouteLoggedAsPidginQuits)
+{
+    const int64_t locationId = 7;
+    setLogMarkersEnabled(true);
+    loginWithBasicGroup();
+    PurpleConversation *conv = purple_conversation_new(PURPLE_CONV_TYPE_CHAT, account, groupChatPurpleName.c_str());
+    purple_conversation_set_logging(conv, TRUE);
+    tgl.update(makeUpdateMessageContent(groupChatId, locationId,
+                                        makeMessageLocation(50.4502, 30.5235, 0, 0x7FFFFFFF, 0x7FFFFFFF)));
+    EXPECT_TRUE(takeLoggedMessages().empty());
+    emitSignal("quitting");
+    prpl.discardEvents();
+    EXPECT_FALSE(purple_conversation_is_logging(conv));
+    std::vector<RoutePoint> points;
+    for (const std::string &line: takeLoggedMessages())
+        parseLoggedRoute(line, MessageId::fromString(std::to_string(locationId).c_str()), points);
+    if (canChartLiveRoutes()) {
+        ASSERT_EQ(1u, points.size());
+        EXPECT_EQ("50.450200", points[0].latitude);
+    }
+    wipeChatLiveTracks(account, ChatId::fromString(std::to_string(groupChatId).c_str()));
 }
 
 TEST_F(GroupChatTest, AccountDeleted)

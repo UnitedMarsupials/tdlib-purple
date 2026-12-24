@@ -20,38 +20,38 @@ void setLiveRouteHistory(const std::string &name, std::vector<RoutePoint> points
         liveRouteUpdated(name);
 }
 
-std::vector<RoutePoint> getLiveRoutePoints(const std::string &name)
+// Each point of the way: memory has every one since the plugin was loaded, in the order they came; the
+// history, those from before, which come first
+template <typename Callback> static void forEachPoint(const std::string &name, Callback callback)
 {
-    // Memory has every point since the plugin was loaded, in the order they came; the history, those
-    // from before, which come first
-    std::vector<RoutePoint> all;
-    auto        memory = g_memoryRoutes.find(name);
-    const bool  held   = (memory != g_memoryRoutes.end()) && !memory->second.empty();
-    const time_t since = held ? memory->second.front().when : 0;
-    auto        history = g_routeHistories.find(name);
+    auto         memory = g_memoryRoutes.find(name);
+    const bool   held   = (memory != g_memoryRoutes.end()) && !memory->second.empty();
+    const time_t since  = held ? memory->second.front().when : 0;
+    auto         history = g_routeHistories.find(name);
     if (history != g_routeHistories.end())
         for (const RoutePoint &point: history->second)
             if (!held || (point.when < since))
-                all.push_back(point);
+                callback(point);
     if (held)
-        all.insert(all.end(), memory->second.begin(), memory->second.end());
+        for (const RoutePoint &point: memory->second)
+            callback(point);
+}
+
+std::vector<RoutePoint> getLiveRoutePoints(const std::string &name)
+{
+    std::vector<RoutePoint> all;
+    forEachPoint(name, [&all](const RoutePoint &point) { all.push_back(point); });
     return all;
 }
 
 bool getLiveRouteEnd(const std::string &name, time_t &when)
 {
-    // Asked for with each point, so without putting them all together: what the history has that is
-    // left to memory, logged in this session, is there too
     bool any = false;
     when = 0;
-    for (const auto *routes: {&g_routeHistories, &g_memoryRoutes}) {
-        auto route = routes->find(name);
-        if (route == routes->end())
-            continue;
-        any = any || !route->second.empty();
-        for (const RoutePoint &point: route->second)
-            when = std::max(when, point.when);
-    }
+    forEachPoint(name, [&any, &when](const RoutePoint &point) {
+        any  = true;
+        when = std::max(when, point.when);
+    });
     return any;
 }
 

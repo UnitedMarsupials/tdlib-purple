@@ -128,6 +128,11 @@ TEST(LiveRoute, Served)
     turnLoop(history, 5000);
     EXPECT_TRUE(history.done);
     EXPECT_EQ("[[50.440000,30.510000],[50.450000,30.520000],[50.460000,30.530000]]", body(history.reply));
+    // One left out, as no earlier than memory's first, is not its end either
+    time_t walkEnd = 0;
+    setLiveRouteHistory(walk, {{"50.440000", "30.510000", 2000}});
+    EXPECT_TRUE(getLiveRouteEnd(walk, walkEnd));
+    EXPECT_EQ(1060, walkEnd);
     setLiveRouteHistory(walk, {});
 
     // Another route has an address of its own, which the first one's does not reach

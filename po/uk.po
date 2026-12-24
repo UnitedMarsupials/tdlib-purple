@@ -12,7 +12,7 @@ msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/"
 "issues/new \n"
-"POT-Creation-Date: 2026-12-23 00:24-0500\n"
+"POT-Creation-Date: 2026-12-24 03:33-0500\n"
 "PO-Revision-Date: 2026-11-16 19:00-0500\n"
 "Last-Translator: Claude Opus 5.5 (effort medium), 2026\n"
 "Language-Team: Ukrainian\n"
@@ -24,25 +24,25 @@ msgstr ""
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 #. TRANSLATOR: Check box of the dialog offered as a Telegram account is deleted. Argument is how much there is, as "1.2 MB".
-#: ../account-removal.cpp:108
+#: ../account-removal.cpp:111
 #, c++-format
 msgid "Chat logs ({})"
 msgstr "Журнали розмов ({})"
 
 #. TRANSLATOR: Check box of the dialog offered as a Telegram account is deleted. Argument is how much there is, as "1.2 MB".
-#: ../account-removal.cpp:111
+#: ../account-removal.cpp:114
 #, c++-format
 msgid "Downloaded pictures, videos and voice messages ({})"
 msgstr "Завантажені зображення, відео та голосові повідомлення ({})"
 
 #. TRANSLATOR: Check box of the dialog offered as a Telegram account is deleted. Argument is how much there is, as "1.2 MB".
-#: ../account-removal.cpp:114
+#: ../account-removal.cpp:117
 #, c++-format
 msgid "Downloaded documents and other files ({})"
 msgstr "Завантажені документи та інші файли ({})"
 
 #. TRANSLATOR: Check box of the dialog offered as a Telegram account is deleted. Argument is how much there is, as "1.2 MB".
-#: ../account-removal.cpp:120
+#: ../account-removal.cpp:123
 #, c++-format
 msgid ""
 "Telegram's database of the account: its messages, contacts and sign-in ({})"
@@ -53,56 +53,57 @@ msgstr ""
 #. TRANSLATOR: Information dialog, title, after deleting a Telegram account's data.
 #. TRANSLATOR: Error dialog, title, after deleting a Telegram account's data.
 #. TRANSLATOR: Dialog offered as a Telegram account is deleted, title.
-#: ../account-removal.cpp:159 ../account-removal.cpp:171
-#: ../account-removal.cpp:227
+#: ../account-removal.cpp:162 ../account-removal.cpp:174
+#: ../account-removal.cpp:230
 msgid "Account deleted"
 msgstr "Обліковий запис видалено"
 
 #. TRANSLATOR: Information dialog, primary content, after deleting a Telegram account's data. Argument is how much, as "1.2 MB".
-#: ../account-removal.cpp:161
+#: ../account-removal.cpp:164
 #, c++-format
 msgid "Deleted, {} freed."
 msgstr "Видалено, звільнено {}."
 
 #. TRANSLATOR: Error dialog, primary content, after deleting a Telegram account's data. Argument is how many files.
-#: ../account-removal.cpp:173
+#: ../account-removal.cpp:176
 #, c++-format
 msgid "Not all was deleted: {} files are left."
 msgstr "Видалено не все: лишилося файлів — {}."
 
 #. TRANSLATOR: Dialog offered as a Telegram account is deleted, primary content. Argument is the account's name, as its phone number.
-#: ../account-removal.cpp:216
+#: ../account-removal.cpp:219
 #, c++-format
 msgid "Delete what is kept of {} on this computer?"
 msgstr "Видалити дані {}, що зберігаються на цьому комп'ютері?"
 
 #. TRANSLATOR: Dialog offered as a Telegram account is deleted, secondary content. Arguments are the full paths of two folders: the account's data, and its chat logs.
-#: ../account-removal.cpp:219
+#: ../account-removal.cpp:222
 #, c++-format
 msgid ""
-"Only what is ticked is deleted. All but the chat logs is in {0}: deleting "
-"that folder wipes it all out at once. The chat logs, live locations' routes "
-"among them, are in {1}. A log shows its pictures from the downloaded ones, "
-"unless it was told to keep copies of its own: those deleted, a log kept is "
-"left without them. This computer also stays among the account's active "
-"sessions in Telegram until it is ended there, as from the phone."
+"Only what is ticked is deleted. All but the chat logs is in {0}, live "
+"locations' routes too, which are kept with the chat logs: deleting that "
+"folder wipes it all out at once. The chat logs are in {1}. A log shows its "
+"pictures from the downloaded ones, unless it was told to keep copies of its "
+"own: those deleted, a log kept is left without them. This computer also "
+"stays among the account's active sessions in Telegram until it is ended "
+"there, as from the phone."
 msgstr ""
-"Видалено буде лише позначене. Усе, крім журналів розмов, лежить у {0}: "
-"видалення цієї теки знищить усе одразу. Журнали розмов, серед них і маршрути "
-"трансляцій геопозиції, лежать у {1}. Журнал показує свої зображення із "
-"завантажених, якщо не зберігає власних копій: коли їх видалено, збережений "
-"журнал лишається без них. Цей комп'ютер також лишається серед активних "
-"сеансів облікового запису в Telegram, доки сеанс не завершать там, наприклад "
-"із телефону."
+"Видалено буде лише позначене. Усе, крім журналів розмов, лежить у {0}, разом "
+"із маршрутами трансляцій геопозиції, що зберігаються з журналами розмов: "
+"видалення цієї теки знищить усе одразу. Журнали розмов лежать у {1}. Журнал "
+"показує свої зображення із завантажених, якщо не зберігає власних копій: "
+"коли їх видалено, збережений журнал лишається без них. Цей комп'ютер також "
+"лишається серед активних сеансів облікового запису в Telegram, доки сеанс не "
+"завершать там, наприклад із телефону."
 
 #. TRANSLATOR: Dialog offered as a Telegram account is deleted, alternative is "_Keep". The underscore marks accelerator keys, they must be different!
 #. TRANSLATOR: Message deletion dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
-#: ../account-removal.cpp:229 ../td-client.cpp:3224
+#: ../account-removal.cpp:232 ../td-client.cpp:3224
 msgid "_Delete"
 msgstr "_Видалити"
 
 #. TRANSLATOR: Dialog offered as a Telegram account is deleted, alternative is "_Delete". The underscore marks accelerator keys, they must be different!
-#: ../account-removal.cpp:231
+#: ../account-removal.cpp:234
 msgid "_Keep"
 msgstr "_Залишити"
 
@@ -159,8 +160,8 @@ msgstr "{} хоче вам зателефонувати."
 #. TRANSLATOR: Database password dialog, alternative is "_Cancel". The underscore marks accelerator keys, they must be different!
 #: ../call.cpp:227 ../td-client.cpp:851 ../td-client.cpp:1118
 #: ../td-client.cpp:1186 ../td-client.cpp:1221 ../td-client.cpp:2254
-#: ../td-client.cpp:2380 ../td-client.cpp:6436 ../tdlib-purple.cpp:867
-#: ../tdlib-purple.cpp:2335 ../tdlib-purple.cpp:2426
+#: ../td-client.cpp:2380 ../td-client.cpp:6436 ../tdlib-purple.cpp:870
+#: ../tdlib-purple.cpp:2340 ../tdlib-purple.cpp:2431
 msgid "_OK"
 msgstr "_Гаразд"
 
@@ -187,8 +188,8 @@ msgstr "_Гаразд"
 #: ../td-client.cpp:2382 ../td-client.cpp:2875 ../td-client.cpp:3226
 #: ../td-client.cpp:5702 ../td-client.cpp:6438 ../td-client.cpp:6759
 #: ../td-client.cpp:6938 ../td-client.cpp:7061 ../td-client.cpp:7082
-#: ../tdlib-purple.cpp:181 ../tdlib-purple.cpp:869 ../tdlib-purple.cpp:2337
-#: ../tdlib-purple.cpp:2428
+#: ../tdlib-purple.cpp:181 ../tdlib-purple.cpp:872 ../tdlib-purple.cpp:2342
+#: ../tdlib-purple.cpp:2433
 msgid "_Cancel"
 msgstr "_Скасувати"
 
@@ -247,7 +248,7 @@ msgstr "Непідтримуваний тип повідомлення {}"
 
 #. TRANSLATOR: Error message, as of a user named to send a message to or to add to a group
 #. TRANSLATOR: Buddy infobox, error
-#: ../client-utils.cpp:177 ../tdlib-purple.cpp:704
+#: ../client-utils.cpp:177 ../tdlib-purple.cpp:707
 msgid "User not found"
 msgstr "Користувача не знайдено"
 
@@ -290,7 +291,7 @@ msgid "This account has been restored."
 msgstr "Цей обліковий запис відновлено."
 
 #. TRANSLATOR: The "sender" of a message that was posted to a channel. Will be used like a username.
-#: ../client-utils.cpp:1166 ../receiving.cpp:979
+#: ../client-utils.cpp:1166 ../receiving.cpp:1015
 msgid "Channel post"
 msgstr "Допис каналу"
 
@@ -302,7 +303,7 @@ msgstr "Повідомлення не надіслано: {0} зник з {1}."
 
 #. TRANSLATOR: In-chat error message, argument will be text.
 #. TRANSLATOR: In-chat error message, argument will be a user-sent message
-#: ../client-utils.cpp:2587 ../td-client.cpp:4706
+#: ../client-utils.cpp:2636 ../td-client.cpp:4706
 #, c++-format
 msgid "Failed to send message: {}"
 msgstr "Не вдалося надіслати повідомлення: {}"
@@ -310,7 +311,7 @@ msgstr "Не вдалося надіслати повідомлення: {}"
 #. Removed while it was being sent, as a buddy deleted meanwhile: said all the same
 #. Removed while it was being sent, as a buddy deleted meanwhile: said all the same
 #. TRANSLATOR: Title of a notice of a message that failed to send to a chat no longer in the list
-#: ../client-utils.cpp:2593 ../td-client.cpp:4715
+#: ../client-utils.cpp:2642 ../td-client.cpp:4715
 msgid "Failed to send message"
 msgstr "Не вдалося надіслати повідомлення"
 
@@ -503,27 +504,27 @@ msgid "{} is not a buddy: write \"here\" to mute in this group only."
 msgstr "{} — не контакт: допишіть «here», щоб вимкнути звук лише в цій групі."
 
 #. TRANSLATOR: In the window of an edited message's versions, before them, when the message as it was sent is not in Pidgin's log.
-#: ../message-versions.cpp:76
+#: ../message-versions.cpp:126
 msgid "Earlier versions are not in the log."
 msgstr "Раніших версій у журналі немає."
 
 #. TRANSLATOR: In the window of an edited message's versions, after the time of an edit.
-#: ../message-versions.cpp:83
+#: ../message-versions.cpp:133
 msgid "Edited"
 msgstr "Змінено"
 
 #. TRANSLATOR: In the window of an edited message's versions, after the time of the message as it was sent.
-#: ../message-versions.cpp:85
+#: ../message-versions.cpp:135
 msgid "Sent"
 msgstr "Надіслано"
 
 #. TRANSLATOR: Title of the web page charting a live location's route
-#: ../live-route.cpp:295
+#: ../live-route.cpp:306
 msgid "Route"
 msgstr "Маршрут"
 
 #. TRANSLATOR: Title of the web page charting a live location's route, as it is updated. Keep {}, the time it was.
-#: ../live-route.cpp:297
+#: ../live-route.cpp:308
 #, c++-format
 msgid "Route, {}"
 msgstr "Маршрут, {}"
@@ -745,28 +746,28 @@ msgid "Sounds as on the phone"
 msgstr "Звуки як на телефоні"
 
 #. TRANSLATOR: Bar over the input field, after "Reply" in a message's menu. Arguments are the message's sender, or "yourself", and the start of its text. Please preserve the HTML.
-#: ../pidgin-ui.cpp:2533
+#: ../pidgin-ui.cpp:2563
 #, c++-format
 msgid "Replying to <b>{0}</b>: {1}"
 msgstr "Відповідь на повідомлення від <b>{0}</b>: {1}"
 
 #. TRANSLATOR: Tooltip of the button that takes away the bar over the input field saying which message the next one replies to.
-#: ../pidgin-ui.cpp:2545
+#: ../pidgin-ui.cpp:2575
 msgid "Don't reply"
 msgstr "Не відповідати"
 
 #. TRANSLATOR: Disabled item of a menu that has nothing in it.
-#: ../pidgin-ui.cpp:2864
+#: ../pidgin-ui.cpp:2896
 msgid "No actions available"
 msgstr "Немає доступних дій"
 
 #. TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation.
-#: ../pidgin-ui.cpp:3190
+#: ../pidgin-ui.cpp:3222
 msgid "Pause animation"
 msgstr "Призупинити анімацію"
 
 #. TRANSLATOR: In the menu of an animated picture, as a sticker, in a conversation, once it is paused.
-#: ../pidgin-ui.cpp:3192
+#: ../pidgin-ui.cpp:3224
 msgid "Play animation"
 msgstr "Відтворити анімацію"
 
@@ -902,34 +903,34 @@ msgid "Download limit"
 msgstr "Обмеження завантаження"
 
 #. TRANSLATOR: In-chat message, for a location shared live with no end set. Argument is a hyperlink, showing map coordinates.
-#: ../receiving.cpp:342 ../receiving.cpp:392 ../receiving.cpp:480
+#: ../receiving.cpp:353 ../receiving.cpp:428 ../receiving.cpp:516
 #, c++-format
 msgid "Live location: {}"
 msgstr "Трансляція геопозиції: {}"
 
 #. TRANSLATOR: In-chat message. Argument is a hyperlink, showing map coordinates.
-#: ../receiving.cpp:391 ../receiving.cpp:477
+#: ../receiving.cpp:427 ../receiving.cpp:513
 #, c++-format
 msgid "Location: {}"
 msgstr "Геопозиція: {}"
 
-#: ../receiving.cpp:455
+#: ../receiving.cpp:491
 msgid "route"
 msgstr "маршрут"
 
-#: ../receiving.cpp:461
+#: ../receiving.cpp:497
 #, c++-format
 msgid "in {}"
 msgstr "у {}"
 
 #. TRANSLATOR: In-chat message. Arguments are the time (or date and time) the live location will cease to be shared at, and a hyperlink, showing map coordinates.
-#: ../receiving.cpp:483
+#: ../receiving.cpp:519
 #, c++-format
 msgid "Live location until {0}: {1}"
 msgstr "Трансляція геопозиції до {0}: {1}"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to message from 12:00", where it has no text to quote. Also for "photo", "sticker" and the like.
-#: ../receiving.cpp:509
+#: ../receiving.cpp:545
 msgid "message"
 msgstr "повідомлення"
 
@@ -937,95 +938,95 @@ msgstr "повідомлення"
 #. will not be needed - inline download only
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
 #. The picture, linked to; or where the sender links it to, if it cannot be
-#: ../receiving.cpp:528 ../receiving.cpp:1396 ../receiving.cpp:2225
-#: ../receiving.cpp:3841 ../rich-message.cpp:264 ../rich-message.cpp:426
+#: ../receiving.cpp:564 ../receiving.cpp:1433 ../receiving.cpp:2262
+#: ../receiving.cpp:3882 ../rich-message.cpp:264 ../rich-message.cpp:426
 msgid "photo"
 msgstr "фото"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to document from 12:00".
-#: ../receiving.cpp:540
+#: ../receiving.cpp:576
 msgid "document"
 msgstr "документ"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to video from 12:00".
-#: ../receiving.cpp:544 ../rich-message.cpp:271 ../rich-message.cpp:433
+#: ../receiving.cpp:580 ../rich-message.cpp:271 ../rich-message.cpp:433
 msgid "video"
 msgstr "відео"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to animation from 12:00".
-#: ../receiving.cpp:548 ../rich-message.cpp:275 ../rich-message.cpp:437
+#: ../receiving.cpp:584 ../rich-message.cpp:275 ../rich-message.cpp:437
 msgid "animation"
 msgstr "анімація"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to audio from 12:00".
-#: ../receiving.cpp:552 ../rich-message.cpp:279 ../rich-message.cpp:441
+#: ../receiving.cpp:588 ../rich-message.cpp:279 ../rich-message.cpp:441
 msgid "audio"
 msgstr "аудіо"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to voice message from 12:00".
-#: ../receiving.cpp:556 ../rich-message.cpp:283 ../rich-message.cpp:445
+#: ../receiving.cpp:592 ../rich-message.cpp:283 ../rich-message.cpp:445
 msgid "voice message"
 msgstr "голосове повідомлення"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to video message from 12:00".
-#: ../receiving.cpp:560
+#: ../receiving.cpp:596
 msgid "video message"
 msgstr "відеоповідомлення"
 
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
 #. will not be needed - inline download only
 #. TRANSLATOR: File-type, used to describe what is being downloaded, in sentences like "Downloading photo" or "Ignoring photo download".
-#: ../receiving.cpp:563 ../receiving.cpp:2289 ../receiving.cpp:3882
+#: ../receiving.cpp:599 ../receiving.cpp:2326 ../receiving.cpp:3923
 msgid "sticker"
 msgstr "наліпка"
 
 #. TRANSLATOR: What a message is, as in "reacted with 👍 to location from 12:00".
-#: ../receiving.cpp:595 ../rich-message.cpp:334
+#: ../receiving.cpp:631 ../rich-message.cpp:334
 msgid "location"
 msgstr "геопозиція"
 
 #. message == NULL means it could not be fetched, or took too long to fetch
 #. TRANSLATOR: In-line placeholder if the original author of a quote is unknown. Is at the beginning of the line if and only if you make it so, see "<b>&bt {} wrote:"...
 #. TRANSLATOR: In-chat placeholder for a group member whose name is not known.
-#: ../receiving.cpp:983 ../receiving.cpp:3044
+#: ../receiving.cpp:1019 ../receiving.cpp:3081
 msgid "Unknown user"
 msgstr "Невідомий користувач"
 
 #. TRANSLATOR: In-chat placeholder when something unknown is being replied to.
-#: ../receiving.cpp:993
+#: ../receiving.cpp:1029
 msgid "[message unavailable]"
 msgstr "[повідомлення недоступне]"
 
 #. TRANSLATOR: In-line placeholder when a photo is being replied to.
-#: ../receiving.cpp:1007
+#: ../receiving.cpp:1043
 msgid "[photo]"
 msgstr "[фото]"
 
 #. TRANSLATOR: In-line placeholder when a file is being replied to. Arguments will be the file name and MIME type (e.g. "application/gzip")
-#: ../receiving.cpp:1016
+#: ../receiving.cpp:1052
 #, c++-format
 msgid "[file: {0} ({1})]"
 msgstr "[файл: {0} ({1})]"
 
 #. TRANSLATOR: In-line placeholder when a video is being replied to. Argument will be the file name.
-#: ../receiving.cpp:1030
+#: ../receiving.cpp:1066
 #, c++-format
 msgid "[video: {}]"
 msgstr "[відео: {}]"
 
 #. TRANSLATOR: In-line placeholder when a sticker is being replied to.
-#: ../receiving.cpp:1041
+#: ../receiving.cpp:1077
 msgid "[sticker]"
 msgstr "[наліпка]"
 
 #. TRANSLATOR: In-line placeholder when a location is being replied to.
-#: ../receiving.cpp:1057
+#: ../receiving.cpp:1093
 msgid "[location]"
 msgstr "[геопозиція]"
 
 # Present tense, as Ukrainian quote headers have it, and as it avoids choosing a gender
 #. TRANSLATOR: In-chat notification of a reply. Arguments will be username and the original text or description thereof. Please preserve the HTML.
-#: ../receiving.cpp:1085
+#: ../receiving.cpp:1121
 #, c++-format
 msgid ""
 "<b>&gt; {0} wrote:</b>\n"
@@ -1035,103 +1036,103 @@ msgstr ""
 "&gt; {1}"
 
 #. TRANSLATOR: In-chat notification of forward. Argument will be a username. Please preserve the HTML.
-#: ../receiving.cpp:1196 ../td-client.cpp:3160
+#: ../receiving.cpp:1232 ../td-client.cpp:3160
 #, c++-format
 msgid "<b>Forwarded from {}:</b>"
 msgstr "<b>Переслано від {}:</b>"
 
 #. TRANSLATOR: In-line, after a file's description and what was found of it, instead of its link. Argument is the path of the file.
-#: ../receiving.cpp:1494
+#: ../receiving.cpp:1531
 #, c++-format
 msgid "not linked; it is at {}"
 msgstr "без посилання; файл лежить тут: {}"
 
 #. TRANSLATOR: In-chat notice, after one's own message with a link inviting to a group or channel. Argument is its name.
-#: ../receiving.cpp:1570
+#: ../receiving.cpp:1607
 #, c++-format
 msgid "Invitation to join {}"
 msgstr "Запрошення приєднатися до {}"
 
 #. TRANSLATOR: In-chat notice, after a message with a link inviting to a group or channel. Arguments are who sent it and the group's name.
-#: ../receiving.cpp:1572
+#: ../receiving.cpp:1609
 #, c++-format
 msgid "{} invites you to join {}"
 msgstr "{} запрошує вас приєднатися до {}"
 
 #. TRANSLATOR: In-chat notice, how many members a group invited to has, in brackets after its name
 #. TRANSLATOR: Dialog, secondary content, how many members a group invited to has
-#: ../receiving.cpp:1582 ../td-client.cpp:5692
+#: ../receiving.cpp:1619 ../td-client.cpp:5692
 #, c++-format
 msgid "{} members"
 msgstr "учасників: {}"
 
 #. TRANSLATOR: In-chat notice, after an invitation to a group or channel one is in already
-#: ../receiving.cpp:1592
+#: ../receiving.cpp:1629
 msgid "You are a member already."
 msgstr "Ви вже учасник."
 
 #. TRANSLATOR: In-chat link, after an invitation to a group or channel: clicked, it joins, or asks to join, where admins approve who joins
-#: ../receiving.cpp:1596
+#: ../receiving.cpp:1633
 msgid "Ask to join"
 msgstr "Попросити приєднатися"
 
 #. TRANSLATOR: In-chat link, after an invitation to a group or channel: clicked, it joins
-#: ../receiving.cpp:1598
+#: ../receiving.cpp:1635
 msgid "Accept"
 msgstr "Прийняти"
 
 #. TRANSLATOR: In-chat notice, after one's own message with a link inviting to something, as a chat folder or a call. Argument is a link, its text from "an invitation to a chat folder" and the like.
-#: ../receiving.cpp:1614
+#: ../receiving.cpp:1651
 #, c++-format
 msgid "You sent {}; click to review it in the browser."
 msgstr "Ви надіслали {}; клацніть, щоб переглянути його в браузері."
 
 #. TRANSLATOR: In-chat notice, after a message with a link inviting to something, as a chat folder or a call. Arguments are who sent it and a link, its text from "an invitation to a chat folder" and the like.
-#: ../receiving.cpp:1616
+#: ../receiving.cpp:1653
 #, c++-format
 msgid "{} sent you {}; click to review it in the browser."
 msgstr "{} надсилає вам {}; клацніть, щоб переглянути його в браузері."
 
 #. TRANSLATOR: In-chat link text, in "{} sent you {}; click to review it..."
-#: ../receiving.cpp:1627
+#: ../receiving.cpp:1664
 msgid "an invitation to a chat folder"
 msgstr "запрошення до теки чатів"
 
 #. TRANSLATOR: In-chat link text, in "{} sent you {}; click to review it..."
-#: ../receiving.cpp:1631
+#: ../receiving.cpp:1668
 msgid "an invitation to a live stream"
 msgstr "запрошення до трансляції"
 
 #. TRANSLATOR: In-chat link text, in "{} sent you {}; click to review it..."
-#: ../receiving.cpp:1633
+#: ../receiving.cpp:1670
 msgid "an invitation to a video chat"
 msgstr "запрошення до відеочату"
 
 #. TRANSLATOR: In-chat link text, in "{} sent you {}; click to review it..."
-#: ../receiving.cpp:1637
+#: ../receiving.cpp:1674
 msgid "an invitation to a group call"
 msgstr "запрошення до групового дзвінка"
 
 #. TRANSLATOR: Download dialog, primary content, argument will be a username.
-#: ../receiving.cpp:1752
+#: ../receiving.cpp:1789
 #, c++-format
 msgid "Download file from {}?"
 msgstr "Завантажити файл від {}?"
 
 # Follows "в" in "{0} — надіслано в {1}", hence the locative
 #. TRANSLATOR: Download dialog, placeholder chat title, in the sentence "posted in a private chat".
-#: ../receiving.cpp:1758
+#: ../receiving.cpp:1795
 msgid "a private chat"
 msgstr "особистій розмові"
 
 #. TRANSLATOR: Download dialog, secondary content. Arguments will be file description (text), chat name (text), and a file size (text!)
-#: ../receiving.cpp:1760
+#: ../receiving.cpp:1797
 #, c++-format
 msgid "{0} posted in {1}, size: {2}"
 msgstr "{0} — надіслано в {1}, розмір: {2}"
 
 #. TRANSLATOR: Download dialog, title
-#: ../receiving.cpp:1772
+#: ../receiving.cpp:1809
 msgid "Download"
 msgstr "Завантаження"
 
@@ -1139,7 +1140,7 @@ msgstr "Завантаження"
 #. TRANSLATOR: Owning group deletion dialog, alternative is "_No"
 #. TRANSLATOR: Group leave dialog, alternative is "_No"
 #. TRANSLATOR: Group deletion dialog, alternative is "_No"
-#: ../receiving.cpp:1775 ../tdlib-purple.cpp:137 ../tdlib-purple.cpp:147
+#: ../receiving.cpp:1812 ../tdlib-purple.cpp:137 ../tdlib-purple.cpp:147
 #: ../tdlib-purple.cpp:195
 msgid "_Yes"
 msgstr "_Так"
@@ -1148,391 +1149,391 @@ msgstr "_Так"
 #. TRANSLATOR: Owning group deletion dialog, alternative is "_Yes"
 #. TRANSLATOR: Group leave dialog, alternative is "_Yes"
 #. TRANSLATOR: Group deletion dialog, alternative is "_Yes"
-#: ../receiving.cpp:1777 ../tdlib-purple.cpp:139 ../tdlib-purple.cpp:149
+#: ../receiving.cpp:1814 ../tdlib-purple.cpp:139 ../tdlib-purple.cpp:149
 #: ../tdlib-purple.cpp:197
 msgid "_No"
 msgstr "_Ні"
 
 #. TRANSLATOR: In-chat notification, appears after a colon (':'). Argument is a file *type*, not a filename.
-#: ../receiving.cpp:2158 ../td-client.cpp:3351
+#: ../receiving.cpp:2195 ../td-client.cpp:3351
 #, c++-format
 msgid "Downloading {}"
 msgstr "Завантаження: {}"
 
 #. TRANSLATOR: In-chat notification, appears after a colon (':'). Argument is a file *type*, not a filename.
-#: ../receiving.cpp:2163
+#: ../receiving.cpp:2200
 #, c++-format
 msgid "Requesting {} download"
 msgstr "Запит на завантаження: {}"
 
 #. File size above limit, so it's non-zero
 #. TRANSLATOR: In-chat notification, appears after a colon (':'). Arguments are a file *type*, not a filename; second argument is a file size with unit.
-#: ../receiving.cpp:2168
+#: ../receiving.cpp:2205
 #, c++-format
 msgid "Ignoring {0} download ({1})"
 msgstr "Завантаження пропущено: {0} ({1})"
 
 #. TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
-#: ../receiving.cpp:2337
+#: ../receiving.cpp:2374
 #, c++-format
 msgid "The live location from {0} moved: {1}"
 msgstr "Геопозиція з повідомлення від {0} змінилася: {1}"
 
 #. TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the live location was first shared at, as the conversation window shows it, and a hyperlink, showing the map coordinates it is at now.
-#: ../receiving.cpp:2340
+#: ../receiving.cpp:2377
 #, c++-format
 msgid "{0} moved the live location from {1}: {2}"
 msgstr "Геопозиція {0} з повідомлення від {1} змінилася: {2}"
 
 #. TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
-#: ../receiving.cpp:2347
+#: ../receiving.cpp:2384
 #, c++-format
 msgid "The live location from {0} is no longer shared: {1}"
 msgstr "Трансляцію геопозиції з повідомлення від {0} припинено: {1}"
 
 #. TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the message was sent at, as the conversation window shows it, and a hyperlink, showing the map coordinates last shared.
-#: ../receiving.cpp:2350
+#: ../receiving.cpp:2387
 #, c++-format
 msgid "{0} stopped sharing the live location from {1}: {2}"
 msgstr "{0} припиняє трансляцію геопозиції з повідомлення від {1}: {2}"
 
 #. TRANSLATOR: In-chat notification in a channel. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2357
+#: ../receiving.cpp:2394
 #, c++-format
 msgid "The caption of the message from {0} was removed"
 msgstr "Підпис повідомлення від {0} прибрано"
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2361
+#: ../receiving.cpp:2398
 #, c++-format
 msgid "{0} removed the caption of the message from {1}"
 msgstr "{0} прибирає підпис повідомлення від {1}"
 
 #. TRANSLATOR: In-chat notification in a channel, not logged, when the message's new text is shown in its place. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2375
+#: ../receiving.cpp:2412
 #, c++-format
 msgid "The message from {0} was edited"
 msgstr "Повідомлення від {0} відредаговано"
 
 #. TRANSLATOR: In-chat notification, not logged, when the message's new text is shown in its place. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2378
+#: ../receiving.cpp:2415
 #, c++-format
 msgid "{0} edited the message from {1}"
 msgstr "{0} редагує повідомлення від {1}"
 
 #. TRANSLATOR: In-chat notification in a channel. Arguments are the time (or date and time) the message was sent at, as the conversation window shows it, and the message's new text.
-#: ../receiving.cpp:2386
+#: ../receiving.cpp:2423
 #, c++-format
 msgid "The message from {0} was edited: {1}"
 msgstr "Повідомлення від {0} відредаговано: {1}"
 
 #. TRANSLATOR: In-chat notification. Arguments are a username, the time (or date and time) the message was sent at, as the conversation window shows it, and the message's new text.
-#: ../receiving.cpp:2390
+#: ../receiving.cpp:2427
 #, c++-format
 msgid "{0} edited the message from {1}: {2}"
 msgstr "{0} редагує повідомлення від {1}: {2}"
 
 #. TRANSLATOR: In-chat notification in a channel, followed by the message as edited. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2397
+#: ../receiving.cpp:2434
 #, c++-format
 msgid "The message from {0} was edited:"
 msgstr "Повідомлення від {0} відредаговано:"
 
 #. TRANSLATOR: In-chat notification, followed by the message as edited. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2400
+#: ../receiving.cpp:2437
 #, c++-format
 msgid "{0} edited the message from {1}:"
 msgstr "{0} редагує повідомлення від {1}:"
 
 #. TRANSLATOR: Poll in a conversation, under its answers: it takes no more votes
-#: ../receiving.cpp:2640
+#: ../receiving.cpp:2677
 msgid "Closed"
 msgstr "Закрите"
 
 #. TRANSLATOR: Poll in a conversation, under its answers. The argument is a date and time.
-#: ../receiving.cpp:2644
+#: ../receiving.cpp:2681
 #, c++-format
 msgid "Closes {}"
 msgstr "Закриється {}"
 
 #. TRANSLATOR: Poll in a conversation, under its answers: how many voted in it
-#: ../receiving.cpp:2647
+#: ../receiving.cpp:2684
 #, c++-format
 msgid "Votes: {}"
 msgstr "Голосів: {}"
 
 #. TRANSLATOR: Poll in a conversation, under its answers, after how many voted
-#: ../receiving.cpp:2651
+#: ../receiving.cpp:2688
 msgid "anonymous"
 msgstr "анонімне"
 
 #. TRANSLATOR: In-chat notice of votes in a poll: one of its answers, in a list of them. Use the quotation marks of your language.
-#: ../receiving.cpp:2731
+#: ../receiving.cpp:2768
 #, c++-format
 msgid "\"{}\""
 msgstr "«{}»"
 
 #. TRANSLATOR: In-chat notice. Arguments are a user name, the answers voted for, and the time (or date and time) the poll was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2829
+#: ../receiving.cpp:2866
 #, c++-format
 msgid "{0} voted for {1} in the poll from {2}"
 msgstr "{0} голосує в опитуванні від {2} за {1}"
 
 #. TRANSLATOR: In-chat notice. Arguments are a user name, the answers no longer voted for, and the time (or date and time) the poll was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2832
+#: ../receiving.cpp:2869
 #, c++-format
 msgid "{0} took back the vote for {1} in the poll from {2}"
 msgstr "{0} відкликає голос за {1} в опитуванні від {2}"
 
 #. TRANSLATOR: In-chat notice. Arguments are a user name, the answers voted for now, the time (or date and time) the poll was sent at, as the conversation window shows it, and the answers voted for before.
-#: ../receiving.cpp:2836
+#: ../receiving.cpp:2873
 #, c++-format
 msgid "{0} changed the vote in the poll from {2}: for {1}, not {3}"
 msgstr "{0} змінює голос в опитуванні від {2}: за {1}, а не {3}"
 
 #. TRANSLATOR: In-chat notice. Arguments are the time (or date and time) the poll was sent at, as the conversation window shows it, and a list of its answers, each with its votes before and now.
-#: ../receiving.cpp:2844
+#: ../receiving.cpp:2881
 #, c++-format
 msgid "Votes in the poll from {0}: {1}"
 msgstr "Голоси в опитуванні від {0}: {1}"
 
 #. TRANSLATOR: In-chat notice. Arguments are the time (or date and time) the poll was sent at, as the conversation window shows it, and how many voted in it, before and now.
-#: ../receiving.cpp:2847
+#: ../receiving.cpp:2884
 #, c++-format
 msgid "Votes in the poll from {0}: {1} → {2}"
 msgstr "Голоси в опитуванні від {0}: {1} → {2}"
 
 #. TRANSLATOR: In-chat notice. Argument is the time (or date and time) the poll was sent at, as the conversation window shows it.
-#: ../receiving.cpp:2851
+#: ../receiving.cpp:2888
 #, c++-format
 msgid "The poll from {} is closed"
 msgstr "Опитування від {} закрите"
 
 #. TRANSLATOR: In-chat status update. Argument is a group or channel name.
-#: ../receiving.cpp:3066
+#: ../receiving.cpp:3103
 #, c++-format
 msgid "{} was created"
 msgstr "{} створено"
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and a group or channel name.
-#: ../receiving.cpp:3068
+#: ../receiving.cpp:3105
 #, c++-format
 msgid "{0} created {1}"
 msgstr "{0} створює {1}"
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:3083 ../receiving.cpp:3092
+#: ../receiving.cpp:3120 ../receiving.cpp:3129
 #, c++-format
 msgid "{} joined"
 msgstr "{} приєднується"
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and a list of user names.
-#: ../receiving.cpp:3085
+#: ../receiving.cpp:3122
 #, c++-format
 msgid "{0} added {1}"
 msgstr "{0} додає {1}"
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:3089
+#: ../receiving.cpp:3126
 #, c++-format
 msgid "{} joined by an invite link"
 msgstr "{} приєднується за посиланням-запрошенням"
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:3097
+#: ../receiving.cpp:3134
 #, c++-format
 msgid "{} left"
 msgstr "{} виходить"
 
 #. TRANSLATOR: In-chat status update. Arguments are user names.
-#: ../receiving.cpp:3099
+#: ../receiving.cpp:3136
 #, c++-format
 msgid "{0} removed {1}"
 msgstr "{0} вилучає {1}"
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
-#: ../receiving.cpp:3114
+#: ../receiving.cpp:3151
 #, c++-format
 msgid "{0} added the answer \"{1}\" to a poll"
 msgstr "{0} додає до опитування відповідь «{1}»"
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name and the answer's text.
-#: ../receiving.cpp:3116
+#: ../receiving.cpp:3153
 #, c++-format
 msgid "{0} removed the answer \"{1}\" from a poll"
 msgstr "{0} прибирає з опитування відповідь «{1}»"
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3122
+#: ../receiving.cpp:3159
 #, c++-format
 msgid "{0} added the answer \"{1}\" to the poll from {2}"
 msgstr "{0} додає до опитування від {2} відповідь «{1}»"
 
 #. TRANSLATOR: In-chat status update. Arguments are a user name, the answer's text, and the time (or date and time) the poll was sent at, as the conversation window shows it.
-#: ../receiving.cpp:3124
+#: ../receiving.cpp:3161
 #, c++-format
 msgid "{0} removed the answer \"{1}\" from the poll from {2}"
 msgstr "{0} прибирає з опитування від {2} відповідь «{1}»"
 
 #. TRANSLATOR: In-chat status update.
-#: ../receiving.cpp:3130
+#: ../receiving.cpp:3167
 msgid "A message was pinned"
 msgstr "Повідомлення закріплено"
 
 #. TRANSLATOR: In-chat status update. Argument is a user name.
-#: ../receiving.cpp:3132
+#: ../receiving.cpp:3169
 #, c++-format
 msgid "{} pinned a message"
 msgstr "{} закріплює повідомлення"
 
 #. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
-#: ../receiving.cpp:3257
+#: ../receiving.cpp:3296
 msgid "formatting edited"
 msgstr "змінено форматування"
 
 #. TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window.
-#: ../receiving.cpp:3259
+#: ../receiving.cpp:3298
 msgid "edited"
 msgstr "змінено"
 
 #. TRANSLATOR: In-chat warning message
-#: ../receiving.cpp:3270
+#: ../receiving.cpp:3311
 #, c++-format
 msgid "Received secret file {}, displaying anyway"
 msgstr "Отримано секретний файл {}, показано все одно"
 
 #. TRANSLATOR: In-chat warning message
-#: ../receiving.cpp:3277
+#: ../receiving.cpp:3318
 #, c++-format
 msgid "Ignoring secret file ({})"
 msgstr "Секретний файл пропущено ({})"
 
 #. TRANSLATOR: In-chat status update, arguments are chat names.
-#: ../receiving.cpp:3318
+#: ../receiving.cpp:3359
 #, c++-format
 msgid "{0} changed group name to {1}"
 msgstr "{0} змінює назву групи на «{1}»"
 
 #. TRANSLATOR: In-chat status update. Argument is a username.
-#: ../receiving.cpp:3327
+#: ../receiving.cpp:3368
 #, c++-format
 msgid "{} joined Telegram"
 msgstr "{} тепер у Telegram"
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are a reaction (an emoji, mostly) and the beginning of the message's text. Use the quotation marks of your language.
-#: ../receiving.cpp:4398
+#: ../receiving.cpp:4439
 #, c++-format
 msgid "reacted with {0} to message „{1}“."
 msgstr "реагує {0} на повідомлення „{1}“."
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are a reaction (an emoji, mostly), what the message is ("photo", "sticker" and the like), and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4401
+#: ../receiving.cpp:4442
 #, c++-format
 msgid "reacted with {0} to {1} from {2}."
 msgstr "реагує {0} на: {1} від {2}."
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Argument is the beginning of the message's text. Use the quotation marks of your language.
-#: ../receiving.cpp:4405
+#: ../receiving.cpp:4446
 #, c++-format
 msgid "removed their reaction to message „{0}“."
 msgstr "скасовує свою реакцію на повідомлення „{0}“."
 
 #. TRANSLATOR: In-chat message, shown as sent by whoever reacted. Arguments are what the message is ("photo", "sticker" and the like), and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4408
+#: ../receiving.cpp:4449
 #, c++-format
 msgid "removed their reaction to {0} from {1}."
 msgstr "скасовує свою реакцію на: {0} від {1}."
 
 #. TRANSLATOR: In-chat reaction, in place of one that is a picture of its own rather than an emoji, where it cannot be shown, as in "reacted with [custom emoji] to message ...".
-#: ../receiving.cpp:4474
+#: ../receiving.cpp:4515
 msgid "[custom emoji]"
 msgstr "[власне емодзі]"
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4790
+#: ../receiving.cpp:4834
 #, c++-format
 msgid "{0} deleted their message sent at {1}"
 msgstr "{0} видаляє своє повідомлення від {1}"
 
 #. TRANSLATOR: In-chat notification. Arguments are the username of who deleted the message, that of who sent it, and the time (or date and time) it was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4794
+#: ../receiving.cpp:4838
 #, c++-format
 msgid "{0} deleted the message {1} sent at {2}"
 msgstr "{0} видаляє повідомлення від {2} (автор: {1})"
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4799
+#: ../receiving.cpp:4843
 #, c++-format
 msgid "{0} deleted the message sent at {1}"
 msgstr "{0} видаляє повідомлення від {1}"
 
 #. TRANSLATOR: In-chat notification. Arguments are a username and the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4803
+#: ../receiving.cpp:4847
 #, c++-format
 msgid "The message {0} sent at {1} has been deleted"
 msgstr "Повідомлення від {1} (автор: {0}) видалено"
 
 #. TRANSLATOR: In-chat notification. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
-#: ../receiving.cpp:4807
+#: ../receiving.cpp:4851
 #, c++-format
 msgid "Message from {} has been deleted"
 msgstr "Повідомлення від {} видалено"
 
-#: ../receiving.cpp:4980
+#: ../receiving.cpp:5024
 #, c++-format
 msgid "Failed to fetch earlier messages: {}"
 msgstr "Не вдалося отримати попередні повідомлення: {}"
 
 #. TRANSLATOR: At the end or the top of a conversation window while it is being filled, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:5369 ../receiving.cpp:5628
+#: ../receiving.cpp:5501 ../receiving.cpp:5763
 #, c++-format
 msgid "Showing {} messages"
 msgstr "Показ повідомлень: {}"
 
 #. TRANSLATOR: At the top of a conversation window while earlier messages are fetched, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:5383
+#: ../receiving.cpp:5515
 #, c++-format
 msgid "Fetching earlier messages from Telegram: {}"
 msgstr "Отримання давніших повідомлень із Telegram: {}"
 
 #. TRANSLATOR: At the end of a conversation window while it is being filled, followed by a turning character. Argument is a number.
-#: ../receiving.cpp:5385
+#: ../receiving.cpp:5517
 #, c++-format
 msgid "Fetching messages from Telegram: {}"
 msgstr "Отримання повідомлень із Telegram: {}"
 
 #. TRANSLATOR: Error dialog, title, after a Telegram link was handed to Pidgin, as by a web browser.
-#: ../receiving.cpp:5415 ../td-client.cpp:5791 ../tdlib-purple.cpp:1953
+#: ../receiving.cpp:5547 ../td-client.cpp:5791 ../tdlib-purple.cpp:1958
 msgid "Cannot follow the link"
 msgstr "Посилання не вдається відкрити"
 
-#: ../receiving.cpp:5419
+#: ../receiving.cpp:5551
 msgid "The message is further back than the conversation holds"
 msgstr "Повідомлення давніше, ніж вміщує розмова"
 
 #. TRANSLATOR: Information dialog, secondary content.
-#: ../receiving.cpp:5421
+#: ../receiving.cpp:5553
 msgid "It shows the latest messages instead, from the first unread one."
 msgstr "Натомість показано найновіші повідомлення, від першого непрочитаного."
 
 #. Where it is looked for: at the top, going back from there
 #. TRANSLATOR: At the top of a conversation window while earlier messages are fetched, followed by a turning character.
-#: ../receiving.cpp:5460
+#: ../receiving.cpp:5592
 msgid "Fetching earlier messages from Telegram"
 msgstr "Отримання давніших повідомлень із Telegram"
 
 #. TRANSLATOR: At the end of a conversation window while it is being filled, followed by a turning character.
-#: ../receiving.cpp:5462
+#: ../receiving.cpp:5594
 msgid "Fetching messages from Telegram"
 msgstr "Отримання повідомлень із Telegram"
 
 #. TRANSLATOR: At the end of a conversation window while later messages are fetched, followed by a turning character.
-#: ../receiving.cpp:5650
+#: ../receiving.cpp:5785
 msgid "Fetching later messages from Telegram"
 msgstr "Отримання новіших повідомлень із Telegram"
 
 #. TRANSLATOR: Under the names of those who gave a reaction, in its tooltip, when not all are known. Argument is a number.
-#: ../receiving.cpp:5785
+#: ../receiving.cpp:5920
 #, c++-format
 msgid "and {} more"
 msgstr "і ще {}"
@@ -1659,7 +1660,7 @@ msgstr ""
 #. TRANSLATOR: Database password dialog, title
 #: ../td-client.cpp:848 ../td-client.cpp:867 ../td-client.cpp:901
 #: ../td-client.cpp:920 ../td-client.cpp:938 ../td-client.cpp:949
-#: ../td-client.cpp:961 ../tdlib-purple.cpp:2424
+#: ../td-client.cpp:961 ../tdlib-purple.cpp:2429
 msgid "Database password"
 msgstr "Пароль бази даних"
 
@@ -1918,7 +1919,7 @@ msgid "Copy the image"
 msgstr "Скопіювати зображення"
 
 #. TRANSLATOR: Item of a message's menu, and of a file's link: the file goes on the clipboard, for a file manager to paste, downloaded first, if need be.
-#: ../td-client.cpp:2023 ../tdlib-purple.cpp:1524
+#: ../td-client.cpp:2023 ../tdlib-purple.cpp:1527
 msgid "Copy the file"
 msgstr "Скопіювати файл"
 
@@ -2046,7 +2047,7 @@ msgstr "Новий текст повідомлення"
 #. TRANSLATOR: In-chat notification, not logged, once editing a message was given up.
 #. TRANSLATOR: In-chat notification, not logged, after a message being edited was sent unchanged.
 #. TRANSLATOR: In-chat notification, not logged, after the /cancel command.
-#: ../td-client.cpp:2411 ../tdlib-purple.cpp:663 ../tdlib-purple.cpp:1149
+#: ../td-client.cpp:2411 ../tdlib-purple.cpp:666 ../tdlib-purple.cpp:1152
 msgid "The message is left as it was."
 msgstr "Повідомлення лишається як було."
 
@@ -2470,8 +2471,8 @@ msgstr "Не вдалося приєднатися до розмови: {}"
 #. TRANSLATOR: Error dialog, title
 #. TRANSLATOR: Join error dialog, title
 #: ../td-client.cpp:5472 ../td-client.cpp:5559 ../td-client.cpp:5579
-#: ../td-client.cpp:5815 ../td-client.cpp:5822 ../tdlib-purple.cpp:898
-#: ../tdlib-purple.cpp:917
+#: ../td-client.cpp:5815 ../td-client.cpp:5822 ../tdlib-purple.cpp:901
+#: ../tdlib-purple.cpp:920
 msgid "Failed to join chat"
 msgstr "Не вдалося приєднатися до розмови"
 
@@ -2660,7 +2661,7 @@ msgstr ""
 #. TRANSLATOR: 2FA failure notification, title
 #. TRANSLATOR: 2FA settings, title
 #: ../td-client.cpp:6428 ../td-client.cpp:6448 ../td-client.cpp:6474
-#: ../td-client.cpp:6497 ../td-client.cpp:6501 ../tdlib-purple.cpp:2333
+#: ../td-client.cpp:6497 ../td-client.cpp:6501 ../tdlib-purple.cpp:2338
 msgid "Two-factor authentication"
 msgstr "Двофакторна автентифікація"
 
@@ -3000,7 +3001,7 @@ msgid "Start secret chat"
 msgstr "Почати секретну розмову"
 
 #. TRANSLATOR: Group creation dialog, secondary content
-#: ../tdlib-purple.cpp:852
+#: ../tdlib-purple.cpp:855
 msgid ""
 "Invite at least one additional user by specifying their full name "
 "(autocompletion available)."
@@ -3009,22 +3010,22 @@ msgstr ""
 "автодоповнення)."
 
 #. TRANSLATOR: Group creation dialog, label
-#: ../tdlib-purple.cpp:856
+#: ../tdlib-purple.cpp:859
 msgid "Username"
 msgstr "Ім'я користувача"
 
 #. TRANSLATOR: Group creation dialog, title
-#: ../tdlib-purple.cpp:863
+#: ../tdlib-purple.cpp:866
 msgid "Create group chat"
 msgstr "Створити групову розмову"
 
 #. TRANSLATOR: Group creation dialog, primary content
-#: ../tdlib-purple.cpp:865
+#: ../tdlib-purple.cpp:868
 msgid "Invite users"
 msgstr "Запросити користувачів"
 
 #. TRANSLATOR: Join error dialog, secondary content. all five arguments are URLs. "name" should be part of the URL, and indicate that it can be a name in your language.
-#: ../tdlib-purple.cpp:894
+#: ../tdlib-purple.cpp:897
 #, c++-format
 msgid ""
 "Invite link must start with {0}, {1} or {2}. Public group link must be {3}"
@@ -3034,64 +3035,64 @@ msgstr ""
 "публічну групу має мати вигляд {3}назва або {4}назва."
 
 #. TRANSLATOR: Join error dialog, primary content
-#: ../tdlib-purple.cpp:900
+#: ../tdlib-purple.cpp:903
 msgid "Must be invite link, public group link or group name"
 msgstr ""
 "Потрібне посилання-запрошення, посилання на публічну групу або назва групи"
 
 #. TRANSLATOR: Join error dialog, primary content
-#: ../tdlib-purple.cpp:919
+#: ../tdlib-purple.cpp:922
 msgid "Please enter group name and valid type"
 msgstr "Введіть назву групи та правильний тип"
 
 #. TRANSLATOR: Account creation, telephone hint. Keep it short!
-#: ../tdlib-purple.cpp:1083
+#: ../tdlib-purple.cpp:1086
 msgid "phone no. (+ country prefix)"
 msgstr "№ телефону (+ код країни)"
 
 #. TRANSLATOR: Error after the /cancel command.
-#: ../tdlib-purple.cpp:1145
+#: ../tdlib-purple.cpp:1148
 msgid "No message is being edited."
 msgstr "Жодне повідомлення не редагується."
 
 #. TRANSLATOR: Item of the menu of a pasted picture's or video's placeholder, such as [Image#1], in the message being written.
-#: ../tdlib-purple.cpp:1196
+#: ../tdlib-purple.cpp:1199
 msgid "Send as a file"
 msgstr "Надіслати як файл"
 
 #. TRANSLATOR: Item of the menu of a pasted video's placeholder by its file name, such as [holiday.mp4#2], in the message being written.
-#: ../tdlib-purple.cpp:1199
+#: ../tdlib-purple.cpp:1202
 msgid "Send as a video"
 msgstr "Надіслати як відео"
 
 #. TRANSLATOR: Item of the menu of a pasted recording's placeholder by its file name, such as [note.ogg#3], in the message being written.
-#: ../tdlib-purple.cpp:1202
+#: ../tdlib-purple.cpp:1205
 msgid "Send as a voice message"
 msgstr "Надіслати як голосове повідомлення"
 
 #. TRANSLATOR: Item of the menu of a pasted picture's placeholder by its file name, such as [holiday.jpg#1], in the message being written.
-#: ../tdlib-purple.cpp:1205
+#: ../tdlib-purple.cpp:1208
 msgid "Send as a photo"
 msgstr "Надіслати як фото"
 
 #. TRANSLATOR: Item of the menu of a pasted thing's placeholder, such as [Image#1] or [report.pdf#3], in the message being written.
-#: ../tdlib-purple.cpp:1208
+#: ../tdlib-purple.cpp:1211
 msgid "Remove from the message"
 msgstr "Прибрати з повідомлення"
 
 #. TRANSLATOR: Error after the /paste command.
-#: ../tdlib-purple.cpp:1233 ../tdlib-purple.cpp:1250
+#: ../tdlib-purple.cpp:1236 ../tdlib-purple.cpp:1253
 msgid "There are no files or picture on the clipboard."
 msgstr "У буфері обміну немає ні файлів, ні зображення."
 
 #. TRANSLATOR: In-chat notification, of a picture or video pasted, in the list after "Pasted". The arguments are its placeholders, the second by a file name, such as [Image#1] and [holiday.jpg#1].
-#: ../tdlib-purple.cpp:1259
+#: ../tdlib-purple.cpp:1262
 #, c++-format
 msgid "{0} (or {1}, as a file)"
 msgstr "{0} (або {1}, як файл)"
 
 #. TRANSLATOR: In-chat notification, not logged, after /paste. The argument is the pasted things' placeholders, such as [Image#1] or [report.pdf].
-#: ../tdlib-purple.cpp:1263
+#: ../tdlib-purple.cpp:1266
 #, c++-format
 msgid "Pasted {}: write it into the message, where it goes, to send it there."
 msgstr ""
@@ -3100,55 +3101,55 @@ msgstr ""
 
 #. TRANSLATOR: Error dialog, primary content, after an invitation's link in a conversation was clicked. Argument is the account's name.
 #. TRANSLATOR: Error dialog, secondary content. Argument is the account's name, its phone number.
-#: ../tdlib-purple.cpp:1408 ../tdlib-purple.cpp:1442
+#: ../tdlib-purple.cpp:1411 ../tdlib-purple.cpp:1445
 #, c++-format
 msgid "Account {} is not connected."
 msgstr "Обліковий запис {} не під’єднано."
 
 #. TRANSLATOR: Error dialog, primary content, after a live location's "route" link was clicked
-#: ../tdlib-purple.cpp:1433
+#: ../tdlib-purple.cpp:1436
 msgid "The route cannot be shown."
 msgstr "Маршрут не вдалося показати."
 
 #. TRANSLATOR: Error dialog, primary content, after a file's link in a conversation was clicked.
-#: ../tdlib-purple.cpp:1444
+#: ../tdlib-purple.cpp:1447
 msgid "Cannot open the file"
 msgstr "Не вдалося відкрити файл"
 
 #. TRANSLATOR: Information dialog, after a link to a message in a conversation was clicked. Primary content.
-#: ../tdlib-purple.cpp:1498
+#: ../tdlib-purple.cpp:1501
 msgid "The message is not shown"
 msgstr "Повідомлення не показано"
 
 #. TRANSLATOR: Information dialog, secondary content.
-#: ../tdlib-purple.cpp:1500
+#: ../tdlib-purple.cpp:1503
 msgid "It is no longer in this conversation's window."
 msgstr "Його вже немає у вікні цієї розмови."
 
 #. TRANSLATOR: In-chat notification, in each conversation still open of an account being deleted.
-#: ../tdlib-purple.cpp:1870
+#: ../tdlib-purple.cpp:1875
 msgid "The account was deleted. The conversation's logs are kept."
 msgstr "Обліковий запис видалено. Журнали розмови збережено."
 
-#: ../tdlib-purple.cpp:1954
+#: ../tdlib-purple.cpp:1959
 msgid "No Telegram account is connected."
 msgstr "Жоден обліковий запис Telegram не під’єднано."
 
 #. TRANSLATOR: Error dialog, secondary content. Argument is the account's name.
-#: ../tdlib-purple.cpp:1956
+#: ../tdlib-purple.cpp:1961
 #, c++-format
 msgid "The Telegram account {} is not connected."
 msgstr "Обліковий запис Telegram {} не під’єднано."
 
 #. TRANSLATOR: Command description, the initial "kick <user>" must remain verbatim!
-#: ../tdlib-purple.cpp:2014
+#: ../tdlib-purple.cpp:2019
 msgid "kick <user>: Kick a user from the room using name or internal id"
 msgstr ""
 "kick <user>: вилучити користувача з кімнати за ім'ям або внутрішнім "
 "ідентифікатором"
 
 #. TRANSLATOR: Command description; "mute [mentions] [member] [here]" must remain verbatim!
-#: ../tdlib-purple.cpp:2021
+#: ../tdlib-purple.cpp:2026
 msgid ""
 "mute [mentions] [member] [here]: Silence a group member's messages, or their "
 "mentions of you, everywhere or only in this group; alone, list who is muted "
@@ -3159,22 +3160,22 @@ msgstr ""
 "аргументів — показати, кому тут вимкнено звук"
 
 #. TRANSLATOR: Command description; "unmute [mentions] member [here]" must remain verbatim!
-#: ../tdlib-purple.cpp:2025
+#: ../tdlib-purple.cpp:2030
 msgid "unmute [mentions] member [here]: Undo /mute"
 msgstr "unmute [mentions] member [here]: скасувати /mute"
 
 #. TRANSLATOR: Command description, the initial "hangup" must remain verbatim!
-#: ../tdlib-purple.cpp:2031
+#: ../tdlib-purple.cpp:2036
 msgid "hangup: Terminate any active call (with any user)"
 msgstr "hangup: завершити будь-який активний дзвінок (з будь-ким)"
 
 #. TRANSLATOR: Command description, the initial "cancel" must remain verbatim!
-#: ../tdlib-purple.cpp:2037
+#: ../tdlib-purple.cpp:2042
 msgid "cancel: Leave the message being edited as it was"
 msgstr "cancel: Лишити редаговане повідомлення як було"
 
 #. TRANSLATOR: Command description, the initial "paste" must remain verbatim!
-#: ../tdlib-purple.cpp:2043
+#: ../tdlib-purple.cpp:2048
 msgid ""
 "paste: Attach the files copied to the clipboard, or its picture, to the "
 "message being written"
@@ -3183,7 +3184,7 @@ msgstr ""
 "обміну, або його зображення"
 
 #. TRANSLATOR: Tdlib crash dialog, secondary content. Argument is a filesystem path. Please keep the space after it!
-#: ../tdlib-purple.cpp:2063
+#: ../tdlib-purple.cpp:2068
 #, c++-format
 msgid ""
 "The error may be caused by corrupt account data. If this is the case, it "
@@ -3195,32 +3196,32 @@ msgstr ""
 "знову ввійти до облікового запису."
 
 #. TRANSLATOR: Tdlib crash dialog, title
-#: ../tdlib-purple.cpp:2073
+#: ../tdlib-purple.cpp:2078
 msgid "Fatal error encountered in telegram plugin"
 msgstr "У додатку Telegram сталася критична помилка"
 
 #. TRANSLATOR: Account settings, value for file downloads (hyperlink link file:///tmp/asdf)
-#: ../tdlib-purple.cpp:2193 ../tdlib-purple.cpp:2198
+#: ../tdlib-purple.cpp:2198 ../tdlib-purple.cpp:2203
 msgid "Inline (hyperlinks in chat)"
 msgstr "У розмові (як посилання)"
 
 #. TRANSLATOR: Account settings, value for file downloads (file transfer dialog)
-#: ../tdlib-purple.cpp:2195 ../tdlib-purple.cpp:2197
+#: ../tdlib-purple.cpp:2200 ../tdlib-purple.cpp:2202
 msgid "Standard file transfers"
 msgstr "Стандартне передавання файлів"
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:2202
+#: ../tdlib-purple.cpp:2207
 msgid "File downloads"
 msgstr "Завантаження файлів"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2207
+#: ../tdlib-purple.cpp:2212
 msgid "Download media automatically (each conversation can override this)"
 msgstr "Завантажувати медіа автоматично (кожна розмова може це змінити)"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2212
+#: ../tdlib-purple.cpp:2217
 msgid ""
 "Keep pictures in the log too, copied beside it (each conversation can "
 "override this)"
@@ -3229,147 +3230,147 @@ msgstr ""
 "змінити це)"
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:2217
+#: ../tdlib-purple.cpp:2222
 msgid "Inline auto-download size limit, MB (0 for unlimited)"
 msgstr "Обмеження автозавантаження в розмові, МБ (0 — без обмежень)"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"; "the auto-download limit" is the option "Inline auto-download size limit".
-#: ../tdlib-purple.cpp:2226
+#: ../tdlib-purple.cpp:2231
 msgid "Highest resolution within the auto-download limit (if one is set)"
 msgstr ""
 "Найвища роздільність у межах ліміту автозавантаження (якщо його задано)"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos": the highest resolution, or nothing if that is above the auto-download limit.
-#: ../tdlib-purple.cpp:2229
+#: ../tdlib-purple.cpp:2234
 msgid "Highest resolution only"
 msgstr "Лише найвища роздільність"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"
-#: ../tdlib-purple.cpp:2231
+#: ../tdlib-purple.cpp:2236
 msgid "Smallest file"
 msgstr "Найменший файл"
 
 #. TRANSLATOR: Account settings, value for "Prefetch videos"
-#: ../tdlib-purple.cpp:2233
+#: ../tdlib-purple.cpp:2238
 msgid "Don't prefetch"
 msgstr "Не завантажувати наперед"
 
 #. TRANSLATOR: Account settings, key (choice). Videos are downloaded beforehand, so that they play as soon as clicked.
-#: ../tdlib-purple.cpp:2235
+#: ../tdlib-purple.cpp:2240
 msgid "Prefetch videos"
 msgstr "Завантажувати відео наперед"
 
 #. TRANSLATOR: Account settings, check box label
-#: ../tdlib-purple.cpp:2239
+#: ../tdlib-purple.cpp:2244
 msgid "Do not clean up inline downloads"
 msgstr "Не прибирати файли, завантажені в розмові"
 
 #. TRANSLATOR: Account settings, value for large file downloads
-#: ../tdlib-purple.cpp:2248
+#: ../tdlib-purple.cpp:2253
 msgid "Ask"
 msgstr "Запитати"
 
 #. TRANSLATOR: Account settings, value for large file downloads
-#: ../tdlib-purple.cpp:2250
+#: ../tdlib-purple.cpp:2255
 msgid "Discard"
 msgstr "Відкинути"
 
 #. TRANSLATOR: Account settings, key (choice)
-#: ../tdlib-purple.cpp:2253
+#: ../tdlib-purple.cpp:2258
 msgid "Bigger inline file downloads"
 msgstr "Файли понад обмеження"
 
 #. TRANSLATOR: Account settings, key (boolean). The password is the one of the account's settings, not Telegram's two-step verification password.
-#: ../tdlib-purple.cpp:2257
+#: ../tdlib-purple.cpp:2262
 msgid ""
 "Encrypt the local database with the password (takes effect at reconnect)"
 msgstr "Шифрувати локальну базу даних паролем (діє після перепідключення)"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2262
+#: ../tdlib-purple.cpp:2267
 msgid "Enable secret chats (takes effect at reconnect)"
 msgstr "Увімкнути секретні розмови (діє після перепідключення)"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2269
+#: ../tdlib-purple.cpp:2274
 msgid "Show animated stickers"
 msgstr "Показувати анімовані наліпки"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2275
+#: ../tdlib-purple.cpp:2280
 msgid "Show self-destructing messages anyway"
 msgstr "Усе одно показувати повідомлення, що самознищуються"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2280
+#: ../tdlib-purple.cpp:2285
 msgid "Strike out deleted messages in Pidgin, rather than remove them"
 msgstr "Перекреслювати видалені повідомлення в Pidgin, а не прибирати їх"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2285
+#: ../tdlib-purple.cpp:2290
 msgid "Show messages from channels and groups you have not joined"
 msgstr "Показувати повідомлення з каналів і груп, до яких ви не приєдналися"
 
 #. TRANSLATOR: Account settings, key (boolean). Of a file sent by file transfer ("Send File..."): told by its content, as a pasted one is; otherwise it goes as a file.
-#: ../tdlib-purple.cpp:2291
+#: ../tdlib-purple.cpp:2296
 msgid "Send a file as a picture, video or voice message when it is one"
 msgstr ""
 "Надсилати файл як зображення, відео чи голосове повідомлення, якщо він ним є"
 
 #. TRANSLATOR: Account settings, key (boolean). Custom emoji are pictures of their own, each standing for an ordinary emoji.
-#: ../tdlib-purple.cpp:2297
+#: ../tdlib-purple.cpp:2302
 msgid "Show custom emoji in reactions as ordinary emoji"
 msgstr "Показувати власні емодзі в реакціях як звичайні"
 
 #. TRANSLATOR: Account settings, key (boolean)
-#: ../tdlib-purple.cpp:2304
+#: ../tdlib-purple.cpp:2309
 msgid "Send read receipts"
 msgstr "Надсилати сповіщення про прочитання"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2319
+#: ../tdlib-purple.cpp:2324
 msgid "Current password"
 msgstr "Поточний пароль"
 
 #. TRANSLATOR: 2FA settings, key
 #. TRANSLATOR: Database password dialog, key
-#: ../tdlib-purple.cpp:2321 ../tdlib-purple.cpp:2412
+#: ../tdlib-purple.cpp:2326 ../tdlib-purple.cpp:2417
 msgid "New password"
 msgstr "Новий пароль"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2323
+#: ../tdlib-purple.cpp:2328
 msgid "Repeat password"
 msgstr "Повторіть пароль"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2325
+#: ../tdlib-purple.cpp:2330
 msgid "Password hint"
 msgstr "Підказка до пароля"
 
 #. TRANSLATOR: 2FA settings, key
-#: ../tdlib-purple.cpp:2327
+#: ../tdlib-purple.cpp:2332
 msgid "Recovery e-mail"
 msgstr "Адреса для відновлення"
 
 #. TRANSLATOR: 2FA settings, primary content (after mistype)
 #. TRANSLATOR: Database password dialog, primary content (after mistype)
-#: ../tdlib-purple.cpp:2346 ../tdlib-purple.cpp:2388
+#: ../tdlib-purple.cpp:2351 ../tdlib-purple.cpp:2393
 msgid "Please enter same password twice"
 msgstr "Введіть той самий пароль двічі"
 
 #. TRANSLATOR: 2FA settings, primary content
-#: ../tdlib-purple.cpp:2377
+#: ../tdlib-purple.cpp:2382
 msgid "Enter new password and recovery e-mail address"
 msgstr "Введіть новий пароль та адресу електронної пошти для відновлення"
 
 #. TRANSLATOR: Database password dialog, key
-#: ../tdlib-purple.cpp:2414
+#: ../tdlib-purple.cpp:2419
 msgid "Confirm password"
 msgstr "Підтвердження пароля"
 
 #. TRANSLATOR: Database password dialog, secondary content
-#: ../tdlib-purple.cpp:2420
+#: ../tdlib-purple.cpp:2425
 msgid ""
 "The local database is encrypted with the new password, which becomes the "
 "account's."
@@ -3378,22 +3379,22 @@ msgstr ""
 "запису."
 
 #. TRANSLATOR: Database password dialog, primary content
-#: ../tdlib-purple.cpp:2435
+#: ../tdlib-purple.cpp:2440
 msgid "Change the local database's password"
 msgstr "Змінити пароль локальної бази даних"
 
 #. TRANSLATOR: 2FA settings, title
-#: ../tdlib-purple.cpp:2451
+#: ../tdlib-purple.cpp:2456
 msgid "Configure two-factor authentication..."
 msgstr "Налаштувати двофакторну автентифікацію..."
 
 #. TRANSLATOR: Account action, opening the dialog of the database's password
-#: ../tdlib-purple.cpp:2455
+#: ../tdlib-purple.cpp:2460
 msgid "Change the database password..."
 msgstr "Змінити пароль бази даних..."
 
 #. TRANSLATOR: Account action, opening the folder where Telegram's files are downloaded to, in the desktop's file manager
-#: ../tdlib-purple.cpp:2458
+#: ../tdlib-purple.cpp:2463
 msgid "Open the folder of downloaded files"
 msgstr "Відкрити теку завантажених файлів"
 
@@ -3451,21 +3452,21 @@ msgstr "Внутрішній ідентифікатор"
 
 #, c++-format
 #~ msgid ""
-#~ "Only what is ticked is deleted. All but the chat logs is in {0}, live "
-#~ "locations' routes too, which are kept with the chat logs: deleting that "
-#~ "folder wipes it all out at once. The chat logs are in {1}. A log shows "
-#~ "its pictures from the downloaded ones, unless it was told to keep copies "
-#~ "of its own: those deleted, a log kept is left without them. This computer "
-#~ "also stays among the account's active sessions in Telegram until it is "
-#~ "ended there, as from the phone."
+#~ "Only what is ticked is deleted. All but the chat logs is in {0}: deleting "
+#~ "that folder wipes it all out at once. The chat logs, live locations' "
+#~ "routes among them, are in {1}. A log shows its pictures from the "
+#~ "downloaded ones, unless it was told to keep copies of its own: those "
+#~ "deleted, a log kept is left without them. This computer also stays among "
+#~ "the account's active sessions in Telegram until it is ended there, as "
+#~ "from the phone."
 #~ msgstr ""
-#~ "Видалено буде лише позначене. Усе, крім журналів розмов, лежить у {0}, "
-#~ "разом із маршрутами трансляцій геопозиції, що зберігаються з журналами "
-#~ "розмов: видалення цієї теки знищить усе одразу. Журнали розмов лежать у "
-#~ "{1}. Журнал показує свої зображення із завантажених, якщо не зберігає "
-#~ "власних копій: коли їх видалено, збережений журнал лишається без них. Цей "
-#~ "комп'ютер також лишається серед активних сеансів облікового запису в "
-#~ "Telegram, доки сеанс не завершать там, наприклад із телефону."
+#~ "Видалено буде лише позначене. Усе, крім журналів розмов, лежить у {0}: "
+#~ "видалення цієї теки знищить усе одразу. Журнали розмов, серед них і "
+#~ "маршрути трансляцій геопозиції, лежать у {1}. Журнал показує свої "
+#~ "зображення із завантажених, якщо не зберігає власних копій: коли їх "
+#~ "видалено, збережений журнал лишається без них. Цей комп'ютер також "
+#~ "лишається серед активних сеансів облікового запису в Telegram, доки сеанс "
+#~ "не завершать там, наприклад із телефону."
 
 #, c++-format
 #~ msgid ""
