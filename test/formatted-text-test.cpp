@@ -177,6 +177,22 @@ TEST(LoggedLines, Parse)
     ASSERT_TRUE(lines[2].closing);
 }
 
+// A live location's points are the log's alone: Pidgin would show the comment they are in
+TEST(LoggedLines, RoutePointsHidden)
+{
+    const std::string route = makeLoggedRoute(MessageId::fromString("1048576"),
+                                              {{"50.450100", "30.523400", 1500000000}, {"50.450300", "30.523600", 1500000004}});
+    ASSERT_FALSE(route.empty());
+    std::vector<LoggedLine> lines = parseLoggedLines(
+        "<span style=\"font-size: smaller\">(12:00:00)</span><b> It moved<!--tdlib-log-only-->" + route +
+        "<!--/tdlib-log-only--></b><br>\n"
+        "<span style=\"font-size: smaller\">(12:01:00)</span><b> <!--tdlib-log-only-->It is here" + route +
+        "<!--/tdlib-log-only--></b><br>\n", 1500000000);
+    ASSERT_EQ(2u, lines.size());
+    EXPECT_EQ("<span style=\"font-size: smaller\">(12:00:00)</span><b> It moved</b>", lines[0].html);
+    EXPECT_EQ("<span style=\"font-size: smaller\">(12:01:00)</span><b> It is here</b>", lines[1].html);
+}
+
 TEST(LoggedLines, SentLater)
 {
     // Our message, logged as it was sent, long after it was written and after the line below; then
