@@ -1078,7 +1078,7 @@ TEST_F(LoginTest, AccountFrozen)
               takeLastNotifyMessage());
 
     tgl.update(makeUpdateFreezeState(false, 0, 0, ""));
-    ASSERT_EQ("Account frozen\nTelegram has unfrozen this account.\n", takeLastNotifyMessage());
+    ASSERT_EQ("Account unfrozen\nTelegram has unfrozen this account.\n", takeLastNotifyMessage());
     prpl.verifyNoEvents();
     tgl.verifyNoRequests();
 }

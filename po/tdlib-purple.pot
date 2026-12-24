@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tdlib-purple\n"
 "Report-Msgid-Bugs-To: https://github.com/UnitedMarsupials/tdlib-purple/issues/new \n"
-"POT-Creation-Date: 2026-12-24 12:47-0500\n"
+"POT-Creation-Date: 2026-12-24 14:27-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -328,10 +328,9 @@ msgstr ""
 msgid "Notice from Telegram"
 msgstr ""
 
-#. TRANSLATOR: Pop-up text, after the account was frozen
-#. TRANSLATOR: Title of a pop-up
-#: ../client-utils.cpp:2687 ../client-utils.cpp:2713
-msgid "Account frozen"
+#. TRANSLATOR: Title of a pop-up, and its text, after the account was frozen
+#: ../client-utils.cpp:2687
+msgid "Account unfrozen"
 msgstr ""
 
 #: ../client-utils.cpp:2687
@@ -356,6 +355,11 @@ msgstr ""
 #: ../client-utils.cpp:2708
 #, c++-format
 msgid "To appeal: {}"
+msgstr ""
+
+#. TRANSLATOR: Title of a pop-up
+#: ../client-utils.cpp:2713
+msgid "Account frozen"
 msgstr ""
 
 #: ../client-utils.cpp:2713

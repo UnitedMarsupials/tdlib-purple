@@ -2683,8 +2683,8 @@ void updateFreezeState(const td::td_api::updateFreezeState &state, TdAccountData
     PurpleConnection *gc = purple_account_get_connection(account.purpleAccount);
     if (!state.is_frozen_) {
         if (account.accountFrozen)
-            // TRANSLATOR: Pop-up text, after the account was frozen
-            purple_notify_info(gc, _("Account frozen"), _("Telegram has unfrozen this account."), nullptr);
+            // TRANSLATOR: Title of a pop-up, and its text, after the account was frozen
+            purple_notify_info(gc, _("Account unfrozen"), _("Telegram has unfrozen this account."), nullptr);
         account.accountFrozen = false;
         return;
     }
