@@ -5,6 +5,8 @@
 #include "td-client.h"
 #include "pidgin-ui.h"
 #include "message-versions.h"
+#include "account-data.h"
+#include "receiving.h"
 #include <fmt/format.h>
 #include <glib/gstdio.h>
 #include <ctime>
@@ -495,6 +497,34 @@ TEST_F(MessageEditTest, EditedWhilePending)
     ));
     tgl.verifyRequest(viewMessages(chatIds[0], {replyId}, nullptr, true));
     prpl.verifyNoEvents();
+}
+
+// A message a tab is filled with has what its latest edit changed; edited again before it is shown,
+// as while what it replies to is fetched, that is no longer its latest edit
+TEST_F(MessageEditTest, EditedAgainWhilePending)
+{
+    TestTransceiver backend;
+    TdTransceiver   transceiver(nullptr, nullptr, &backend);
+    TdAccountData   data(account, transceiver);
+    const ChatId    chatId = getChatId(*makeMessage(messageId, userIds[0], chatIds[0], false, date, nullptr));
+    const MessageId id     = MessageId::fromString(std::to_string(messageId).c_str());
+
+    ShownMessage shown;
+    shown.content = "One two";
+    data.addShownMessage(chatId, id, std::move(shown));
+    IncomingMessage queued;
+    queued.message        = makeMessage(messageId, userIds[0], chatIds[0], false, date, makeTextMessage("One two"));
+    queued.wordsBefore    = "One two";
+    queued.formattingOnly = true;
+    data.pendingMessages.addPendingMessage(std::move(queued), PendingMessageQueue::Append);
+
+    ::updateMessageContent(data, chatId, id, makeTextMessage("One two three"));
+    const IncomingMessage *pending = data.pendingMessages.findPendingMessage(chatId, id);
+    ASSERT_NE(nullptr, pending);
+    EXPECT_EQ("One two three", static_cast<const messageText &>(*pending->message->content_).text_->text_);
+    EXPECT_EQ("", pending->wordsBefore);
+    EXPECT_FALSE(pending->formattingOnly);
+    backend.verifyNoRequests();
 }
 
 // In Pidgin, where its tab can be scrolled to the message, the notices link to it

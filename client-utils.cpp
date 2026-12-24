@@ -2448,6 +2448,55 @@ static void splitHtml(const std::string &html, std::vector<HtmlToken> &tokens, s
     }
 }
 
+// Past the tags there, if a line quoting a message starts there: Pidgin's log writes them its own way
+static bool isQuoteLine(const std::string &html, size_t start)
+{
+    static const char QUOTE[] = "&gt; ";
+    while ((start < html.size()) && (html[start] == '<')) {
+        start = html.find('>', start);
+        if (start == std::string::npos)
+            return false;
+        start++;
+    }
+    return html.compare(start, sizeof(QUOTE) - 1, QUOTE) == 0;
+}
+
+bool hasSpoiler(const std::string &html)
+{
+    static const char COLOR[] = "#808080";
+    for (size_t start = 0; (start = html.find('<', start)) != std::string::npos; ) {
+        size_t end   = std::min(html.find('>', start), html.size());
+        size_t color = html.find(COLOR, start);
+        if ((color < end) && (html.find(COLOR, color + 1) < end))
+            return true;
+        start = end;
+    }
+    return false;
+}
+
+size_t findOwnText(const std::string &html)
+{
+    // Whom it replies to is in bold, which tells it from lines someone began with ">" themselves
+    if ((html.compare(0, strlen("<b>"), "<b>") != 0) &&
+        (html.compare(0, strlen("<span style='font-weight: bold;'>"), "<span style='font-weight: bold;'>") != 0))
+        return 0;
+    // Whom it replies to, then what: a line each
+    size_t start = 0;
+    for (unsigned line = 0; line < 2; line++) {
+        size_t end = html.find('\n', start);
+        if ((end == std::string::npos) || !isQuoteLine(html, start))
+            return 0;
+        start = end + 1;
+    }
+    return start;
+}
+
+std::string getWordsBefore(const std::string &html, const std::string &ownWordsBefore)
+{
+    std::string quote = getHtmlWords(html.substr(0, findOwnText(html)));
+    return quote + ((quote.empty() || ownWordsBefore.empty()) ? "" : " ") + ownWordsBefore;
+}
+
 std::string getHtmlWords(const std::string &html)
 {
     std::vector<HtmlToken>   tokens;

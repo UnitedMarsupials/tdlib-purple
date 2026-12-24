@@ -3098,8 +3098,10 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
     // goes over the earlier version, saying it was edited.
     // The note links to the message's versions, as the log has them. A message shown again with a
     // picture come late keeps it, if edited: its edit may have been what asked for the picture.
+    // One edited before it is shown has it too, unless a notice before it says so.
     std::string editNote;
-    if (fullMessage.replacing && (!fullMessage.refreshing || messageInfo.edited)) {
+    bool        editedBefore = !fullMessage.replacing && messageInfo.edited && !fullMessage.editedMessageTime;
+    if (editedBefore || (fullMessage.replacing && (!fullMessage.refreshing || messageInfo.edited))) {
         const char *edited = fullMessage.formattingOnly ?
                              // TRANSLATOR: After the text of a message edited where it stands, in Pidgin's conversation window, when only the formatting of its words (bold, italic and the like) changed.
                              _("formatting edited") :
@@ -3108,8 +3110,10 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         editNote = formatMessage(" <font size=\"2\"><i>({})</i></font>",
                                  linkToMessageVersions(account.purpleAccount, getId(chat), messageInfo.id, edited));
     }
-    MessageMarkScope markScope(messageInfo.id, fullMessage.replacing ? editNote.c_str() : nullptr, true,
-                               message.content_->get_id() == td::td_api::messageText::ID);
+    bool             isText = (message.content_->get_id() == td::td_api::messageText::ID);
+    MessageMarkScope markScope(messageInfo.id, fullMessage.replacing ? editNote.c_str() : nullptr, true, isText);
+    if (editedBefore)
+        markScope.setEdited(editNote, isText, fullMessage.wordsBefore);
     FileInfo fileInfo;
     getFileFromMessage(fullMessage, fileInfo);
     if (fileInfo.secret) {
@@ -4605,6 +4609,9 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
         {
             // Text needs nothing fetched for it, so the new can simply take the old one's place
             message->content_ = std::move(content);
+            // What the edit before this one changed, if the message fills a tab, is not the latest
+            pendingMessage->wordsBefore.clear();
+            pendingMessage->formattingOnly = false;
         } else
             // Requests made for the message are still under way, and would mistake the edit for it
             account.addPendingEdit(edit);
@@ -4954,7 +4961,8 @@ time_t getLoggedLinesSince(const std::vector<td::td_api::object_ptr<td::td_api::
 // What of the log goes into the tab with TDLib's messages: a message the log names that TDLib no
 // longer has was deleted, and is struck out or left out, as set for the chat; one the log does not
 // name, or a notice, is left out if TDLib has a message written the same way at much the same time,
-// as it is that one. Other notices, such as of edits and reactions, go in; but not the one closing a
+// as it is that one. Other notices, such as of reactions, go in, those of edits the messages show
+// taken out before (takeEdits); but not the one closing a
 // log, of no message, which is Pidgin's own that the account has disconnected, and which the
 // messages shown since make no news.
 std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
@@ -5071,18 +5079,102 @@ std::vector<MessageVersion> getMessageVersions(TdAccountData &account, ChatId ch
                                });
 }
 
+std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
+                                        const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
+                                        const std::string &linkPrefix, const std::function<bool(MessageId)> &isInTab)
+{
+    // With text or a caption: the notice of a location's move, or of a poll's votes, has much the
+    // form of an edit's, and says what the message does not
+    std::map<int64_t, const td::td_api::message *> edited;
+    // Without a caption: that it was removed is said by the notice alone, as when it was
+    std::set<int64_t>                              captionless;
+    for (const auto &message: messages) {
+        if (!message || !message->edit_date_ || !message->content_)
+            continue;
+        ContentParts parts;
+        bool         isText = (message->content_->get_id() == td::td_api::messageText::ID);
+        if (!isText && !getContentParts(*message->content_, parts))
+            continue;
+        edited.emplace(message->id_, message.get());
+        if (!isText && (!parts.caption || parts.caption->text_.empty()))
+            captionless.insert(message->id_);
+    }
+
+    std::map<int64_t, std::vector<LoggedText>> versions;
+    std::vector<LoggedLine>                    left;
+    for (LoggedLine &line: logged) {
+        MessageId id = line.messageId;
+        if (!line.message) {
+            size_t link = line.html.find("href=\"" + linkPrefix);
+            id = (link == std::string::npos)
+                 ? MessageId()
+                 : MessageId::fromString(line.html.substr(link + strlen("href=\"") + linkPrefix.size(),
+                                                          std::numeric_limits<int64_t>::digits10 + 1).c_str());
+        }
+        bool        known = id.valid() && edited.count(id.value());
+        VersionPart part;
+        if (known || (id.valid() && !line.message))
+            part = findMessageVersion(line, id, linkPrefix + std::to_string(id.value()));
+        if (known && (part.start <= line.html.size()) &&
+            ((part.kind == VersionPart::Kind::Message) || (part.kind == VersionPart::Kind::Edit)))
+            versions[id.value()].push_back({line.html.substr(part.start, (part.end == std::string::npos)
+                                                                         ? std::string::npos : part.end - part.start),
+                                            line.message ? 0 : line.when});
+        // Of a message the tab has from before, only by the marks in it, its kind not being known
+        bool marked = line.edit.follows || (line.edit.start != std::string::npos);
+        bool captionRemoved = (part.kind == VersionPart::Kind::CaptionEdit) && (part.start == part.end) &&
+                              captionless.count(id.value());
+        if (!line.message && (part.kind != VersionPart::Kind::None) && !captionRemoved &&
+            (known || (marked && isInTab(id))))
+            for (int imageId: line.imageIds)
+                purple_imgstore_unref_by_id(imageId);
+        else
+            left.push_back(std::move(line));
+    }
+    logged = std::move(left);
+
+    std::map<int64_t, LatestEdit> edits;
+    for (const auto &message: edited)
+        if (message.second->content_->get_id() == td::td_api::messageText::ID) {
+            const auto &text = static_cast<const td::td_api::messageText &>(*message.second->content_);
+            if (text.text_)
+                edits.emplace(message.first, findLatestEdit(versions[message.first], getMessageText(*text.text_),
+                                                            message.second->edit_date_));
+        }
+    return edits;
+}
+
+// With what the messages' latest edits changed, for the notices of those to be left out
 static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::td_api::chat &chat,
                                               PurpleConversation *conv,
                                               const std::vector<td::td_api::object_ptr<td::td_api::message>> &messages,
-                                              bool stopsShort, MessageId after = MessageId(), time_t afterDate = 0)
+                                              bool stopsShort, std::map<int64_t, LatestEdit> &edits,
+                                              MessageId after = MessageId(), time_t afterDate = 0)
 {
     time_t since = getLoggedLinesSince(messages, afterDate);
     if (!since)
         return {};
     bool keepDeleted = keepsDeletedMessages(account.purpleAccount, findChatBlistNode(account, chat));
-    return pickLoggedLines(readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
-                                           purple_conversation_get_name(conv), since),
-                           messages, stopsShort, keepDeleted, after, afterDate);
+    std::vector<LoggedLine> logged = readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
+                                                     purple_conversation_get_name(conv), since);
+    // Up to the message's id
+    std::string link = getJumpLinkAddress(account.purpleAccount, getId(chat), MessageId());
+    edits = takeEdits(logged, messages, link.substr(0, link.rfind('/') + 1),
+                      [conv](MessageId id) { return canReplaceMessage(conv, id); });
+    return pickLoggedLines(std::move(logged), messages, stopsShort, keepDeleted, after, afterDate);
+}
+
+// A message a tab is filled with, queued, with what its latest edit changed
+static void setLatestEdit(TdAccountData &account, ChatId chatId, MessageId messageId,
+                          const std::map<int64_t, LatestEdit> &edits)
+{
+    auto             edit   = edits.find(messageId.value());
+    IncomingMessage *queued = (edit != edits.end()) ? account.pendingMessages.findPendingMessage(chatId, messageId)
+                                                    : nullptr;
+    if (queued) {
+        queued->wordsBefore    = edit->second.wordsBefore;
+        queued->formattingOnly = edit->second.formattingOnly;
+    }
 }
 
 // Ready to be shown among the messages, ahead of those already queued
@@ -5125,7 +5217,8 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
         // Its first message is shown only if gone back to it again, below
         account.historyComplete.erase(redraw.chatId.value());
         account.redrawnCounts[redraw.chatId.value()] = redraw.messages.size();
-        std::vector<LoggedLine> lines = getLoggedLines(account, *chat, conv, redraw.messages, stopsShort);
+        std::map<int64_t, LatestEdit> edits;
+        std::vector<LoggedLine>       lines = getLoggedLines(account, *chat, conv, redraw.messages, stopsShort, edits);
         // A chat never logged, as a channel only looked at, is logged as it is shown: else nothing
         // of it would be kept, nor bring it back to the buddy list after a restart
         bool firstLog = lines.empty() && !hasLog(account.purpleAccount, purple_conversation_get_type(conv),
@@ -5139,8 +5232,10 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
         for (auto &message: redraw.messages)
             if (message && !account.pendingMessages.findPendingMessage(redraw.chatId, getId(*message))) {
                 queueLinesSince(message->date_);
+                MessageId messageId = getId(*message);
                 handleIncomingMessage(account, *chat, std::move(message), PendingMessageQueue::Prepend, true,
                                       firstLog);
+                setLatestEdit(account, redraw.chatId, messageId, edits);
             }
         queueLinesSince(0);
     }
@@ -5431,7 +5526,8 @@ static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId en
                           reached ? ", up to the newest" : "");
         setTabEnd(conv, reached ? MessageId() : getId(*later.front()));
         keepViewLater(conv);
-        std::vector<LoggedLine> lines = getLoggedLines(account, *chat, conv, later, !reached, end, endDate);
+        std::map<int64_t, LatestEdit> edits;
+        std::vector<LoggedLine>       lines = getLoggedLines(account, *chat, conv, later, !reached, edits, end, endDate);
         auto line = lines.rbegin();
         auto queueLinesSince = [&](time_t since) {
             for (; (line != lines.rend()) && (line->when >= since); ++line)
@@ -5440,7 +5536,9 @@ static void showFetchedLater(TdAccountData &account, ChatId chatId, MessageId en
         for (auto &message: later)
             if (!account.pendingMessages.findPendingMessage(chatId, getId(*message))) {
                 queueLinesSince(message->date_);
+                MessageId messageId = getId(*message);
                 handleIncomingMessage(account, *chat, std::move(message), PendingMessageQueue::Prepend, true);
+                setLatestEdit(account, chatId, messageId, edits);
             }
         queueLinesSince(0);
     }
