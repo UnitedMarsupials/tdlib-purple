@@ -1,10 +1,13 @@
 #include "buildopt.h"
+#include "client-utils.h"
+#include "config.h"
 #include "fixture.h"
 #include "sticker.h"
 #include "libpurple-mock.h"
 #include "purple-info.h"
 #include "td-client.h"
 #include <fmt/format.h>
+#include <glib/gstdio.h>
 #include <algorithm>
 
 class PrivateChatTest: public CommTest {
@@ -999,18 +1002,61 @@ TEST_F(PrivateChatTest, Photo)
 }
 #endif
 
+// A copy of a test file where TDLib keeps the account's files, named by its full path, as TDLib's are;
+// removed with the folders made for it however the test ends, for none to find it after
+class TdlibFileCopy {
+public:
+    TdlibFileCopy(const std::string &phoneNumber, const char *source)
+    {
+        gchar *current = g_get_current_dir();
+        gchar *top     = g_build_filename(current, purple_user_dir(), config::configSubdir, nullptr);
+        gchar *account = g_build_filename(top, ("+" + phoneNumber).c_str(), nullptr);
+        gchar *dir     = g_build_filename(account, "photos", nullptr);
+        // Those there before are left
+        for (const gchar *folder: {top, account, dir})
+            if (!g_file_test(folder, G_FILE_TEST_IS_DIR))
+                m_made.insert(m_made.begin(), folder);
+        g_mkdir_with_parents(dir, 0700);
+        gchar *base = g_path_get_basename(source);
+        gchar *path = g_build_filename(dir, base, nullptr);
+        gchar *data = nullptr;
+        gsize  size = 0;
+        if (g_file_get_contents(source, &data, &size, nullptr))
+            g_file_set_contents(path, data, size, nullptr);
+        m_path = path;
+        g_free(data);
+        g_free(path);
+        g_free(base);
+        g_free(dir);
+        g_free(account);
+        g_free(top);
+        g_free(current);
+    }
+    ~TdlibFileCopy()
+    {
+        g_remove(m_path.c_str());
+        for (const std::string &folder: m_made)
+            g_rmdir(folder.c_str());
+    }
+    TdlibFileCopy(const TdlibFileCopy &) = delete;
+    TdlibFileCopy &operator=(const TdlibFileCopy &) = delete;
+    const std::string &path() const { return m_path; }
+
+private:
+    std::string              m_path;
+    std::vector<std::string> m_made; // the deepest first
+};
+
 TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
 {
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
     loginWithOneContact();
+    TdlibFileCopy     copy(selfPhoneNumber, TEST_SOURCE_DIR "/test.webp");
+    const std::string &downloaded = copy.path();
 
     std::vector<object_ptr<photoSize>> sizes;
-    sizes.push_back(makePhotoSize(make_object<file>(
-            fileId, 10000, 10000,
-            make_object<localFile>(TEST_SOURCE_DIR "/test.webp", true, true, false, true, 0, 10000, 10000),
-            make_object<remoteFile>("beh", "bleh", false, true, 10000)
-        ), 640, 480));
+    sizes.push_back(makePhotoSize(::makeFile(fileId, 10000, downloaded, "bleh"), 640, 480));
     tgl.update(make_object<updateNewMessage>(makeMessage(
         1,
         userIds[0],
@@ -1026,22 +1072,34 @@ TEST_F(PrivateChatTest, AlreadyDownloadedPhoto)
     tgl.verifyRequest(
         viewMessages(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true)
     );
+    // Left to TDLib's cache, as is the default: named only, with its file there, for Pidgin's log to
+    // save no copy of it, and shown in Pidgin's tab, which it is written into after that
+    int    imageId = getLastImgstoreId();
+    gchar *uri     = g_filename_to_uri(downloaded.c_str(), nullptr, nullptr);
     prpl.verifyEvents(
         ServGotImEvent(
             connection,
             purpleUserName(0),
-            "\n<img id=\"" + std::to_string(getLastImgstoreId()) + "\">\n"
+            "\n<!--tdlib-img " + std::to_string(imageId) + " " + uri + "-->\n"
             "photo",
             (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
             date
         )
     );
+    g_free(uri);
 
     tgl.reply(make_object<ok>()); // reply to viewMessages
+
+    // Its file forgotten once the image store lets go of the picture
+    deleteStoredImage(imageId);
+    std::string img = "<img id=\"" + std::to_string(imageId) + "\">";
+    EXPECT_EQ("<!--tdlib-img " + std::to_string(imageId) + "-->", hideImagesFromLog(img));
 }
 
 TEST_F(PrivateChatTest, ForwardedPhoto)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const int32_t date   = 10001;
     const int32_t fileId = 1234;
     loginWithOneContact();
@@ -1624,6 +1682,103 @@ TEST_F(PrivateChatTest, DeleteContact)
     tgl.update(makeUpdateChatList(chatIds[0], make_object<chatListArchive>()));
     tgl.update(makeUpdateRemoveFromChatList(chatIds[0], make_object<chatListMain>()));
     tgl.update(makeUpdateRemoveFromChatList(chatIds[0], make_object<chatListArchive>()));
+}
+
+TEST_F(PrivateChatTest, SendFailedAfterRemoval)
+{
+    loginWithOneContact();
+    takeLastNotifyMessage();
+    ASSERT_EQ(0, pluginInfo().send_im(connection, purpleUserName(0).c_str(), "Hello", PURPLE_MESSAGE_SEND));
+    auto text   = make_object<inputMessageText>();
+    text->text_ = makeFormattedText("Hello");
+    uint64_t sendId = tgl.verifyRequest(*makeSendMessage(chatIds[0], 0, nullptr, nullptr, nullptr, std::move(text)));
+
+    // The buddy is removed before Telegram refuses it: the refusal has no tab to be said in
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    PurpleBuddy *dup = purple_buddy_new(account, buddy->name, buddy->alias);
+    purple_blist_remove_buddy(buddy);
+    pluginInfo().remove_buddy(connection, dup, nullptr);
+    purple_buddy_destroy(dup);
+    prpl.discardEvents();
+    auto history                    = make_object<deleteChatHistory>();
+    history->chat_id_               = chatIds[0];
+    history->remove_from_chat_list_ = true;
+    auto files       = make_object<optimizeStorage>();
+    files->chat_ids_ = {chatIds[0]};
+    auto contacts       = make_object<removeContacts>();
+    contacts->user_ids_ = {userIds[0]};
+    tgl.verifyRequests({std::move(history), std::move(files), std::move(contacts)});
+    const std::string refused = "Failed to send message\nFailed to send message: code 400 (PEER_FLOOD). "
+                                "Telegram limits this account's messages to people who do not have it in their "
+                                "contacts, usually after complaints of spam. Its @SpamBot says why, and until when.\n";
+    tgl.reply(sendId, makeError(400, "PEER_FLOOD"));
+    EXPECT_EQ(refused, takeLastNotifyMessage());
+
+    // ...and so is one that comes later, as the message is refused once queued
+    tgl.update(makeUpdateMessageSendFailed(makeMessage(2, selfId, chatIds[0], true, 10001, makeTextMessage("Hello")),
+                                           1, 400, "PEER_FLOOD"));
+    EXPECT_EQ(refused, takeLastNotifyMessage());
+}
+
+// A blocked sender's messages are shown, which libpurple would drop: Telegram sends none of theirs
+// once they are blocked, so these were sent before, as when their chat's history is fetched
+TEST_F(PrivateChatTest, BlockedSender)
+{
+    loginWithOneContact();
+    account->perm_deny = PURPLE_PRIVACY_DENY_USERS;
+    purple_privacy_deny_add(account, purpleUserName(0).c_str(), TRUE);
+    prpl.discardEvents();
+
+    tgl.update(makeUpdateNewMessage(makeMessage(1, userIds[0], chatIds[0], false, 10001, makeTextMessage("Buy now"))));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Buy now", PURPLE_MESSAGE_RECV, 10001)
+    );
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+}
+
+// As are those of the chat's history, caught up with
+TEST_F(PrivateChatTest, BlockedSenderHistory)
+{
+    purple_account_set_string(account, ("last-message-chat" + std::to_string(chatIds[0])).c_str(), "1");
+    loginWithOneContact();
+    account->perm_deny = PURPLE_PRIVACY_DENY_USERS;
+    purple_privacy_deny_add(account, purpleUserName(0).c_str(), TRUE);
+    prpl.discardEvents();
+
+    tgl.update(makeUpdateChatLastMessage(chatIds[0], nullptr));
+    tgl.update(makeUpdateNewMessage(makeMessage(3, userIds[0], chatIds[0], false, 10003, makeTextMessage("Last call"))));
+    tgl.verifyRequest(getChatHistory(chatIds[0], 3, 0, 30, false));
+    std::vector<object_ptr<message>> history;
+    history.push_back(makeMessage(2, userIds[0], chatIds[0], false, 10002, makeTextMessage("Buy now")));
+    tgl.reply(makeMessages(std::move(history)));
+    tgl.verifyRequest(getChatHistory(chatIds[0], 2, 0, 30, false));
+    history.clear();
+    history.push_back(makeMessage(1, userIds[0], chatIds[0], false, 10001, makeTextMessage("Shown before")));
+    tgl.reply(makeMessages(std::move(history)));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Buy now",
+                               (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_DELAYED), 10002),
+        ConversationWriteEvent(purpleUserName(0), purpleUserName(0), "Last call", PURPLE_MESSAGE_RECV, 10003)
+    );
+    tgl.verifyRequest(viewMessages(chatIds[0], {2, 3}, nullptr, true));
+}
+
+// Pidgin told to take messages from no one, as it can be while the account is connected: a message
+// from someone blocked in no other way is dropped, as libpurple drops it
+TEST_F(PrivateChatTest, DroppedByPrivacyMode)
+{
+    loginWithOneContact();
+    account->perm_deny = PURPLE_PRIVACY_DENY_ALL;
+    prpl.discardEvents();
+
+    tgl.update(makeUpdateNewMessage(makeMessage(1, userIds[0], chatIds[0], false, 10001, makeTextMessage("Buy now"))));
+    // Its tab opened, but nothing written in it
+    prpl.verifyEvents(NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)));
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+    account->perm_deny = PURPLE_PRIVACY_DENY_USERS;
 }
 
 // TODO: test moving from main to archive or vice versa now that it's not atomic
@@ -2686,6 +2841,8 @@ TEST_F(PrivateChatTest, RichMessage)
 // A rich message's pictures are shown in it where they are, those still to come fetched
 TEST_F(PrivateChatTest, RichMessagePictures)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const int32_t date = 10001;
     purple_account_set_string(account, "media-size-threshold", "0");
     loginWithOneContact();
@@ -2726,6 +2883,8 @@ TEST_F(PrivateChatTest, RichMessagePictures)
 // until it is logged, here as the account goes
 TEST_F(PrivateChatTest, RichMessagePicturesHeldForLog)
 {
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
     const int32_t date = 10001;
     purple_account_set_string(account, "media-size-threshold", "0");
     setLogMarkersEnabled(true);
@@ -2762,6 +2921,116 @@ TEST_F(PrivateChatTest, RichMessagePicturesHeldForLog)
     pluginInfo().close(connection);
     std::string logged = "<!--tdlib-log-only--><img id=\"" + std::to_string(shown) +
                          "\"> [photo]<!--tdlib-message 1 " + std::to_string(date) + "--><!--/tdlib-log-only-->";
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), logged,
+                                             (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
+                                             date));
+    ASSERT_EQ(std::vector<std::string>{logged}, takeLoggedMessages());
+    ASSERT_EQ(0, getImageRefs(shown));
+}
+#endif
+
+#if TDLIB_API_RICH_MESSAGE && !defined(NoPidgin)
+// Pictures kept in the log while a message waits for its own, left out as it was shown: it is logged
+// with them
+TEST_F(PrivateChatTest, RichMessagePicturesKeptWhileHeld)
+{
+    purple_account_set_bool(account, "log-media", FALSE);
+    const int32_t date = 10001;
+    purple_account_set_string(account, "media-size-threshold", "0");
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    // In TDLib's folder: a file of the user's would be kept in the log in any case
+    TdlibFileCopy     copy(selfPhoneNumber, TEST_SOURCE_DIR "/test.webp");
+    const std::string &downloaded = copy.path();
+
+    auto collage = make_object<pageBlockCollage>();
+    for (bool here: {true, false}) {
+        auto photoBlock = make_object<pageBlockPhoto>();
+        photoBlock->photo_ = make_object<photo>();
+        photoBlock->photo_->sizes_.push_back(makePhotoSize(::makeFile(here ? 101 : 102, 10000,
+                                                                       here ? downloaded : ""),
+                                                           640, 480));
+        collage->blocks_.push_back(std::move(photoBlock));
+    }
+    auto rich = make_object<richMessage>();
+    rich->blocks_.push_back(std::move(collage));
+    auto content = make_object<messageRichMessage>();
+    content->message_ = std::move(rich);
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date, std::move(content))));
+    int         shown  = getLastImgstoreId();
+    std::string hidden = hideImagesFromLog("<img id=\"" + std::to_string(shown) + "\">");
+    ASSERT_EQ(0u, hidden.find("<!--tdlib-img "));
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ServGotImEvent(connection, purpleUserName(0), hidden + " [photo]<!--tdlib-message 1-->",
+                       (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date)
+    );
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(102, 1, 0, 0, true)
+    });
+    ASSERT_EQ(1, getImageRefs(shown));
+
+    takeLoggedMessages();
+    purple_account_set_bool(account, "log-media", TRUE);
+    pluginInfo().close(connection);
+    std::string logged = "<!--tdlib-log-only--><img id=\"" + std::to_string(shown) +
+                         "\"> [photo]<!--tdlib-message 1 " + std::to_string(date) + "--><!--/tdlib-log-only-->";
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), logged,
+                                             (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
+                                             date));
+    ASSERT_EQ(std::vector<std::string>{logged}, takeLoggedMessages());
+    ASSERT_EQ(0, getImageRefs(shown));
+}
+#endif
+
+#if TDLIB_API_RICH_MESSAGE && !defined(NoPidgin)
+// Pictures left out of the log while a message waits for its own: it is logged without them
+TEST_F(PrivateChatTest, RichMessagePicturesLeftOutWhileHeld)
+{
+    // Pictures in the log too, as they are written
+    purple_account_set_bool(account, "log-media", TRUE);
+    const int32_t date = 10001;
+    purple_account_set_string(account, "media-size-threshold", "0");
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    TdlibFileCopy     copy(selfPhoneNumber, TEST_SOURCE_DIR "/test.webp");
+    const std::string &downloaded = copy.path();
+
+    auto collage = make_object<pageBlockCollage>();
+    for (bool here: {true, false}) {
+        auto photoBlock = make_object<pageBlockPhoto>();
+        photoBlock->photo_ = make_object<photo>();
+        photoBlock->photo_->sizes_.push_back(makePhotoSize(::makeFile(here ? 101 : 102, 10000,
+                                                                       here ? downloaded : ""),
+                                                           640, 480));
+        collage->blocks_.push_back(std::move(photoBlock));
+    }
+    auto rich = make_object<richMessage>();
+    rich->blocks_.push_back(std::move(collage));
+    auto content = make_object<messageRichMessage>();
+    content->message_ = std::move(rich);
+    tgl.update(make_object<updateNewMessage>(makeMessage(1, userIds[0], chatIds[0], false, date, std::move(content))));
+    int shown = getLastImgstoreId();
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ServGotImEvent(connection, purpleUserName(0),
+                       "<img id=\"" + std::to_string(shown) + "\"> [photo]<!--tdlib-message 1-->",
+                       (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date)
+    );
+    tgl.verifyRequests({
+        make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
+        make_object<downloadFile>(102, 1, 0, 0, true)
+    });
+    ASSERT_EQ(1, getImageRefs(shown));
+
+    takeLoggedMessages();
+    purple_account_set_bool(account, "log-media", FALSE);
+    std::string hidden = hideImagesFromLog("<img id=\"" + std::to_string(shown) + "\">");
+    ASSERT_EQ(0u, hidden.find("<!--tdlib-img "));
+    pluginInfo().close(connection);
+    std::string logged = "<!--tdlib-log-only-->" + hidden + " [photo]<!--tdlib-message 1 " + std::to_string(date) +
+                         "--><!--/tdlib-log-only-->";
     prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0), logged,
                                              (PurpleMessageFlags)(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES),
                                              date));

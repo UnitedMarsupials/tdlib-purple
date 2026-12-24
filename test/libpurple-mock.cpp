@@ -1561,9 +1561,35 @@ void serv_got_chat_in(PurpleConnection *g, int id, const char *who,
     EVENT(ServGotChatEvent, g, id, who, message, flags, mtime);
 }
 
+// As libpurple's: whom the account's privacy lets through
+gboolean purple_privacy_check(PurpleAccount *account, const char *who)
+{
+    auto listed = [who](GSList *list) {
+        for (GSList *item = list; item; item = item->next)
+            if (!strcmp(static_cast<const char *>(item->data), who))
+                return true;
+        return false;
+    };
+    switch (account->perm_deny) {
+    case PURPLE_PRIVACY_DENY_ALL:
+        return FALSE;
+    case PURPLE_PRIVACY_ALLOW_USERS:
+        return listed(account->permit);
+    case PURPLE_PRIVACY_DENY_USERS:
+        return !listed(account->deny);
+    case PURPLE_PRIVACY_ALLOW_BUDDYLIST:
+        return purple_find_buddy(account, who) != nullptr;
+    default:
+        return TRUE;
+    }
+}
+
 void serv_got_im(PurpleConnection *gc, const char *who, const char *msg,
 				 PurpleMessageFlags flags, time_t mtime)
 {
+    // Dropped, as libpurple drops it, from whoever the account's privacy keeps out
+    if (!purple_privacy_check(gc->account, who))
+        return;
     if (purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, who, gc->account) == nullptr) {
         purple_conversation_new_impl(PURPLE_CONV_TYPE_IM, gc->account, who);
     }
@@ -2550,6 +2576,20 @@ void purple_signal_disconnect(void *, const char *signal,
                                               return (handler.signal == signal) && (handler.func == func);
                                           }),
                            g_signalHandlers.end());
+}
+
+void *purple_imgstore_get_handle()
+{
+    static int handle;
+    return &handle;
+}
+
+void deleteStoredImage(int id)
+{
+    PurpleStoredImage *image = purple_imgstore_find_by_id(id);
+    for (const SignalHandler &handler: std::vector<SignalHandler>(g_signalHandlers))
+        if (handler.signal == "image-deleting")
+            reinterpret_cast<void (*)(PurpleStoredImage *, void *)>(handler.func)(image, handler.data);
 }
 
 void *purple_blist_get_handle()

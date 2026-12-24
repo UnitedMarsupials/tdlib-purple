@@ -99,6 +99,7 @@ FRONT_END_FUNCTION(gdk_pixbuf_copy);
 FRONT_END_FUNCTION(g_signal_connect_object);
 FRONT_END_FUNCTION(gdk_pixbuf_new_from_file_at_scale);
 FRONT_END_FUNCTION(g_object_ref);
+FRONT_END_FUNCTION(g_object_ref_sink);
 FRONT_END_FUNCTION(gtk_text_buffer_place_cursor);
 FRONT_END_FUNCTION(gtk_text_buffer_delete);
 FRONT_END_FUNCTION(gtk_widget_create_pango_layout);
@@ -270,6 +271,8 @@ FRONT_END_FUNCTION(pidgin_conv_window_switch_gtkconv);
 FRONT_END_FUNCTION(gdk_window_get_state);
 FRONT_END_FUNCTION(gtk_text_view_get_visible_rect);
 FRONT_END_FUNCTION(gtk_window_is_active);
+FRONT_END_FUNCTION(gtk_window_present_with_time);
+FRONT_END_FUNCTION(gtk_get_current_event_time);
 
 static bool g_pidginUi = false;
 
@@ -282,6 +285,7 @@ struct MessageBeingWritten {
     bool                anew      = false; // the whole message, not a part coming later
     std::string         editNote;
     bool                markChanges = false; // its text, words added and removed marked
+    std::string         wordsBefore;         // of the version before, of a message written anew
     bool                bodyMarked = false;
     bool                extending  = false; // a part coming after the message was shown
     bool                hidden     = false; // past the end of what the tab shows, taken out once written
@@ -310,8 +314,10 @@ enum class MarkKind {
     Start,
     Body,
     End,
-    Buttons,  // the end of the lines of its buttons after the message, if it has them
-    Reactions // the end of the line of reactions after them, if it has one
+    Widgets,   // the end of the lines of widgets after the message, as of a poll, if it has them
+    Buttons,   // the end of the lines of its buttons after them, if it has them
+    Reactions, // the end of the line of reactions after them, if it has one
+    Notices    // the end of the lines telling of it after them, such as of an invitation in it
 };
 
 // The names of a message's marks all start so, followed by the kind and the message's id
@@ -323,13 +329,21 @@ static std::string getMarkName(MessageId messageId, MarkKind kind)
     const char *name = (kind == MarkKind::Start) ? "start-" :
                        (kind == MarkKind::Body)  ? "body-" :
                        (kind == MarkKind::End)   ? "end-" :
-                       (kind == MarkKind::Buttons) ? "buttons-" : "reactions-";
+                       (kind == MarkKind::Widgets) ? "widgets-" :
+                       (kind == MarkKind::Buttons) ? "buttons-" :
+                       (kind == MarkKind::Reactions) ? "reactions-" : "notices-";
     return MESSAGE_MARK_PREFIX + (name + std::to_string(messageId.value()));
 }
 
 static GtkTextMark *getMessageMark(GtkTextBuffer *buffer, MessageId messageId, MarkKind kind)
 {
     return p_gtk_text_buffer_get_mark(buffer, getMarkName(messageId, kind).c_str());
+}
+
+// At the start of a notice under a message, by what it tells of, which is told of once
+static std::string getNoticeMarkName(MessageId messageId, const std::string &key)
+{
+    return MESSAGE_MARK_PREFIX + ("notice-" + std::to_string(messageId.value())) + "-" + key;
 }
 
 // Moved to the latest of the message's marks of those kinds, where that is later
@@ -484,6 +498,24 @@ static std::string markEditedText(GtkIMHtml *imhtml, const GtkTextIter &body, co
     return formatEditedText(imhtml, *edited);
 }
 
+// The text of a message written anew, edited before, as an edit shown in its place would leave it
+static std::string formatEditedBefore(GtkIMHtml *imhtml, const char *html)
+{
+    if (!g_messageBeingWritten->markChanges)
+        return html + g_messageBeingWritten->editNote;
+    EditedText *edited = new EditedText;
+    edited->html     = html;
+    edited->editNote = g_messageBeingWritten->editNote;
+    // Kept with none known too, for the next edit to be marked against the text alone
+    edited->previous = g_messageBeingWritten->wordsBefore.empty()
+                       ? getHtmlWords(edited->html)
+                       : getWordsBefore(edited->html, g_messageBeingWritten->wordsBefore);
+    p_g_object_set_data_full(reinterpret_cast<GObject *>(imhtml->text_buffer),
+                             getEditedTextKey(g_messageBeingWritten->messageId).c_str(), edited,
+                             [](gpointer data) { delete static_cast<EditedText *>(data); });
+    return formatEditedText(imhtml, *edited) + edited->editNote;
+}
+
 // A part of the message written over its earlier version: the first replaces all of its text,
 // header aside; the next ones follow it
 static void replaceBody(PurpleConversation *conv, const char *html)
@@ -518,7 +550,9 @@ static gboolean displayingMessage(PurpleAccount *account, const char *, char **m
     std::string html = *message;
     bool        logOnly = takeLogOnly(html);
     bool        marked  = takeLogMarker(html);
-    if (takeEditMarkers(html) || marked || logOnly) {
+    // Its pictures, logged without them, shown
+    bool        images  = showHiddenImages(html);
+    if (takeEditMarkers(html) || marked || logOnly || images) {
         g_free(*message);
         *message = g_strdup(html.c_str());
     }
@@ -559,7 +593,8 @@ static gboolean displayingMessage(PurpleAccount *account, const char *, char **m
         GtkTextMark *start = getMessageMark(buffer, id, MarkKind::Start);
         if (g_messageBeingWritten->anew) {
             // What went with an earlier showing goes with this one instead
-            for (MarkKind kind: {MarkKind::Body, MarkKind::Buttons, MarkKind::Reactions}) {
+            for (MarkKind kind: {MarkKind::Body, MarkKind::Widgets, MarkKind::Buttons, MarkKind::Reactions,
+                                 MarkKind::Notices}) {
                 GtkTextMark *mark = getMessageMark(buffer, id, kind);
                 if (mark)
                     p_gtk_text_buffer_delete_mark(buffer, mark);
@@ -599,9 +634,11 @@ static gboolean displayingMessage(PurpleAccount *account, const char *, char **m
         return TRUE;
     }
     if (!g_messageBeingWritten->bodyMarked) {
-        gchar *marked = g_strconcat(BODY_MARKER, *message, nullptr);
+        GtkIMHtml  *imhtml = getIMHtml(conv);
+        std::string text   = (imhtml && !g_messageBeingWritten->editNote.empty())
+                             ? formatEditedBefore(imhtml, *message) : *message;
         g_free(*message);
-        *message = marked;
+        *message = g_strdup((BODY_MARKER + text).c_str());
     }
     return FALSE;
 }
@@ -910,6 +947,15 @@ MessageMarkScope::~MessageMarkScope()
     }
 }
 
+void MessageMarkScope::setEdited(const std::string &editNote, bool isText, const std::string &wordsBefore)
+{
+    if (m_active && !g_messageBeingWritten->replacing) {
+        g_messageBeingWritten->editNote    = editNote;
+        g_messageBeingWritten->markChanges = isText;
+        g_messageBeingWritten->wordsBefore = wordsBefore;
+    }
+}
+
 // Each reaction on a message's line is tagged as that reaction, for its tooltip
 static const char REACTION_TAG_PREFIX[] = "tdlib-reaction ";
 static void connectReactionTips(GtkIMHtml *imhtml);
@@ -921,37 +967,53 @@ static GtkTextTag *getReactionTag(GtkTextBuffer *buffer, const std::string &key)
     return tag ? tag : p_gtk_text_buffer_create_tag(buffer, name.c_str(), nullptr);
 }
 
-// The buttons go right after the message, the reactions after them; each from the end of what is
-// before it, to its own mark
-static void showMessageArea(PurpleConversation *conv, MessageId messageId, MarkKind kind,
-                            const std::vector<ShownReaction> &reactions)
+static bool isMessageShown(GtkTextBuffer *buffer, MessageId messageId);
+
+// Where the message's area of that kind begins: the end of the latest of what goes before it, its
+// text, its widgets and its buttons, in that order; false if the message is not in the tab, as
+// when Pidgin trimmed it, leaving its marks together
+static bool getAreaStart(GtkTextBuffer *buffer, MessageId messageId, MarkKind kind, GtkTextIter &start)
 {
-    GtkIMHtml     *imhtml  = getIMHtml(conv);
-    GtkTextBuffer *buffer  = imhtml ? imhtml->text_buffer : nullptr;
-    GtkTextMark   *endMark = buffer ? getMessageMark(buffer, messageId, MarkKind::End) : nullptr;
-    if (!endMark)
-        return;
-    GtkTextMark *buttonsMark = (kind == MarkKind::Reactions)
-                               ? getMessageMark(buffer, messageId, MarkKind::Buttons)
-                               : nullptr;
-    if (buttonsMark) {
-        GtkTextIter textEnd, buttonsEnd;
-        p_gtk_text_buffer_get_iter_at_mark(buffer, &textEnd, endMark);
-        p_gtk_text_buffer_get_iter_at_mark(buffer, &buttonsEnd, buttonsMark);
-        if (p_gtk_text_iter_compare(&textEnd, &buttonsEnd) < 0)
-            endMark = buttonsMark;
-    }
-    GtkTextIter  end, areaEnd;
+    GtkTextMark *endMark = buffer ? getMessageMark(buffer, messageId, MarkKind::End) : nullptr;
+    if (!endMark || !isMessageShown(buffer, messageId))
+        return false;
+    p_gtk_text_buffer_get_iter_at_mark(buffer, &start, endMark);
+    if (kind == MarkKind::Buttons)
+        extendToMarks(buffer, messageId, {MarkKind::Widgets}, start);
+    else if (kind == MarkKind::Reactions)
+        extendToMarks(buffer, messageId, {MarkKind::Widgets, MarkKind::Buttons}, start);
+    return true;
+}
+
+// What was in the message's area of that kind taken out; its start, where the new goes, in end
+static bool clearMessageArea(GtkIMHtml *imhtml, MessageId messageId, MarkKind kind, GtkTextIter &end)
+{
+    GtkTextBuffer *buffer = imhtml->text_buffer;
+    if (!getAreaStart(buffer, messageId, kind, end))
+        return false;
+    GtkTextIter  areaEnd;
     GtkTextMark *areaEndMark = getMessageMark(buffer, messageId, kind);
-    p_gtk_text_buffer_get_iter_at_mark(buffer, &end, endMark);
     if (areaEndMark) {
         p_gtk_text_buffer_get_iter_at_mark(buffer, &areaEnd, areaEndMark);
         if (p_gtk_text_iter_compare(&end, &areaEnd) < 0) {
             p_gtk_imhtml_delete(imhtml, &end, &areaEnd);
-            p_gtk_text_buffer_get_iter_at_mark(buffer, &end, endMark);
+            getAreaStart(buffer, messageId, kind, end);
         }
         p_gtk_text_buffer_delete_mark(buffer, areaEndMark);
     }
+    return true;
+}
+
+// The widgets go right after the message, the buttons after them, the reactions last; each from
+// the end of what is before it, to its own mark
+static void showMessageArea(PurpleConversation *conv, MessageId messageId, MarkKind kind,
+                            const std::vector<ShownReaction> &reactions)
+{
+    GtkIMHtml     *imhtml = getIMHtml(conv);
+    GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
+    GtkTextIter    end, areaEnd;
+    if (!buffer || !clearMessageArea(imhtml, messageId, kind, end))
+        return;
     // Right gravity only while the line goes in: kept so, at the end of the tab, the mark would go
     // past the next message too, which a change of reactions would then take away
     GtkTextMark *after = p_gtk_text_buffer_create_mark(buffer, nullptr, &end, FALSE);
@@ -988,6 +1050,89 @@ void showMessageReactions(PurpleConversation *conv, MessageId messageId, const s
 void showMessageButtons(PurpleConversation *conv, MessageId messageId, const std::vector<ShownReaction> &buttons)
 {
     showMessageArea(conv, messageId, MarkKind::Buttons, buttons);
+}
+
+static decltype(&gtk_text_buffer_create_child_anchor) g_createWidgetAnchor = nullptr;
+
+bool canShowMessageWidgets()
+{
+    return g_pidginUi && g_createWidgetAnchor;
+}
+
+static bool isAtBottom(GtkIMHtml *imhtml);
+
+bool showMessageWidgets(PurpleConversation *conv, MessageId messageId, const std::vector<void *> &widgets)
+{
+    GtkIMHtml     *imhtml = canShowMessageWidgets() ? getIMHtml(conv) : nullptr;
+    GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
+    bool           atEnd  = imhtml && isAtBottom(imhtml);
+    GtkTextIter    end;
+    if (!buffer || !clearMessageArea(imhtml, messageId, MarkKind::Widgets, end)) {
+        // Nowhere to go: let go of them
+        for (void *widget: widgets) {
+            p_g_object_ref_sink(widget);
+            p_g_object_unref(widget);
+        }
+        return false;
+    }
+    // Each on a line of its own, as buttons are; into the tab only, not the log
+    GtkTextMark *after = p_gtk_text_buffer_create_mark(buffer, nullptr, &end, FALSE);
+    for (void *widget: widgets) {
+        p_gtk_imhtml_insert_html_at_iter(imhtml, "<br>", GTK_IMHTML_NO_SCROLL, &end);
+        p_gtk_text_buffer_get_iter_at_mark(buffer, &end, after);
+        GtkTextChildAnchor *anchor = g_createWidgetAnchor(buffer, &end);
+        p_gtk_text_view_add_child_at_anchor(reinterpret_cast<GtkTextView *>(imhtml),
+                                            static_cast<GtkWidget *>(widget), anchor);
+        p_gtk_widget_show_all(static_cast<GtkWidget *>(widget));
+        p_gtk_text_buffer_get_iter_at_mark(buffer, &end, after);
+    }
+    p_gtk_text_buffer_create_mark(buffer, getMarkName(messageId, MarkKind::Widgets).c_str(), &end, TRUE);
+    p_gtk_text_buffer_delete_mark(buffer, after);
+    // Taken out and put back, they left the tab short of its end, where it was
+    if (atEnd) {
+        p_gtk_text_buffer_get_end_iter(buffer, &end);
+        GtkTextMark *last = p_gtk_text_buffer_create_mark(buffer, nullptr, &end, FALSE);
+        p_gtk_text_view_scroll_to_mark(reinterpret_cast<GtkTextView *>(imhtml), last, 0.0, FALSE, 0.0, 0.0);
+        p_gtk_text_buffer_delete_mark(buffer, last);
+    }
+    return true;
+}
+
+// As Pidgin writes a line of its own with the time given: the date too, unless it is of the last
+// twenty minutes, the time in small letters, the text in bold
+static std::string makeNoticeLine(time_t timestamp, const std::string &html)
+{
+    struct tm   local;
+    std::string when;
+    if (localtime_r(&timestamp, &local))
+        when = (time(nullptr) > timestamp + 20 * 60) ? purple_date_format_long(&local) : purple_time_format(&local);
+    return "<font size=\"2\">(" + when + ")</font><b> " + html + "</b>";
+}
+
+bool showMessageNotice(PurpleConversation *conv, MessageId messageId, time_t timestamp, const std::string &key,
+                       const std::string &html)
+{
+    GtkIMHtml     *imhtml = getIMHtml(conv);
+    GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
+    GtkTextIter    body, end;
+    // Not where Pidgin has trimmed its text away, leaving its marks together
+    if (!buffer || !getBody(buffer, messageId, body, end))
+        return false;
+    std::string noticeName = getNoticeMarkName(messageId, key);
+    if (p_gtk_text_buffer_get_mark(buffer, noticeName.c_str()))
+        return true;
+    extendToMarks(buffer, messageId, {MarkKind::Widgets, MarkKind::Buttons, MarkKind::Reactions, MarkKind::Notices},
+                  end);
+    // Right gravity while the line goes in, as for its reactions
+    GtkTextMark *after = p_gtk_text_buffer_create_mark(buffer, nullptr, &end, FALSE);
+    p_gtk_text_buffer_create_mark(buffer, noticeName.c_str(), &end, TRUE);
+    p_gtk_imhtml_insert_html_at_iter(imhtml, ("<br>" + makeNoticeLine(timestamp, html)).c_str(),
+                                     GTK_IMHTML_NO_SCROLL, &end);
+    GtkTextIter areaEnd;
+    p_gtk_text_buffer_get_iter_at_mark(buffer, &areaEnd, after);
+    setMark(buffer, getMarkName(messageId, MarkKind::Notices), areaEnd);
+    p_gtk_text_buffer_delete_mark(buffer, after);
+    return true;
 }
 
 bool canRedrawConversation(PurpleConversation *conv)
@@ -1085,8 +1230,6 @@ void appendTabLine(PurpleConversation *conv, const std::string &html, MessageId 
         setMark(buffer, getLoggedMarkName(messageId, MarkKind::End), where);
     }
 }
-
-static bool isAtBottom(GtkIMHtml *imhtml);
 
 void startProgress(PurpleConversation *conv, const std::string &html, bool atTop)
 {
@@ -2075,6 +2218,12 @@ static void connectPaste(gpointer plugin)
     }
     if (!g_dropHook)
         purple_debug_warning(config::pluginId, "Cannot take drops: some of GTK is not found\n");
+    // Kept apart, as the pasted files' thumbnails let go of it without the rest of theirs
+    if (LOOK_UP(gtk_text_buffer_create_child_anchor) && LOOK_UP(gtk_text_view_add_child_at_anchor) &&
+        LOOK_UP(g_object_ref_sink) && LOOK_UP(g_object_unref) && LOOK_UP(gtk_widget_show_all))
+        g_createWidgetAnchor = p_gtk_text_buffer_create_child_anchor;
+    else
+        purple_debug_warning(config::pluginId, "Cannot show polls in tabs: some of GTK is not found\n");
     if (!LOOK_UP(gtk_text_buffer_create_child_anchor) || !LOOK_UP(gtk_text_view_add_child_at_anchor) ||
         !LOOK_UP(gtk_text_iter_get_child_anchor) || !LOOK_UP(gtk_image_new_from_icon_name) ||
         !LOOK_UP(gtk_image_set_from_pixbuf) || !LOOK_UP(gdk_pixbuf_new_from_file_at_scale) ||
@@ -2481,9 +2630,11 @@ bool canMarkChanges(PurpleConversation *conv, MessageId messageId, bool &marked)
     GtkTextIter    body, end;
     EditedText    *edited = (buffer && getBody(buffer, messageId, body, end)) ? getEditedText(buffer, messageId)
                                                                             : nullptr;
-    if (edited)
-        marked = edited->marked;
-    return edited;
+    // With no words changed, as of only the formatting, or not known, there is nothing to mark
+    if (!edited || (edited->previous == getHtmlWords(edited->html)))
+        return false;
+    marked = edited->marked;
+    return true;
 }
 
 void setChangesMarked(PurpleConversation *conv, MessageId messageId, bool marked)
@@ -2523,12 +2674,24 @@ void removeMessage(PurpleConversation *conv, MessageId messageId)
     GtkTextIter from, to;
     p_gtk_text_buffer_get_iter_at_mark(buffer, &from, start);
     to = end;
-    extendToMarks(buffer, messageId, {MarkKind::Buttons, MarkKind::Reactions}, to);
+    extendToMarks(buffer, messageId, {MarkKind::Widgets, MarkKind::Buttons, MarkKind::Reactions, MarkKind::Notices}, to);
     // With the line break before it, which Pidgin put there for it
     if (p_gtk_text_iter_backward_char(&from) && (p_gtk_text_iter_get_char(&from) != '\n'))
         p_gtk_text_iter_forward_char(&from);
+    // Those of its notices too, each of which is told of once
+    std::vector<GtkTextMark *> notices;
+    std::string                noticePrefix = getNoticeMarkName(messageId, std::string());
+    for (GtkTextIter iter = from; p_gtk_text_iter_get_marks && p_gtk_text_mark_get_name &&
+                                  (p_gtk_text_iter_compare(&iter, &to) < 0);
+         p_gtk_text_iter_forward_char(&iter)) {
+        std::vector<GtkTextMark *> marks = getMarksAt(iter, noticePrefix.c_str());
+        notices.insert(notices.end(), marks.begin(), marks.end());
+    }
     p_gtk_imhtml_delete(imhtml, &from, &to);
-    for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End, MarkKind::Buttons, MarkKind::Reactions}) {
+    for (GtkTextMark *mark: notices)
+        p_gtk_text_buffer_delete_mark(buffer, mark);
+    for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End, MarkKind::Widgets, MarkKind::Buttons,
+                         MarkKind::Reactions, MarkKind::Notices}) {
         GtkTextMark *mark = getMessageMark(buffer, messageId, kind);
         if (mark)
             p_gtk_text_buffer_delete_mark(buffer, mark);
@@ -2559,7 +2722,27 @@ void renameMessageMarks(PurpleAccount *account, MessageId oldId, MessageId newId
         GtkTextBuffer      *buffer = (purple_conversation_get_account(conv) == account) ? getTextBuffer(conv) : nullptr;
         if (!buffer)
             continue;
-        for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End}) {
+        // Its notices' own, from its start on, so as to be found by the new id, each once still
+        GtkTextMark *start = getMessageMark(buffer, oldId, MarkKind::Start);
+        if (start && p_gtk_text_iter_get_marks && p_gtk_text_mark_get_name) {
+            std::string                oldPrefix = getNoticeMarkName(oldId, std::string());
+            std::vector<GtkTextMark *> notices;
+            GtkTextIter                iter;
+            p_gtk_text_buffer_get_iter_at_mark(buffer, &iter, start);
+            do {
+                std::vector<GtkTextMark *> marks = getMarksAt(iter, oldPrefix.c_str());
+                notices.insert(notices.end(), marks.begin(), marks.end());
+            } while (p_gtk_text_iter_forward_char(&iter));
+            for (GtkTextMark *mark: notices) {
+                std::string key = p_gtk_text_mark_get_name(mark) + oldPrefix.size();
+                GtkTextIter where;
+                p_gtk_text_buffer_get_iter_at_mark(buffer, &where, mark);
+                setMark(buffer, getNoticeMarkName(newId, key), where);
+                p_gtk_text_buffer_delete_mark(buffer, mark);
+            }
+        }
+        for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End, MarkKind::Widgets, MarkKind::Buttons,
+                             MarkKind::Reactions, MarkKind::Notices}) {
             GtkTextMark *mark = getMessageMark(buffer, oldId, kind);
             if (mark) {
                 GtkTextIter where;
@@ -2852,7 +3035,9 @@ static MessageId findMessageAt(GtkTextBuffer *buffer, const GtkTextIter &where)
         // Its text, its buttons or its reactions, whichever ends later: an edit's text goes in after
         // the end of reactions taken back, which is where the text ended
         GtkTextIter end = where;
-        extendToMarks(buffer, messageId, {MarkKind::Reactions, MarkKind::Buttons, MarkKind::End}, end);
+        extendToMarks(buffer, messageId,
+                      {MarkKind::Notices, MarkKind::Reactions, MarkKind::Buttons, MarkKind::Widgets, MarkKind::End},
+                      end);
         return (p_gtk_text_iter_compare(&where, &end) < 0) ? messageId : MessageId();
     } while (p_gtk_text_iter_backward_char(&iter));
     return MessageId();
@@ -5053,13 +5238,23 @@ static void infoTabSwitched(GtkNotebook *, gpointer, guint page, gpointer data)
         fillInfoTab(found->second, page);
 }
 
+// Brought up, as asked for by the click or key handled now, if it is: the window manager otherwise
+// takes a window that appears unasked for one stealing the focus, and leaves it under the others
+static void presentWindow(GtkWidget *window)
+{
+    if (LOOK_UP(gtk_window_present_with_time) && LOOK_UP(gtk_get_current_event_time))
+        p_gtk_window_present_with_time(reinterpret_cast<GtkWindow *>(window), p_gtk_get_current_event_time());
+    else
+        p_gtk_window_present(reinterpret_cast<GtkWindow *>(window));
+}
+
 InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, const std::vector<std::string> &tabs,
                              InfoTabChosen chosen, const std::string &iconPath)
 {
     auto open = g_infoWindows.find(key);
     if (open != g_infoWindows.end()) {
         if (open->second->window)
-            p_gtk_window_present(reinterpret_cast<GtkWindow *>(open->second->window));
+            presentWindow(open->second->window);
         return nullptr;
     }
     if (!canShowInfoWindows() || tabs.empty())
@@ -5110,6 +5305,7 @@ InfoWindowRef openInfoWindow(const std::string &key, const std::string &title, c
     p_g_signal_connect_data(window->notebook, "switch-page", G_CALLBACK(infoTabSwitched), new std::string(key),
                             deleteInfoWindowKey, GConnectFlags(0));
     p_gtk_widget_show_all(window->window);
+    presentWindow(window->window);
     fillInfoTab(window, 0);
     return window;
 }
@@ -5321,12 +5517,31 @@ MessageMarkScope::~MessageMarkScope()
 {
 }
 
+void MessageMarkScope::setEdited(const std::string &, bool, const std::string &)
+{
+}
+
 void showMessageReactions(PurpleConversation *, MessageId, const std::vector<ShownReaction> &)
 {
 }
 
 void showMessageButtons(PurpleConversation *, MessageId, const std::vector<ShownReaction> &)
 {
+}
+
+bool canShowMessageWidgets()
+{
+    return false;
+}
+
+bool showMessageWidgets(PurpleConversation *, MessageId, const std::vector<void *> &)
+{
+    return false;
+}
+
+bool showMessageNotice(PurpleConversation *, MessageId, time_t, const std::string &, const std::string &)
+{
+    return false;
 }
 
 void setReactionTipHandler(ReactionTipHandler)

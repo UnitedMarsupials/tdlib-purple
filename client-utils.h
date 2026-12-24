@@ -42,6 +42,27 @@ PurpleBlistNode    *findChatBlistNode(const TdAccountData &account, const td::td
 // Whether deleted messages stay in the chat's tab, struck out, rather than go: as chosen for its
 // entry in the contact list, if it has one and that was chosen, otherwise as the account has it
 bool                keepsDeletedMessages(PurpleAccount *account, PurpleBlistNode *node);
+// Whether pictures shown in the conversation are kept in Pidgin's log too, copied beside it, or left
+// to TDLib's cache: as the conversation's entry says, or else as the account does
+bool                logsMedia(PurpleAccount *account, PurpleBlistNode *node);
+void                setLogsMedia(PurpleBlistNode *node, bool keep);
+// A message's pictures as comments that name them, by their ids in the image store and the files
+// in TDLib's cache they were read from, which Pidgin's log saves no copies of; and back, for the
+// tab, which it is written into after it is logged
+std::string         hideImagesFromLog(const std::string &html);
+bool                showHiddenImages(std::string &html);
+// The file a picture in the image store was read from, for the log to name it by
+void                rememberImageFile(int imageId, const std::string &path);
+void                forgetImageFile(int imageId);
+// A picture still in the image store that was read, or converted, from the file; 0 if none is
+int                 findImageFile(const std::string &path);
+// Forgotten as the image store lets go of the picture; all of them as the plugin is unloaded
+void                hookImageFiles(PurplePlugin *plugin);
+void                forgetImageFiles();
+// The next picture named in a logged message, at or after from: where its comment begins and ends,
+// and its file, if the comment names one
+bool                findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end,
+                                    std::string &path);
 void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
 // Whether the pictures of the contact's or chat's messages are fetched unasked: as chosen for it,
 // or else as for the account, but for a stranger or a chat not joined, whose aren't
@@ -98,6 +119,8 @@ std::string getSenderDisplayName(const td::td_api::chat &chat, const TgMessageIn
 // front-end lets the plugin handle a scheme of its own, which Pidgin does; elsewhere, files are
 // linked to directly.
 constexpr const char *MESSAGE_LINK_SCHEME = "tdlib://";
+// The last part of a link to a live location's message, charting its way rather than opening a file
+constexpr const char *ROUTE_VARIANT = "route";
 // Whether a link a sender gave may be clicked: to the web, to Telegram, or to write or call;
 // not to a file, nor to a scheme of the plugin's own
 bool        isLinkSchemeAllowed(const std::string &url);
@@ -170,6 +193,14 @@ std::string markChanges(const std::string &previous, const std::string &html,
 // The words of the HTML as markChanges takes them, between spaces: its tags, links' addresses
 // among them, left out
 std::string getHtmlWords(const std::string &html);
+// Where a message's own text starts in what is shown or logged of it: past the quote of the message
+// it replies to, if any, which the versions an edit's notice gives are without
+size_t findOwnText(const std::string &html);
+// Whether any of it is hidden as a spoiler, its text the color of its background, also as Pidgin's
+// log writes that
+bool hasSpoiler(const std::string &html);
+// The words of an edited message's version before, under the quote it is shown with now, if any
+std::string getWordsBefore(const std::string &html, const std::string &ownWordsBefore);
 // Whether the link is a jump to a message, and to which
 bool        parseJumpLink(const char *link, std::string &accountName, ChatId &chatId,
                           MessageId &messageId);
@@ -266,5 +297,10 @@ std::string deriveKey(const std::string &password, const std::string &salt, unsi
 // Whether the file is an SQLite database in the clear: TDLib built with plain SQLite rather than
 // SQLCipher ignores the key given for it. An encrypted one starts with random bytes instead.
 bool isPlainSqliteFile(const std::string &path);
+
+// The library whose plain SQLite this process finds sqlite3_* in before SQLCipher's, which TDLib's
+// database is opened with, or empty if there is none: as libsoup's libsqlite3, loaded first, which
+// cannot read the encrypted database, and has TDLib destroy it
+std::string findForeignSqlite();
 
 #endif

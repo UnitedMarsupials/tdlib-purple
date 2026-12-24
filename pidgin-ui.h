@@ -68,6 +68,9 @@ public:
     ~MessageMarkScope();
     MessageMarkScope(const MessageMarkScope &) = delete;
     MessageMarkScope &operator=(const MessageMarkScope &) = delete;
+    // The message, written anew, was edited before, as one a tab is filled with: the note goes after
+    // its text, if it is text the change from the version before, if its words are known, marked
+    void setEdited(const std::string &editNote, bool isText, const std::string &wordsBefore);
 #ifndef NoPidgin
 private:
     bool m_active = false; // not if another scope is already in effect, or there is no Pidgin
@@ -165,6 +168,16 @@ void showMessageReactions(PurpleConversation *conv, MessageId messageId, const s
 // Likewise the lines of the message's buttons, between it and its reactions. Their keys go to the
 // same handlers.
 void showMessageButtons(PurpleConversation *conv, MessageId messageId, const std::vector<ShownReaction> &buttons);
+// Likewise GTK widgets, as a poll's, each on a line of its own, between the message and its buttons,
+// in place of those shown before; the tab's, they go with it, and are not logged. False, and the
+// widgets let go of, if the message is not in the tab, or there is no GTK to show them with.
+bool canShowMessageWidgets();
+bool showMessageWidgets(PurpleConversation *conv, MessageId messageId, const std::vector<void *> &widgets);
+// A line under a message, after its buttons and reactions, telling of something in it, such as an
+// invitation: written as Pidgin writes its own lines, with the message's time, once for each key,
+// and not logged. False where the tab does not show the message, or there is no tab of Pidgin's.
+bool showMessageNotice(PurpleConversation *conv, MessageId messageId, time_t timestamp, const std::string &key,
+                       const std::string &html);
 // Asked for the tooltip of a message's reaction under the pointer, plain text; false if none
 using ReactionTipHandler = bool (*)(PurpleConversation *conv, MessageId messageId, const std::string &key,
                                     std::string &tip);

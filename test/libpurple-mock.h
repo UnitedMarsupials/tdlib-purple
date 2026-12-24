@@ -14,6 +14,8 @@ extern "C" {
 void setFakeFileSize(const char *path, size_t size);
 void clearFakeFiles();
 int  getLastImgstoreId();
+// As libpurple tells of a picture its image store lets go of
+void deleteStoredImage(int id);
 // Of the image store's references to it, those the plugin took beyond the one it came with, less
 // those it gave up
 int  getImageRefs(int id);
