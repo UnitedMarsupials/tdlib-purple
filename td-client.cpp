@@ -333,6 +333,12 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
         break;
     }
 
+    case td::td_api::updateChatMessageAutoDeleteTime::ID: {
+        auto &timeUpdate = static_cast<const td::td_api::updateChatMessageAutoDeleteTime &>(update);
+        m_data.updateChatAutoDeleteTime(getChatId(timeUpdate), timeUpdate.message_auto_delete_time_);
+        break;
+    }
+
     case td::td_api::updateChatTitle::ID: {
         auto &chatTitleUpdate = static_cast<td::td_api::updateChatTitle &>(update);
         purple_debug_misc(config::pluginId, "Incoming update: update chat title for chat %" G_GINT64_FORMAT "\n",

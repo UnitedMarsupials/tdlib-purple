@@ -346,6 +346,25 @@ TEST(LoggedLines, Wiped)
     ASSERT_EQ(content, other);
 }
 
+TEST(LoggedLines, Senders)
+{
+    auto logged = [](const std::string &color, const std::string &marker) {
+        return "<span style=\"color: " + color + "\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>Ann:</b>"
+               "</span> Text" + marker + "<br>\n";
+    };
+    const std::string content = logged("#16569E", "<!--tdlib-message 5-->") + logged("#A82F2F", "<!--tdlib-message 7-->");
+    std::map<int64_t, bool> senders;
+    // An older log may have the one not here, but not one later than all here
+    EXPECT_TRUE(findLoggedSenders(content, {4, 5, 7}, senders));
+    EXPECT_EQ((std::map<int64_t, bool>{{5, true}, {7, false}}), senders);
+    senders.clear();
+    EXPECT_FALSE(findLoggedSenders(content, {8}, senders));
+    EXPECT_TRUE(senders.empty());
+    // Nothing older has ids where messages have none; a log of notices alone does not tell
+    EXPECT_FALSE(findLoggedSenders(logged("#A82F2F", ""), {5}, senders));
+    EXPECT_TRUE(findLoggedSenders("<span style=\"font-size: smaller\">(11:43:00)</span><b> Ann left</b><br>\n", {5}, senders));
+}
+
 TEST(MessageVersions, PictureFirst)
 {
     std::string link    = "tdlib-message://%2B1/5/1048576";

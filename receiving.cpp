@@ -4843,20 +4843,37 @@ static bool wipeLoggedMessage(TdAccountData &account, const td::td_api::chat &ch
                               time_t sentAt)
 {
     enum { BEFORE_SENT = 60 };
-    PurpleConversationType  type = PURPLE_CONV_TYPE_CHAT;
-    std::string             name;
-    const td::td_api::user *privateUser  = account.getUserByPrivateChat(chat);
-    SecretChatId            secretChatId = getSecretChatId(chat);
-    if (privateUser) {
-        type = PURPLE_CONV_TYPE_IM;
-        name = getPurpleBuddyName(*privateUser);
-    } else if (secretChatId.valid()) {
-        type = PURPLE_CONV_TYPE_IM;
-        name = getSecretChatBuddyName(secretChatId);
-    } else
-        name = getPurpleChatName(chat);
+    PurpleConversationType type;
+    std::string            name;
+    getChatConversationName(account, chat, type, name);
     return wipeLoggedMessage(account.purpleAccount, type, name.c_str(), (sentAt > BEFORE_SENT) ? sentAt - BEFORE_SENT : 0,
                              messageId, getJumpLinkAddress(account.purpleAccount, getId(chat), messageId)) > 0;
+}
+
+// Messages deleted that this session has not shown, as older ones are deleted from another client,
+// wiped from the log where the settings say so. Whose they were, only the log tells. Not where they
+// go by themselves, in time, nor more than are deleted by hand at once, as a chat's whole history is
+// cleared: the log is there to outlast those.
+static void wipeOlderMessages(TdAccountData &account, const td::td_api::chat &chat, const std::set<int64_t> &ids,
+                              size_t deletedAtOnce)
+{
+    enum { MAX_DELETED_BY_HAND = 100 }; // the most Telegram takes in a request
+    PurpleBlistNode *node = findChatBlistNode(account, chat);
+    bool wipesOwn    = wipesDeletedMessages(account.purpleAccount, node, true);
+    bool wipesOthers = wipesDeletedMessages(account.purpleAccount, node, false);
+    if (ids.empty() || (deletedAtOnce > MAX_DELETED_BY_HAND) || (chat.message_auto_delete_time_ != 0) ||
+        (!wipesOwn && !wipesOthers))
+        return;
+    PurpleConversationType type;
+    std::string            name;
+    getChatConversationName(account, chat, type, name);
+    time_t begun = 0;
+    for (const auto &sender: findLoggedSenders(account.purpleAccount, type, name.c_str(), ids, begun))
+        if (sender.second ? wipesOwn : wipesOthers) {
+            MessageId messageId = MessageId::fromString(std::to_string(sender.first).c_str());
+            wipeLoggedMessage(account, chat, messageId, begun);
+            wipeLiveTrack(account, getId(chat), messageId);
+        }
 }
 
 // Says the message is gone: who deleted it, if known, whether they sent it or someone else did
@@ -4961,12 +4978,15 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
     ChatId                      chatId = getChatId(update);
     const td::td_api::chat     *chat   = account.getChat(chatId);
     std::vector<DeletedMessage> deleted;
+    std::set<int64_t>           notShown;
 
     for (unsigned i = 0; i < update.message_ids_.size(); i++) {
         MessageId     messageId    = getMessageId(update, i);
         ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
-        if (!shownMessage)
+        if (!shownMessage) {
+            notShown.insert(messageId.value());
             continue;
+        }
         DeletedMessage message{messageId, shownMessage->timestamp, shownMessage->sender, shownMessage->outgoing,
                                shownMessage->deletedHere, shownMessage->edited};
         WipeChoice     wipe = shownMessage->wipe;
@@ -4999,6 +5019,8 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             deleted.push_back(std::move(message));
         }
     }
+    if (chat)
+        wipeOlderMessages(account, *chat, notShown, update.message_ids_.size());
     // Deleted from here, it was by us
     auto byUs = std::stable_partition(deleted.begin(), deleted.end(),
                                       [](const DeletedMessage &message) { return message.deletedHere; });

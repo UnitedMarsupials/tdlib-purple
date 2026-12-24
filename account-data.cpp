@@ -508,6 +508,13 @@ void TdAccountData::updateChatTitle(ChatId chatId, const std::string &title)
         it->second.chat->title_ = title;
 }
 
+void TdAccountData::updateChatAutoDeleteTime(ChatId chatId, int32_t seconds)
+{
+    auto it = m_chatInfo.find(chatId);
+    if (it != m_chatInfo.end())
+        it->second.chat->message_auto_delete_time_ = seconds;
+}
+
 void TdAccountData::updateChatPermissions(ChatId chatId,
                                           td::td_api::object_ptr<td::td_api::chatPermissions> permissions)
 {

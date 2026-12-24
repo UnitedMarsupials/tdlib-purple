@@ -230,6 +230,51 @@ TEST_F(MessageEditTest, DeletedWipedFromLog)
     g_free(path);
 }
 
+// Older ones deleted, not shown in this session, are wiped as whose they were in the log says; not where
+// messages go by themselves in time, nor as a whole history is cleared
+TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
+{
+    loginWithOneContact();
+    gchar *path   = g_build_filename(purple_user_dir(), "wiped-older.html", nullptr);
+    auto   logged = [](int64_t id, bool own, const std::string &text) {
+        return "<span style=\"color: " + std::string(own ? "#16569E" : "#A82F2F") + "\"><span style=\"font-size: smaller"
+               "\">(11:39:12)</span> <b>Ann:</b></span> " + text + "<!--tdlib-message " + std::to_string(id) + "--><br>\n";
+    };
+    const std::string content = logged(1, true, "ours") + logged(2, false, "theirs") + logged(3, true, "kept");
+    auto deleteThem = [this, path, &content](std::vector<std::int64_t> &&ids) {
+        g_file_set_contents(path, content.data(), content.size(), nullptr);
+        auto deleted           = make_object<updateDeleteMessages>();
+        deleted->chat_id_      = chatIds[0];
+        deleted->message_ids_  = std::move(ids);
+        deleted->is_permanent_ = true;
+        tgl.update(std::move(deleted));
+        prpl.verifyNoEvents();
+        gchar *data = nullptr;
+        gsize  size = 0;
+        g_file_get_contents(path, &data, &size, nullptr);
+        std::string left(data ? data : "", size);
+        g_free(data);
+        return left;
+    };
+    setLogFile(path);
+    const std::string oursWiped = logged(1, true, "    ") + logged(2, false, "theirs") + logged(3, true, "kept");
+    EXPECT_EQ(oursWiped, deleteThem({1, 2}));
+
+    std::vector<std::int64_t> all;
+    for (std::int64_t id = 1; id <= 101; id++)
+        all.push_back(id);
+    EXPECT_EQ(content, deleteThem(std::move(all)));
+
+    auto timer                       = make_object<updateChatMessageAutoDeleteTime>();
+    timer->chat_id_                  = chatIds[0];
+    timer->message_auto_delete_time_ = 86400;
+    tgl.update(std::move(timer));
+    EXPECT_EQ(content, deleteThem({1, 2}));
+    setLogFile("");
+    remove(path);
+    g_free(path);
+}
+
 TEST_F(MessageEditTest, DeletedWhileFetchingEdit)
 {
     loginWithOneContact();
