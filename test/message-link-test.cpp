@@ -242,6 +242,36 @@ TEST_F(MessageLinkTest, DragAnimatedStickerDownloadedWithoutPicture)
     EXPECT_EQ(1, found);
 }
 
+namespace {
+
+using Said = std::vector<std::string>;
+
+// What would be said next to the link, in order; "gone" as it is taken off. Its record is shared, as
+// an opener that never ends would hold it past the test.
+class RecordedProgress: public LinkProgress {
+public:
+    explicit RecordedProgress(const std::shared_ptr<Said> &said) : m_said(said) {}
+    ~RecordedProgress() override { m_said->push_back("gone"); }
+    void say(const std::string &text) override { m_said->push_back(text); }
+    void finish(const std::string &text) override { m_said->push_back("finished: " + text); }
+
+private:
+    std::shared_ptr<Said> m_said;
+};
+
+// Until the opener has ended and been told of, or 5 seconds
+void waitForOpener()
+{
+    unsigned ended = getOpenersEnded();
+    for (int i = 0; (i < 500) && (getOpenersEnded() == ended); i++) {
+        g_main_context_iteration(nullptr, FALSE);
+        g_usleep(10000);
+    }
+    EXPECT_NE(ended, getOpenersEnded());
+}
+
+} // namespace
+
 // The desktop's opener failing, as xdg-open does with nothing to open the file with, is told where
 // the link was clicked, with what it said; another click tries again
 TEST_F(MessageLinkTest, OpenerFailed)
@@ -251,15 +281,6 @@ TEST_F(MessageLinkTest, OpenerFailed)
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
     prpl.discardEvents();
 
-    // Until the opener has ended and been told of, or 5 seconds
-    auto waitForOpener = []() {
-        unsigned ended = getOpenersEnded();
-        for (int i = 0; (i < 500) && (getOpenersEnded() == ended); i++) {
-            g_main_context_iteration(nullptr, FALSE);
-            g_usleep(10000);
-        }
-        EXPECT_NE(ended, getOpenersEnded());
-    };
     setFileOpener(TEST_SOURCE_DIR "/failing-opener.sh");
     for (int click = 0; click < 2; click++) {
         tgprpl_open_message_link(link().c_str());
@@ -285,55 +306,31 @@ TEST_F(MessageLinkTest, OpenerFailed)
     setFileOpener("");
 }
 
-namespace {
-
-// What would be said next to the link, in order; "gone" as it is taken off
-class RecordedProgress: public LinkProgress {
-public:
-    explicit RecordedProgress(std::vector<std::string> &said) : m_said(said) {}
-    ~RecordedProgress() override { m_said.push_back("gone"); }
-    void say(const std::string &text) override { m_said.push_back(text); }
-    void finish(const std::string &text) override { m_said.push_back("finished: " + text); }
-
-private:
-    std::vector<std::string> &m_said;
-};
-
-} // namespace
-
 // What becomes of a file whose link was clicked is said next to it, rather than on a line of its own
 TEST_F(MessageLinkTest, ProgressSaid)
 {
-    using Said = std::vector<std::string>;
     purple_account_set_string(account, "media-size-threshold", "0.5");
     loginWithOneContact();
-    tgl.update(make_object<updateNewMessage>(makeDocumentMessage(655360, "", false)));
+    tgl.update(makeUpdateNewMessage(makeDocumentMessage(655360, "", false)));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
     prpl.discardEvents();
 
-    Said said, saidAgain;
-    auto click = [this](Said &where) {
+    auto said      = std::make_shared<Said>();
+    auto saidAgain = std::make_shared<Said>();
+    auto click     = [this](const std::shared_ptr<Said> &where) {
         tgprpl_open_message_link(link().c_str(), std::make_shared<RecordedProgress>(where));
-    };
-    auto waitForOpener = []() {
-        unsigned ended = getOpenersEnded();
-        for (int i = 0; (i < 500) && (getOpenersEnded() == ended); i++) {
-            g_main_context_iteration(nullptr, FALSE);
-            g_usleep(10000);
-        }
-        EXPECT_NE(ended, getOpenersEnded());
     };
 
     // Not downloaded for a reason, which is told as before
     click(said);
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
-    EXPECT_EQ(Said(), said);
+    EXPECT_EQ(Said(), *said);
     tgl.reply(makeDocumentMessage(655360, "", false));
     tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
-    EXPECT_EQ(Said({"Downloading…"}), said);
+    EXPECT_EQ(Said({"Downloading…"}), *said);
     prpl.verifyNoEvents();
     tgl.reply(makeError(400, "FILE_REFERENCE_EXPIRED"));
-    EXPECT_EQ(Said({"Downloading…", "gone"}), said);
+    EXPECT_EQ(Said({"Downloading…", "gone"}), *said);
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         "Could not open video.mp4 [video/mp4]: code 400 (FILE_REFERENCE_EXPIRED)", PURPLE_MESSAGE_SYSTEM, 0
@@ -341,18 +338,18 @@ TEST_F(MessageLinkTest, ProgressSaid)
 
     // Downloaded, and opened; clicked again meanwhile, nothing more is said
     setFileOpener("true");
-    said.clear();
+    said->clear();
     click(said);
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
     tgl.reply(makeDocumentMessage(655360, "", false));
     tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
     click(saidAgain);
     tgl.verifyNoRequests();
-    EXPECT_EQ(Said({"gone"}), saidAgain);
+    EXPECT_EQ(Said({"gone"}), *saidAgain);
     tgl.reply(makeFile(655360, "/path/video.mp4", true));
-    EXPECT_EQ(Said({"Downloading…", "Launching the viewer…"}), said);
+    EXPECT_EQ(Said({"Downloading…", "Launching the viewer…"}), *said);
     waitForOpener();
-    EXPECT_EQ(Said({"Downloading…", "Launching the viewer…", "finished: Handed to the viewer", "gone"}), said);
+    EXPECT_EQ(Said({"Downloading…", "Launching the viewer…", "finished: Handed to the viewer", "gone"}), *said);
     prpl.verifyNoEvents();
     setFileOpener("");
 }
@@ -362,21 +359,17 @@ TEST_F(MessageLinkTest, ProgressSaid)
 TEST_F(MessageLinkTest, ProgressOpenerFailed)
 {
     loginWithOneContact();
-    tgl.update(make_object<updateNewMessage>(makeDocumentMessage(10000, "/path/video.mp4", true)));
+    tgl.update(makeUpdateNewMessage(makeDocumentMessage(10000, "/path/video.mp4", true)));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
     prpl.discardEvents();
 
-    std::vector<std::string> said;
+    auto said = std::make_shared<Said>();
     setFileOpener(TEST_SOURCE_DIR "/failing-opener.sh");
     tgprpl_open_message_link(link().c_str(), std::make_shared<RecordedProgress>(said));
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
     tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
-    unsigned ended = getOpenersEnded();
-    for (int i = 0; (i < 500) && (getOpenersEnded() == ended); i++) {
-        g_main_context_iteration(nullptr, FALSE);
-        g_usleep(10000);
-    }
-    EXPECT_EQ(std::vector<std::string>({"Launching the viewer…", "gone"}), said);
+    waitForOpener();
+    EXPECT_EQ(Said({"Launching the viewer…", "gone"}), *said);
     prpl.verifyEvents(ConversationWriteEvent(
         purpleUserName(0), purpleUserName(0),
         "Could not open video.mp4 [video/mp4]: " TEST_SOURCE_DIR "/failing-opener.sh failed with exit code 3: "
@@ -2226,12 +2219,12 @@ TEST_F(MessageLinkTest, ProfilePhotos)
     prpl.verifyEvents(NotifyUriEvent("file:///path/big.jpg"));
 
     // The same said next to its link; with no opener to tell how it ended, nothing at the end
-    std::vector<std::string> said;
+    auto said = std::make_shared<Said>();
     tgprpl_open_message_link(photoLink.c_str(), std::make_shared<RecordedProgress>(said));
     tgl.verifyRequest(downloadFile(bigId, 32, 0, 0, true));
-    EXPECT_EQ(std::vector<std::string>({"Downloading…"}), said);
+    EXPECT_EQ(Said({"Downloading…"}), *said);
     tgl.reply(::makeFile(bigId, 100000, "/path/big.jpg"));
-    EXPECT_EQ(std::vector<std::string>({"Downloading…", "Launching the viewer…", "gone"}), said);
+    EXPECT_EQ(Said({"Downloading…", "Launching the viewer…", "gone"}), *said);
     prpl.verifyEvents(NotifyUriEvent("file:///path/big.jpg"));
 
     // An earlier one, found in the list as it is now; TDLib has it already

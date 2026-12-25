@@ -88,6 +88,18 @@ static bool findLinkEnd(const Said &said, GtkTextBuffer *buffer, GtkTextIter &wh
     return p_gtk_text_iter_forward_to_tag_toggle(&where, sameUrlTag);
 }
 
+// Whether it is in the text still, rather than gone with what was around it, its marks left together
+static bool isDrawn(const Said &said)
+{
+    if (!said.imhtml || !said.start)
+        return false;
+    GtkTextBuffer *buffer = static_cast<GtkIMHtml *>(said.imhtml)->text_buffer;
+    GtkTextIter    start, end;
+    p_gtk_text_buffer_get_iter_at_mark(buffer, &start, said.start);
+    p_gtk_text_buffer_get_iter_at_mark(buffer, &end, said.end);
+    return p_gtk_text_iter_compare(&start, &end) < 0;
+}
+
 // False if it was not there: not said yet, or gone with its message, written anew meanwhile
 static bool takeOff(Said &said, GtkTextIter &where)
 {
@@ -96,9 +108,9 @@ static bool takeOff(Said &said, GtkTextIter &where)
     GtkIMHtml     *imhtml = static_cast<GtkIMHtml *>(said.imhtml);
     GtkTextBuffer *buffer = imhtml->text_buffer;
     GtkTextIter    end;
+    bool           there  = isDrawn(said);
     p_gtk_text_buffer_get_iter_at_mark(buffer, &where, said.start);
     p_gtk_text_buffer_get_iter_at_mark(buffer, &end, said.end);
-    bool there = p_gtk_text_iter_compare(&where, &end) < 0;
     if (there) {
         p_gtk_imhtml_delete(imhtml, &where, &end);
         p_gtk_text_buffer_get_iter_at_mark(buffer, &where, said.end);
@@ -163,7 +175,7 @@ static gboolean turn(gpointer)
             continue;
         }
         // The last word is drawn but once, unless hidden or gone since
-        if (!said.text.empty() && (said.step >= TURNS_BEFORE_SHOWN) && (!said.finished || !said.start))
+        if (!said.text.empty() && (said.step >= TURNS_BEFORE_SHOWN) && (!said.finished || !isDrawn(said)))
             draw(said);
         ++it;
     }
