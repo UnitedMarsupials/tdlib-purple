@@ -2805,45 +2805,39 @@ MessageMarks findMessageMarks(PurpleConversation *conv, MessageId messageId)
     return marks;
 }
 
-void renameMessageMarks(PurpleAccount *account, MessageId oldId, MessageId newId)
+void renameMessageMarks(PurpleConversation *conv, MessageId oldId, MessageId newId)
 {
-    if (!g_pidginUi)
+    // Only in the message's own tab: one being sent in another chat may have the same id
+    GtkTextBuffer *buffer = (g_pidginUi && conv) ? getTextBuffer(conv) : nullptr;
+    if (!buffer)
         return;
-    // The message's conversation is not looked for, lest it be opened again: a temporary id is
-    // not that of a message in another chat
-    for (GList *item = purple_get_conversations(); item; item = item->next) {
-        PurpleConversation *conv   = static_cast<PurpleConversation *>(item->data);
-        GtkTextBuffer      *buffer = (purple_conversation_get_account(conv) == account) ? getTextBuffer(conv) : nullptr;
-        if (!buffer)
-            continue;
-        // Its notices' own, from its start on, so as to be found by the new id, each once still
-        GtkTextMark *start = getMessageMark(buffer, oldId, MarkKind::Start);
-        if (start && p_gtk_text_iter_get_marks && p_gtk_text_mark_get_name) {
-            std::string                oldPrefix = getNoticeMarkName(oldId, std::string());
-            std::vector<GtkTextMark *> notices;
-            GtkTextIter                iter;
-            p_gtk_text_buffer_get_iter_at_mark(buffer, &iter, start);
-            do {
-                std::vector<GtkTextMark *> marks = getMarksAt(iter, oldPrefix.c_str());
-                notices.insert(notices.end(), marks.begin(), marks.end());
-            } while (p_gtk_text_iter_forward_char(&iter));
-            for (GtkTextMark *mark: notices) {
-                std::string key = p_gtk_text_mark_get_name(mark) + oldPrefix.size();
-                GtkTextIter where;
-                p_gtk_text_buffer_get_iter_at_mark(buffer, &where, mark);
-                setMark(buffer, getNoticeMarkName(newId, key), where);
-                p_gtk_text_buffer_delete_mark(buffer, mark);
-            }
+    // Its notices' own, from its start on, so as to be found by the new id, each once still
+    GtkTextMark *start = getMessageMark(buffer, oldId, MarkKind::Start);
+    if (start && p_gtk_text_iter_get_marks && p_gtk_text_mark_get_name) {
+        std::string                oldPrefix = getNoticeMarkName(oldId, std::string());
+        std::vector<GtkTextMark *> notices;
+        GtkTextIter                iter;
+        p_gtk_text_buffer_get_iter_at_mark(buffer, &iter, start);
+        do {
+            std::vector<GtkTextMark *> marks = getMarksAt(iter, oldPrefix.c_str());
+            notices.insert(notices.end(), marks.begin(), marks.end());
+        } while (p_gtk_text_iter_forward_char(&iter));
+        for (GtkTextMark *mark: notices) {
+            std::string key = p_gtk_text_mark_get_name(mark) + oldPrefix.size();
+            GtkTextIter where;
+            p_gtk_text_buffer_get_iter_at_mark(buffer, &where, mark);
+            setMark(buffer, getNoticeMarkName(newId, key), where);
+            p_gtk_text_buffer_delete_mark(buffer, mark);
         }
-        for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End, MarkKind::Widgets, MarkKind::Buttons,
-                             MarkKind::Reactions, MarkKind::Notices}) {
-            GtkTextMark *mark = getMessageMark(buffer, oldId, kind);
-            if (mark) {
-                GtkTextIter where;
-                p_gtk_text_buffer_get_iter_at_mark(buffer, &where, mark);
-                setMark(buffer, getMarkName(newId, kind), where);
-                p_gtk_text_buffer_delete_mark(buffer, mark);
-            }
+    }
+    for (MarkKind kind: {MarkKind::Start, MarkKind::Body, MarkKind::End, MarkKind::Widgets, MarkKind::Buttons,
+                         MarkKind::Reactions, MarkKind::Notices}) {
+        GtkTextMark *mark = getMessageMark(buffer, oldId, kind);
+        if (mark) {
+            GtkTextIter where;
+            p_gtk_text_buffer_get_iter_at_mark(buffer, &where, mark);
+            setMark(buffer, getMarkName(newId, kind), where);
+            p_gtk_text_buffer_delete_mark(buffer, mark);
         }
     }
 }
@@ -5808,7 +5802,7 @@ MessageMarks findMessageMarks(PurpleConversation *, MessageId)
     return MessageMarks();
 }
 
-void renameMessageMarks(PurpleAccount *, MessageId, MessageId)
+void renameMessageMarks(PurpleConversation *, MessageId, MessageId)
 {
 }
 

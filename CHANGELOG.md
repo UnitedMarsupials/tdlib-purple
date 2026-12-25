@@ -40,6 +40,7 @@
 - **In Pidgin, a message whose caption was edited keeps its "edited" after its picture is fetched again.** An edit of a picture's caption may give it a new file, which the message is shown again with once fetched, over itself; that was taken for a message only now getting its picture, and lost its "edited", now the way to its versions too.
 - **A message that cannot be sent because of complaints about the account, or because it is frozen, says so in words, and where to turn: "Telegram limits this account's messages to people who do not have it in their contacts, usually after complaints of spam. Its @SpamBot says why, and until when.", or "This account is frozen: Telegram lets it read, but not send. Telegram's @SpamBot takes appeals."** Only Telegram's code for it, `PEER_FLOOD` or `FROZEN_METHOD_INVALID`, was shown.
 - **A message refused by Telegram after its buddy was deleted is said to have failed, in a notice, as "Failed to send message: …".** Its chat was gone by then, so the refusal had nowhere to be shown, and was dropped.
+- **In Pidgin, a message being sent is no longer mixed up with one being sent at the same time in another chat.** Until Telegram gives them their own numbers, messages in two chats can have the same one: when the first was sent, the other was renumbered with it, and its reactions, edits and votes no longer found it.
 
 ## 0.9.8 (2026-12-14)
 

@@ -214,8 +214,8 @@ void defaultToCancel();
 // Where the message is in the conversation's tab, if it is there
 MessageMarks findMessageMarks(PurpleConversation *conv, MessageId messageId);
 
-// A message being sent gets a new id once it is: its marks are renamed with it
-void renameMessageMarks(PurpleAccount *account, MessageId oldId, MessageId newId);
+// A message being sent gets a new id once it is: its marks in the conversation's tab are renamed with it
+void renameMessageMarks(PurpleConversation *conv, MessageId oldId, MessageId newId);
 
 // Scrolls the tab's text to the message and selects it; false if it is not there
 bool scrollToMessage(PidginIMHtml *imhtml, MessageId messageId);
