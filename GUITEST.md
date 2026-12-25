@@ -1022,8 +1022,11 @@ someone who is in the group already; and a @username.
 
 Type a contact's name in another case, or part of it, that only they go by.
 
-* The list asks "No one goes by "<typed>" exactly: add this one?", with the one contact in it;
-  nobody is added until it is picked. Their exact name, number or @username adds them at once.
+* The list asks "No contact is saved as "<typed>" exactly: add this one?", with the one contact in
+  it; nobody is added until it is picked. Their exact name, number or @username adds them at once.
+* It asks the same of someone who is not a contact, typed by the very name they go by, or by their
+  username without its @. Take one the account knows, as from a private chat with them, whose name
+  nobody else has: a stranger is not found by name.
 
 ### G7. Invitations
 

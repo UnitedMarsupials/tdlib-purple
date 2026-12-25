@@ -26,8 +26,8 @@ void chooseInvitees(PurpleAccount *account, const std::string &groupName, const 
     // TRANSLATOR: Dialog title, argument is the group's name
     std::string title = formatMessage(_("Add to {}"), groupName);
     std::string prompt = (found.size() == 1) ?
-                         // TRANSLATOR: Dialog text, over the one person found by a name like what was typed, to add to a group. Argument is what was typed.
-                         formatMessage(_("No one goes by \"{}\" exactly: add this one?"), typed) :
+                         // TRANSLATOR: Dialog text, over the one person found by what was typed, but not a contact saved by that name, to add to a group. Argument is what was typed.
+                         formatMessage(_("No contact is saved as \"{}\" exactly: add this one?"), typed) :
                          // TRANSLATOR: Dialog text, over a list of people found by what was typed as a name, to add to a group. Argument is what was typed.
                          formatMessage(_("More than one person goes by \"{}\": whom to add?"), typed);
     if (chooseFromList(title, prompt, items, [chosen](const std::vector<int> &indices) {
@@ -40,8 +40,8 @@ void chooseInvitees(PurpleAccount *account, const std::string &groupName, const 
         }))
         return;
     refused((found.size() == 1) ?
-            // TRANSLATOR: Error message, argument is a name nobody goes by exactly, though one by a name like it
-            formatMessage(_("No user known with exactly the name '{}'"), typed) :
+            // TRANSLATOR: Error message, argument is a name no contact is saved by, though someone was found by it, or by a name like it
+            formatMessage(_("No contact is saved with exactly the name '{}'"), typed) :
             // TRANSLATOR: Error message, argument is a name several people go by
             formatMessage(_("More than one user known with name '{}'"), typed));
 }
