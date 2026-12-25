@@ -333,6 +333,12 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
         break;
     }
 
+    case td::td_api::updateChatMessageAutoDeleteTime::ID: {
+        auto &timeUpdate = static_cast<const td::td_api::updateChatMessageAutoDeleteTime &>(update);
+        m_data.updateChatAutoDeleteTime(getChatId(timeUpdate), timeUpdate.message_auto_delete_time_);
+        break;
+    }
+
     case td::td_api::updateChatTitle::ID: {
         auto &chatTitleUpdate = static_cast<td::td_api::updateChatTitle &>(update);
         purple_debug_misc(config::pluginId, "Incoming update: update chat title for chat %" G_GINT64_FORMAT "\n",
@@ -3255,10 +3261,9 @@ void PurpleTdClient::askDeleteMessage(ChatId chatId, MessageId messageId, bool f
         return;
     }
     // Ticked as the chat's setting has it, for whoever sent the message
-    const td::td_api::chat *chat  = m_data.getChat(chatId);
-    const ShownMessage     *shown = m_data.findShownMessage(chatId, messageId);
+    const td::td_api::chat *chat = m_data.getChat(chatId);
     bool wipe = wipesDeletedMessages(m_data.purpleAccount, chat ? findChatBlistNode(m_data, *chat) : nullptr,
-                                     shown && shown->outgoing);
+                                     !chat || isOwnMessage(m_data, *chat, messageId));
     PurpleRequestFields     *fields = purple_request_fields_new();
     PurpleRequestFieldGroup *group  = purple_request_field_group_new(nullptr);
     // TRANSLATOR: Message deletion dialog, check box: the message's text is overwritten with blanks in Pidgin's log too, once deleted.
@@ -3279,20 +3284,11 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
     request->message_ids_.push_back(messageId.value());
     request->revoke_ = forAll;
     // The deletion comes back as an update, as from any other client, but its notice names us
-    ShownMessage *shownMessage = m_data.findShownMessage(chatId, messageId);
-    unsigned      deletion     = ++m_deletions;
-    if (shownMessage) {
-        shownMessage->deletedHere = deletion;
-        shownMessage->wipe        = wipe;
-    }
+    unsigned deletion = m_data.addDeletionHere(chatId, messageId, wipe);
     m_transceiver.sendQuery(std::move(request), [this, chatId, messageId, deletion](uint64_t, TdObjectPtr object) {
         if (!object || (object->get_id() != td::td_api::ok::ID)) {
             // Not deleted after all: if it is later, it is not by us, unless asked for again since
-            ShownMessage *shownMessage = m_data.findShownMessage(chatId, messageId);
-            if (shownMessage && (shownMessage->deletedHere == deletion)) {
-                shownMessage->deletedHere = 0;
-                shownMessage->wipe        = WipeChoice::AsSet;
-            }
+            m_data.removeDeletionHere(chatId, messageId, deletion);
             // TRANSLATOR: In-chat error, after a message was deleted from its menu; followed by the reason.
             reportMenuError(chatId, _("Cannot delete the message"), object);
         }

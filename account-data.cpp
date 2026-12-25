@@ -510,6 +510,13 @@ void TdAccountData::updateChatTitle(ChatId chatId, const std::string &title)
         it->second.chat->title_ = title;
 }
 
+void TdAccountData::updateChatAutoDeleteTime(ChatId chatId, int32_t seconds)
+{
+    auto it = m_chatInfo.find(chatId);
+    if (it != m_chatInfo.end())
+        it->second.chat->message_auto_delete_time_ = seconds;
+}
+
 void TdAccountData::updateChatPermissions(ChatId chatId,
                                           td::td_api::object_ptr<td::td_api::chatPermissions> permissions)
 {
@@ -1261,6 +1268,38 @@ void TdAccountData::renameShownMessage(ChatId chatId, MessageId oldId, MessageId
 void TdAccountData::addUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &&sent)
 {
     m_unloggedSent[ShownMessageKey(chatId, messageId)] = std::move(sent);
+}
+
+unsigned TdAccountData::addDeletionHere(ChatId chatId, MessageId messageId, WipeChoice wipe)
+{
+    DeletionHere &deletion = m_deletionsHere[ShownMessageKey(chatId, messageId)];
+    deletion.number = ++m_lastDeletionHere;
+    deletion.wipe   = wipe;
+    return deletion.number;
+}
+
+void TdAccountData::removeDeletionHere(ChatId chatId, MessageId messageId, unsigned number)
+{
+    auto it = m_deletionsHere.find(ShownMessageKey(chatId, messageId));
+    if ((it != m_deletionsHere.end()) && (it->second.number == number))
+        m_deletionsHere.erase(it);
+}
+
+DeletionHere TdAccountData::extractDeletionHere(ChatId chatId, MessageId messageId)
+{
+    DeletionHere deletion;
+    auto         it = m_deletionsHere.find(ShownMessageKey(chatId, messageId));
+    if (it != m_deletionsHere.end()) {
+        deletion = it->second;
+        m_deletionsHere.erase(it);
+    }
+    return deletion;
+}
+
+const UnloggedSent *TdAccountData::findUnloggedSent(ChatId chatId, MessageId messageId) const
+{
+    auto it = m_unloggedSent.find(ShownMessageKey(chatId, messageId));
+    return (it == m_unloggedSent.end()) ? nullptr : &it->second;
 }
 
 bool TdAccountData::extractUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &sent)

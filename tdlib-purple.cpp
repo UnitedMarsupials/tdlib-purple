@@ -290,6 +290,11 @@ static void toggleWipeOwn(PurpleBlistNode *node, gpointer)
     setWipesDeletedMessages(node, true, !wipesDeletedMessages(getBlistNodeAccount(node), node, true));
 }
 
+static void toggleWipeElsewhere(PurpleBlistNode *node, gpointer)
+{
+    setWipesDeletedElsewhere(node, !wipesDeletedElsewhere(getBlistNodeAccount(node), node));
+}
+
 static void toggleWipeOthers(PurpleBlistNode *node, gpointer)
 {
     setWipesDeletedMessages(node, false, !wipesDeletedMessages(getBlistNodeAccount(node), node, false));
@@ -303,6 +308,20 @@ static PurpleMenuAction *makeWipeOwnAction(PurpleBlistNode *node, PurpleAccount 
                                   // TRANSLATOR: Contact and conversation menu item, while our messages deleted in the conversation stay in Pidgin's log. It has them overwritten with blanks there from now on.
                                   _("Wipe my deleted messages from the log"),
                                   PURPLE_CALLBACK(toggleWipeOwn), nullptr, nullptr);
+}
+
+// For our messages, wiped or not, and, where they are, whether so if deleted elsewhere
+static GList *addWipeOwnActions(GList *menu, PurpleBlistNode *node, PurpleAccount *account)
+{
+    menu = g_list_append(menu, makeWipeOwnAction(node, account));
+    if (!wipesDeletedMessages(account, node, true))
+        return menu;
+    return g_list_append(menu, purple_menu_action_new(wipesDeletedElsewhere(account, node) ?
+                                  // TRANSLATOR: Contact and conversation menu item, while our messages deleted on another device are overwritten with blanks in Pidgin's log, as those deleted in Pidgin are. It has them kept there from now on.
+                                  _("Keep mine in the log if deleted on another device") :
+                                  // TRANSLATOR: Account settings, key (boolean), and contact and conversation menu item, picked to turn it on. Follows "Wipe my deleted messages from the log": off, only those deleted in Pidgin are, not those deleted on the phone, say.
+                                  _("Wipe mine also when deleted on another device"),
+                                  PURPLE_CALLBACK(toggleWipeElsewhere), nullptr, nullptr));
 }
 
 static PurpleMenuAction *makeWipeOthersAction(PurpleBlistNode *node, PurpleAccount *account)
@@ -450,7 +469,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, action);
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_chat_get_account(chat)));
-        menu = g_list_append(menu, makeWipeOwnAction(node, purple_chat_get_account(chat)));
+        menu = addWipeOwnActions(menu, node, purple_chat_get_account(chat));
         menu = g_list_append(menu, makeWipeOthersAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_chat_get_account(chat)));
@@ -468,7 +487,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, action);
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
-        menu = g_list_append(menu, makeWipeOwnAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        menu = addWipeOwnActions(menu, node, purple_buddy_get_account(PURPLE_BUDDY(node)));
         menu = g_list_append(menu, makeWipeOthersAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
@@ -2324,6 +2343,11 @@ static void tgprpl_init (PurplePlugin *)
     // TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.
     opt = purple_account_option_bool_new(_("Wipe my deleted messages from the log"),
                                          AccountOptions::WipeOwnDeleted, AccountOptions::WipeOwnDeletedDefault);
+    addOption(opt);
+
+    // TRANSLATOR: Account settings, key (boolean), and contact and conversation menu item, picked to turn it on. Follows "Wipe my deleted messages from the log": off, only those deleted in Pidgin are, not those deleted on the phone, say.
+    opt = purple_account_option_bool_new(_("Wipe mine also when deleted on another device"),
+                                         AccountOptions::WipeDeletedElsewhere, AccountOptions::WipeDeletedElsewhereDefault);
     addOption(opt);
 
     // TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.

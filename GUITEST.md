@@ -495,6 +495,17 @@ Share a live location for a few minutes, stop it, and delete its message.
 * Its place and route are gone from the log, "route" in the notices included, and no empty lines
   stand for them once the tab is filled again.
 
+With "Wipe mine also when deleted on another device" on, as it is unless changed, send two more,
+restart Pidgin, and, with the chat's tab closed, delete the first from the phone; then
+pick "Keep mine in the log if deleted on another device" in the chat's menu, and delete the second so.
+
+* The first is blank in the log, the second still there. The menu has "Wipe mine also when deleted on
+  another device" instead now.
+
+Pick "Keep my deleted messages in the log" there, and open the menu again.
+
+* It has neither of the two. Pick "Wipe my deleted messages from the log" to have them back.
+
 Close the tab and open it again.
 
 * The wiped messages say "(deleted)", with no "edited" after them; the other is struck out. The

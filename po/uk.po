@@ -3070,6 +3070,16 @@ msgstr "Стирати мої видалені повідомлення з жу�
 msgid "Keep others' deleted messages in the log"
 msgstr "Зберігати чужі видалені повідомлення в журналі"
 
+#. TRANSLATOR: Contact and conversation menu item, while our messages deleted on another device are overwritten with blanks in Pidgin's log, as those deleted in Pidgin are. It has them kept there from now on.
+#: ../tdlib-purple.cpp:314
+msgid "Keep mine in the log if deleted on another device"
+msgstr "Лишати мої в журналі, коли їх видалено на іншому пристрої"
+
+#. TRANSLATOR: Account settings, key (boolean), and contact and conversation menu item, picked to turn it on. Follows "Wipe my deleted messages from the log": off, only those deleted in Pidgin are, not those deleted on the phone, say.
+#: ../tdlib-purple.cpp:314
+msgid "Wipe mine also when deleted on another device"
+msgstr "Стирати мої й тоді, коли їх видалено на іншому пристрої"
+
 #. TRANSLATOR: Contact and conversation menu item, while others' messages deleted in the conversation stay in Pidgin's log. It has them overwritten with blanks there from now on.
 #. TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.
 #: ../tdlib-purple.cpp:314 ../tdlib-purple.cpp:2331

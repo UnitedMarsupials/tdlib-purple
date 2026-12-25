@@ -70,6 +70,11 @@ void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
 // chat's entry in the contact list, if it was, otherwise as the account has it
 bool                wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own);
 void                setWipesDeletedMessages(PurpleBlistNode *node, bool own, bool wipe);
+// Whether ours are so if deleted elsewhere than from here too, as on the phone: chosen the same way
+bool                wipesDeletedElsewhere(PurpleAccount *account, PurpleBlistNode *node);
+void                setWipesDeletedElsewhere(PurpleBlistNode *node, bool wipe);
+// Whether one deleted just now is, by both
+bool                wipesDeletedMessage(PurpleAccount *account, PurpleBlistNode *node, bool own, bool deletedHere);
 // Whether the pictures of the contact's or chat's messages are fetched unasked: as chosen for it,
 // or else as for the account, but for a stranger or a chat not joined, whose aren't
 bool                downloadsMedia(PurpleAccount *account, PurpleBlistNode *node);
