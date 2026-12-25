@@ -1343,7 +1343,9 @@ TEST_F(GroupChatTest, Invite)
 {
     constexpr int     purpleChatId = 1;
     loginWithBasicGroup();
-    tgl.update(standardUpdateUserNoPhone(0));
+    auto contact = standardUpdateUserNoPhone(0);
+    contact->user_->is_contact_ = true;
+    tgl.update(std::move(contact));
 
     GHashTable *components = g_hash_table_new_full (g_str_hash, g_str_equal, nullptr, g_free);
     g_hash_table_insert(components, (char *)"id", g_strdup((groupChatPurpleName).c_str()));
@@ -1406,7 +1408,7 @@ TEST_F(GroupChatTest, Invite)
     tgl.verifyNoRequests();
     prpl.verifyEvents(ConversationWriteEvent(
         groupChatPurpleName, NotificationWho,
-        "Cannot add user to group: No user known with exactly the name '" + typed + "'",
+        "Cannot add user to group: No contact is saved with exactly the name '" + typed + "'",
         PURPLE_MESSAGE_NO_LOG, 0
     ));
 }
@@ -2292,5 +2294,39 @@ TEST_F(GroupChatTest, InviteFound)
     prpl.discardEvents();
     pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@theowner");
     tgl.verifyRequest(addChatMember(groupChatId, ownerId, 0));
+    tgl.reply(make_object<failedToAddMembers>());
+
+    // Nobody is added unasked by a name they gave themselves, or a username typed as a name
+    constexpr int32_t strangerId = 1003;
+    auto stranger = makeUser(strangerId, "Mom", "", "", make_object<userStatusOffline>());
+    stranger->usernames_                     = make_object<usernames>();
+    stranger->usernames_->editable_username_ = "mariya";
+    stranger->usernames_->active_usernames_.push_back("mariya");
+    tgl.update(make_object<updateUser>(std::move(stranger)));
+    prpl.discardEvents();
+    auto verifyAsked = [this](const std::string &typed) {
+        prpl.verifyEvents(ConversationWriteEvent(
+            groupChatPurpleName, NotificationWho,
+            "Cannot add user to group: No contact is saved with exactly the name '" + typed + "'",
+            PURPLE_MESSAGE_NO_LOG, 0
+        ));
+    };
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "Mom");
+    tgl.verifyNoRequests();
+    verifyAsked("Mom");
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "mariya");
+    tgl.verifyNoRequests();
+    verifyAsked("mariya");
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "@mariya");
+    tgl.verifyRequest(addChatMember(groupChatId, strangerId, 0));
+    tgl.reply(make_object<failedToAddMembers>());
+
+    // Saved as a contact by that name, they are who is meant
+    auto saved = makeUser(strangerId, "Mom", "", "", make_object<userStatusOffline>());
+    saved->is_contact_ = true;
+    tgl.update(make_object<updateUser>(std::move(saved)));
+    prpl.discardEvents();
+    pluginInfo().chat_invite(connection, purpleChatId, nullptr, "Mom");
+    tgl.verifyRequest(addChatMember(groupChatId, strangerId, 0));
     tgl.reply(make_object<failedToAddMembers>());
 }

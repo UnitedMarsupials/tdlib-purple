@@ -396,11 +396,11 @@ msgstr "{:02}:{:02}:{:02}"
 msgid "Add to {}"
 msgstr "Shto në {}"
 
-#. TRANSLATOR: Dialog text, over the one person found by a name like what was typed, to add to a group. Argument is what was typed.
+#. TRANSLATOR: Dialog text, over the one person found by what was typed, but not a contact saved by that name, to add to a group. Argument is what was typed.
 #: ../invitee-chooser.cpp:30
 #, c++-format
-msgid "No one goes by \"{}\" exactly: add this one?"
-msgstr "Askush nuk quhet saktësisht „{}“: të shtohet ky?"
+msgid "No contact is saved as \"{}\" exactly: add this one?"
+msgstr "Asnjë kontakt nuk është ruajtur saktësisht si „{}“: të shtohet ky?"
 
 #. TRANSLATOR: Dialog text, over a list of people found by what was typed as a name, to add to a group. Argument is what was typed.
 #: ../invitee-chooser.cpp:32
@@ -408,11 +408,11 @@ msgstr "Askush nuk quhet saktësisht „{}“: të shtohet ky?"
 msgid "More than one person goes by \"{}\": whom to add?"
 msgstr "Më shumë se një person quhet „{}“: kë të shtoj?"
 
-#. TRANSLATOR: Error message, argument is a name nobody goes by exactly, though one by a name like it
+#. TRANSLATOR: Error message, argument is a name no contact is saved by, though someone was found by it, or by a name like it
 #: ../invitee-chooser.cpp:44
 #, c++-format
-msgid "No user known with exactly the name '{}'"
-msgstr "Nuk njihet asnjë përdorues me saktësisht emrin '{}'"
+msgid "No contact is saved with exactly the name '{}'"
+msgstr "Asnjë kontakt nuk është ruajtur me saktësisht emrin '{}'"
 
 #. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it
 #: ../member-mute.cpp:174
