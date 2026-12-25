@@ -715,6 +715,13 @@ TEST_F(FileTransferTest, WebpSticker_NoLoader_Emoji)
     ));
 }
 
+static object_ptr<messageSticker> makeStickerContent(int32_t fileId, const std::string &path)
+{
+    auto content      = make_object<messageSticker>();
+    content->sticker_ = makeSticker(320, 200, "", makeFile(fileId, 10000, path));
+    return content;
+}
+
 // Converted only where it can be written over its stand-in, in Pidgin
 #if !defined(NoLottie) && !defined(NoPidgin)
 TEST_F(FileTransferTest, AnimatedStickerDecode)
@@ -747,13 +754,18 @@ TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecode)
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
         make_object<getMessage>(chatIds[0], 1)
     });
-}
 
-static object_ptr<messageSticker> makeStickerContent(int32_t fileId, const std::string &path)
-{
-    auto content      = make_object<messageSticker>();
-    content->sticker_ = makeSticker(320, 200, "", makeFile(fileId, 10000, path));
-    return content;
+    // Another of the same is shown converted at once, the conversion found by the sticker's own file
+    // from then on, as the log names it
+    forgetImageFiles();
+    ASSERT_EQ(0, findImageFile(TEST_SOURCE_DIR "/test.tgs"));
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        2, userIds[0], chatIds[0], false, date + 1, makeStickerContent(fileId, TEST_SOURCE_DIR "/test.tgs"))));
+    const int converted = findImageFile(TEST_SOURCE_DIR "/test.tgs");
+    EXPECT_NE(0, converted);
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "\n<img id=\"" + std::to_string(converted) + "\">",
+                                     PurpleMessageFlags(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date + 1));
+    tgl.verifyRequest(viewMessages(chatIds[0], {2}, nullptr, true));
 }
 
 // One's own, as sent from another device, is animated too

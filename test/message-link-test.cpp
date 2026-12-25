@@ -37,6 +37,7 @@ protected:
     void TearDown() override
     {
         setMessageLinksEnabled(false);
+        setFilesTakenForThere(false);
         CommTest::TearDown();
         // After this one's, as the buddy list is checked empty then
         if (otherAccount)
@@ -753,8 +754,8 @@ TEST_F(VideoSizesTest, CoverPreview)
     auto &video = static_cast<messageVideo &>(*msg->content_);
     auto thumb = make_object<thumbnail>();
     thumb->format_ = make_object<thumbnailFormatJpeg>();
-    thumb->width_  = 320;
-    thumb->height_ = 180;
+    thumb->width_  = 80; // not Telegram's usual 320
+    thumb->height_ = 45;
     thumb->file_   = ::makeFile(thumbnailId, 2000, "/thumbnail.jpg");
     video.video_->thumbnail_ = std::move(thumb);
     std::vector<object_ptr<photoSize>> sizes;
@@ -772,10 +773,10 @@ TEST_F(VideoSizesTest, CoverPreview)
     ));
     uint64_t download = tgl.verifyRequests({
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, messageId), nullptr, true),
-        make_object<downloadFile>(coverIds[1], 1, 0, 0, true)
+        make_object<downloadFile>(coverIds[0], 1, 0, 0, true)
     })[1];
 
-    tgl.reply(download, ::makeFile(coverIds[1], 20000, TEST_SOURCE_DIR "/test.webp"));
+    tgl.reply(download, ::makeFile(coverIds[0], 1000, TEST_SOURCE_DIR "/test.webp"));
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
 }
 
@@ -1472,6 +1473,49 @@ TEST_F(MessageLinkTest, ForwardToAnotherAccount)
     other->gc = nullptr;
 }
 
+// An animated sticker goes to another account's buddy as it is, not as the picture it is opened by
+TEST_F(MessageLinkTest, ForwardAnimatedStickerElsewhere)
+{
+    loginWithOneContact();
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+
+    PurpleAccount           *other = otherAccount = purple_account_new("elsewhere", "prpl-other");
+    PurpleConnection         otherConnection = {};
+    PurplePlugin             otherPrpl       = {};
+    PurplePluginInfo         otherInfo       = {};
+    PurplePluginProtocolInfo otherProtocol   = {};
+    otherProtocol.send_file = [](PurpleConnection *, const char *, const char *) {};
+    otherInfo.extra_info    = &otherProtocol;
+    otherPrpl.info          = &otherInfo;
+    otherConnection.state   = PURPLE_CONNECTED;
+    otherConnection.account = other;
+    otherConnection.prpl    = &otherPrpl;
+    other->gc = &otherConnection;
+    PurpleTdClient::ForwardDestination to;
+    to.accountName = "elsewhere";
+    to.protocolId  = "prpl-other";
+    to.name        = "friend";
+    to.label       = "Friend (other)";
+
+    client->forwardMessage(ChatId::fromString(std::to_string(chatIds[0]).c_str()), MessageId::fromString("1"), to);
+    // Asked for once to know what it is, and once for its file
+    for (int i = 0; i < 2; i++) {
+        auto sticker = makeSticker(512, 512, "", ::makeFile(fileId, 10000, "/path/sticker.tgs"),
+                                   makeThumbnail(make_object<thumbnailFormatWebp>(), 128, 128,
+                                                 ::makeFile(fileId + 1, 1000, "/path/thumb.webp")));
+        sticker->format_ = make_object<stickerFormatTgs>();
+        tgl.verifyRequest(getMessage(chatIds[0], messageId));
+        tgl.reply(makeMessage(messageId, userIds[0], chatIds[0], false, date, makeMessageSticker(std::move(sticker))));
+    }
+    prpl.verifyEvents(
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, other, "friend"),
+        ConversationSendEvent(PURPLE_CONV_TYPE_IM, other, "friend", "<b>Forwarded from Gottfried Leibniz:</b>"),
+        SendFileEvent(other, "friend", "/path/sticker.tgs")
+    );
+    other->gc = nullptr;
+}
+
 TEST_F(MessageLinkTest, ForwardToClosedChat)
 {
     loginWithOneContact();
@@ -1993,6 +2037,9 @@ protected:
         ASSERT_TRUE(g_file_set_contents(path.c_str(), content.data(), content.size(), nullptr));
         std::string error;
         marked = markDownload(path, "", error);
+        // Written anew, for the marks to be only those of its opening
+        ASSERT_EQ(0, g_remove(path.c_str()));
+        ASSERT_TRUE(g_file_set_contents(path.c_str(), content.data(), content.size(), nullptr));
     }
     object_ptr<message> makeFileMessage(const std::string &name, const std::string &mimeType, int32_t size)
     {

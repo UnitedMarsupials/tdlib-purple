@@ -2,6 +2,8 @@
 #include <gtest/gtest.h>
 #include <glib.h>
 #include <glib/gstdio.h>
+#include <signal.h>
+#include <sys/types.h>
 #include <string>
 
 // Thumbnailers as freedesktop.org registers them, for the type of a file without one kept for it
@@ -82,7 +84,8 @@ TEST_F(ThumbnailTest, NoThumbnailer)
 // is stopped
 TEST_F(ThumbnailTest, TakesTooLong)
 {
-    addThumbnailer("slow", "Exec=sh -c 'trap \"\" TERM; sleep 30'\nMimeType=text/plain;\n");
+    // It says which process it is, for its end to be seen
+    addThumbnailer("slow", "Exec=sh -c 'trap \"\" TERM; echo $$ > \"$0\".pid; exec sleep 30' %i\nMimeType=text/plain;\n");
     setThumbnailerTimeout(100);
     int         told = 0;
     std::string png  = "unset";
@@ -97,10 +100,20 @@ TEST_F(ThumbnailTest, TakesTooLong)
     EXPECT_EQ("", png);
     EXPECT_LT(g_get_monotonic_time() - start, 5 * G_USEC_PER_SEC);
 
-    // Its end, once killed, tells no one
-    gint64 until = g_get_monotonic_time() + G_USEC_PER_SEC / 2;
-    while (g_get_monotonic_time() < until)
+    // Its end, once killed and waited for, tells no one
+    const std::string pidFile = file + ".pid";
+    gchar            *content = nullptr;
+    ASSERT_TRUE(g_file_get_contents(pidFile.c_str(), &content, nullptr, nullptr));
+    const pid_t pid = pid_t(g_ascii_strtoll(content, nullptr, 10));
+    g_free(content);
+    g_remove(pidFile.c_str());
+    ASSERT_LT(1, pid);
+    const gint64 until = g_get_monotonic_time() + 10 * G_USEC_PER_SEC;
+    while (!kill(pid, 0) && (g_get_monotonic_time() < until)) {
         g_main_context_iteration(nullptr, FALSE);
+        g_usleep(1000);
+    }
+    EXPECT_NE(0, kill(pid, 0));
     EXPECT_EQ(1, told);
     setThumbnailerTimeout(0);
 }
