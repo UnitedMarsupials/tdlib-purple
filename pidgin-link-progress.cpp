@@ -27,8 +27,12 @@ FRONT_END_FUNCTION(gtk_text_iter_backward_to_tag_toggle);
 FRONT_END_FUNCTION(gtk_text_iter_compare);
 FRONT_END_FUNCTION(gtk_text_iter_forward_to_tag_toggle);
 FRONT_END_FUNCTION(gtk_text_iter_get_offset);
+FRONT_END_FUNCTION(gtk_text_iter_get_tags);
 FRONT_END_FUNCTION(gtk_text_iter_get_toggled_tags);
+FRONT_END_FUNCTION(gtk_text_view_get_iter_at_location);
 FRONT_END_FUNCTION(gtk_text_view_scroll_to_mark);
+FRONT_END_FUNCTION(gtk_text_view_window_to_buffer_coords);
+FRONT_END_FUNCTION(gtk_widget_get_pointer);
 
 enum {
     TURN_MS            = 120,
@@ -40,7 +44,7 @@ namespace {
 
 struct Said {
     gpointer     imhtml = nullptr; // a weak pointer: none once the tab or the window is closed
-    GtkTextTag  *tag    = nullptr; // the clicked link's own, among others to the same
+    GtkTextTag  *tag    = nullptr; // the clicked link's own, among others to the same, if known
     std::string  url;
     std::string  text;             // empty until there is something to say
     // Around the text while it is there. Nothing others insert at either end comes between them, to
@@ -60,6 +64,31 @@ static bool     g_found = false;
 static SaidMap  g_said;
 static guint    g_timer = 0;
 
+static GtkTextTag *findLinkTag(GSList *tags, const std::string &url)
+{
+    for (; tags; tags = tags->next) {
+        const void *tagUrl = p_g_object_get_data(static_cast<GObject *>(tags->data), "link_url");
+        if (tagUrl && (url == static_cast<const char *>(tagUrl)))
+            return static_cast<GtkTextTag *>(tags->data);
+    }
+    return nullptr;
+}
+
+// Pidgin gives the link's tag to its menu only, not when the link is clicked: the pointer is on it then
+static GtkTextTag *findTagUnderPointer(GtkIMHtml *imhtml, const std::string &url)
+{
+    GtkTextView *view = reinterpret_cast<GtkTextView *>(imhtml);
+    GtkTextIter  where;
+    gint         x, y;
+    p_gtk_widget_get_pointer(reinterpret_cast<GtkWidget *>(imhtml), &x, &y);
+    p_gtk_text_view_window_to_buffer_coords(view, GTK_TEXT_WINDOW_WIDGET, x, y, &x, &y);
+    p_gtk_text_view_get_iter_at_location(view, &where, x, y);
+    GSList     *tags = p_gtk_text_iter_get_tags(&where);
+    GtkTextTag *tag  = findLinkTag(tags, url);
+    g_slist_free(tags);
+    return tag;
+}
+
 // Where the link clicked ends, or, its message written anew since, the last one to the same
 static bool findLinkEnd(const Said &said, GtkTextBuffer *buffer, GtkTextIter &where)
 {
@@ -68,13 +97,10 @@ static bool findLinkEnd(const Said &said, GtkTextBuffer *buffer, GtkTextIter &wh
     p_gtk_text_buffer_get_end_iter(buffer, &iter);
     while (p_gtk_text_iter_backward_to_tag_toggle(&iter, nullptr)) {
         GSList *tags = p_gtk_text_iter_get_toggled_tags(&iter, TRUE);
-        bool    own  = g_slist_find(tags, said.tag) != nullptr;
-        for (GSList *item = tags; item && !own && !sameUrlTag; item = item->next) {
-            const void *url = p_g_object_get_data(static_cast<GObject *>(item->data), "link_url");
-            if (url && (said.url == static_cast<const char *>(url))) {
-                sameUrlTag = static_cast<GtkTextTag *>(item->data);
-                sameUrl    = iter;
-            }
+        bool    own  = said.tag && g_slist_find(tags, said.tag);
+        if (!own && !sameUrlTag) {
+            sameUrlTag = findLinkTag(tags, said.url);
+            sameUrl    = iter;
         }
         g_slist_free(tags);
         if (own) {
@@ -160,7 +186,8 @@ static SaidMap::iterator forget(SaidMap::iterator it)
     takeOff(said, where);
     if (said.imhtml)
         p_g_object_remove_weak_pointer(static_cast<GObject *>(said.imhtml), &said.imhtml);
-    p_g_object_unref(said.tag);
+    if (said.tag)
+        p_g_object_unref(said.tag);
     return g_said.erase(it);
 }
 
@@ -218,15 +245,17 @@ private:
 
 LinkProgressRef startLinkProgress(PidginIMHtml *imhtml, PidginIMHtmlLink *link)
 {
-    const char       *url = (g_found && imhtml && link) ? p_gtk_imhtml_link_get_url(link) : nullptr;
-    const GtkTextTag *tag = url ? p_gtk_imhtml_link_get_text_tag(link) : nullptr;
-    if (!tag)
+    const char *url = (g_found && imhtml && link) ? p_gtk_imhtml_link_get_url(link) : nullptr;
+    if (!url)
         return nullptr;
+    GtkTextTag *tag = const_cast<GtkTextTag *>(p_gtk_imhtml_link_get_text_tag(link));
+    if (!tag)
+        tag = findTagUnderPointer(imhtml, url);
     static unsigned count = 0;
     unsigned        number = ++count;
     Said           &said   = g_said[number];
     said.url    = url;
-    said.tag    = static_cast<GtkTextTag *>(p_g_object_ref(const_cast<GtkTextTag *>(tag)));
+    said.tag    = tag ? static_cast<GtkTextTag *>(p_g_object_ref(tag)) : nullptr;
     said.imhtml = imhtml;
     p_g_object_add_weak_pointer(static_cast<GObject *>(said.imhtml), &said.imhtml);
     if (!g_timer)
@@ -252,8 +281,10 @@ void pidginLinkProgressLoad()
               LOOK_UP(gtk_text_buffer_get_end_iter) && LOOK_UP(gtk_text_buffer_get_iter_at_mark) &&
               LOOK_UP(gtk_text_buffer_get_iter_at_offset) && LOOK_UP(gtk_text_iter_backward_to_tag_toggle) &&
               LOOK_UP(gtk_text_iter_compare) && LOOK_UP(gtk_text_iter_forward_to_tag_toggle) &&
-              LOOK_UP(gtk_text_iter_get_offset) && LOOK_UP(gtk_text_iter_get_toggled_tags) &&
-              LOOK_UP(gtk_text_view_scroll_to_mark);
+              LOOK_UP(gtk_text_iter_get_offset) && LOOK_UP(gtk_text_iter_get_tags) &&
+              LOOK_UP(gtk_text_iter_get_toggled_tags) && LOOK_UP(gtk_text_view_get_iter_at_location) &&
+              LOOK_UP(gtk_text_view_scroll_to_mark) && LOOK_UP(gtk_text_view_window_to_buffer_coords) &&
+              LOOK_UP(gtk_widget_get_pointer);
     if (pidginUiFound() && !g_found)
         purple_debug_warning(config::pluginId, "Cannot show what becomes of links clicked: some of GTK is not found\n");
 }
