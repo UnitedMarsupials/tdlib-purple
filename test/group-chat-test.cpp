@@ -2302,7 +2302,9 @@ TEST_F(GroupChatTest, InviteFound)
     stranger->usernames_                     = make_object<usernames>();
     stranger->usernames_->editable_username_ = "mariya";
     stranger->usernames_->active_usernames_.push_back("mariya");
-    tgl.update(make_object<updateUser>(std::move(stranger)));
+    auto strangerUpdate   = make_object<updateUser>();
+    strangerUpdate->user_ = std::move(stranger);
+    tgl.update(std::move(strangerUpdate));
     prpl.discardEvents();
     auto verifyAsked = [this](const std::string &typed) {
         prpl.verifyEvents(ConversationWriteEvent(
@@ -2324,7 +2326,9 @@ TEST_F(GroupChatTest, InviteFound)
     // Saved as a contact by that name, they are who is meant
     auto saved = makeUser(strangerId, "Mom", "", "", make_object<userStatusOffline>());
     saved->is_contact_ = true;
-    tgl.update(make_object<updateUser>(std::move(saved)));
+    auto savedUpdate   = make_object<updateUser>();
+    savedUpdate->user_ = std::move(saved);
+    tgl.update(std::move(savedUpdate));
     prpl.discardEvents();
     pluginInfo().chat_invite(connection, purpleChatId, nullptr, "Mom");
     tgl.verifyRequest(addChatMember(groupChatId, strangerId, 0));
