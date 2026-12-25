@@ -55,11 +55,19 @@ bool getLiveRouteEnd(const std::string &name, time_t &when)
     return any;
 }
 
+bool isRouteOf(const std::string &name, const std::string &namePrefix)
+{
+    if (name.compare(0, namePrefix.size(), namePrefix) != 0)
+        return false;
+    return (name.size() == namePrefix.size()) || namePrefix.empty() || !g_ascii_isdigit(namePrefix.back()) ||
+           !g_ascii_isdigit(name[namePrefix.size()]);
+}
+
 static void forgetPoints(const std::string &namePrefix)
 {
     for (auto *routes: {&g_memoryRoutes, &g_routeHistories})
         for (auto it = routes->begin(); it != routes->end();)
-            it = it->first.compare(0, namePrefix.size(), namePrefix) ? std::next(it) : routes->erase(it);
+            it = isRouteOf(it->first, namePrefix) ? routes->erase(it) : std::next(it);
 }
 
 #ifndef NoLibsoup
@@ -431,7 +439,7 @@ void forgetLiveRoutes(const std::string &namePrefix)
     // Pages waiting for points of a way that is no more are let go, with nothing
     std::vector<Waiting *> gone;
     for (Waiting *waiting: g_waiting)
-        if (!waiting->name.compare(0, namePrefix.size(), namePrefix))
+        if (isRouteOf(waiting->name, namePrefix))
             gone.push_back(waiting);
     for (Waiting *waiting: gone) {
         g_waiting.erase(std::remove(g_waiting.begin(), g_waiting.end(), waiting), g_waiting.end());
@@ -443,7 +451,7 @@ void forgetLiveRoutes(const std::string &namePrefix)
         delete waiting;
     }
     g_routes.erase(std::remove_if(g_routes.begin(), g_routes.end(),
-                                  [&namePrefix](const Route &r) { return !r.name.compare(0, namePrefix.size(), namePrefix); }),
+                                  [&namePrefix](const Route &r) { return isRouteOf(r.name, namePrefix); }),
                    g_routes.end());
 }
 

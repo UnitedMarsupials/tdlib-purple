@@ -25,6 +25,7 @@ struct LoggedLine {
     bool             edited = false;  // a message logged as edited already, its earlier versions not logged
     size_t           bodyStart = 0;   // where the message's own text starts in html, past its header
     std::vector<int> imageIds;        // pictures of the image store it shows, to unreference once shown
+    bool             wiped = false;   // a message overwritten with blanks, as it was deleted
     bool             closing = false; // the last of a log Pidgin has closed, as the account signed off
     EditMarking      edit;            // an edit's notice, as the log marks it
 };
@@ -41,6 +42,16 @@ std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversati
 // Whether the conversation has been logged at all
 bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *name);
 
+// Overwrites a message with blanks in a log's text, as written: its own text, and the new versions
+// its edits' notices give, all but the markers of what the log is, and the line breaks, so that
+// nothing moves. The names of the pictures it showed are added. False if it was not there.
+bool blankLoggedMessage(std::string &content, MessageId messageId, const std::string &linkAddress,
+                        std::vector<std::string> &pictures);
+enum class LogWipe { NotLogged, Wiped, Failed };
+// ...in the conversation's HTML logs begun since then, and the one before, in place; its pictures
+// deleted, unless another of its logs shows them. Failed if any of it may be left there.
+LogWipe wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
+                          MessageId messageId, const std::string &linkAddress);
 // A live location's points, of its message, for the log alone: "<!--tdlib-route 15 lat,lon,time ...-->"
 std::string makeLoggedRoute(MessageId messageId, const std::vector<RoutePoint> &points);
 // Those a log's text has of the message, in the order they were logged, after what points has

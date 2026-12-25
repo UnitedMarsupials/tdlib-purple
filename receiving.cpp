@@ -252,7 +252,7 @@ static std::map<std::pair<PurpleAccount *, std::string>, PurpleLog *> g_routeLog
 template <typename Map> static void eraseByPrefix(Map &map, const std::string &prefix)
 {
     for (auto it = map.begin(); it != map.end();)
-        it = it->first.compare(0, prefix.size(), prefix) ? std::next(it) : map.erase(it);
+        it = isRouteOf(it->first, prefix) ? map.erase(it) : std::next(it);
 }
 
 // Whether what is said in the chat is logged: by its conversation's own switch, or by Pidgin's for a
@@ -484,7 +484,7 @@ void forgetLiveTracks(const std::string &namePrefix)
     eraseByPrefix(g_unloggedRoutes, namePrefix);
     eraseByPrefix(g_lastObserved, namePrefix);
     for (auto it = g_routesRead.begin(); it != g_routesRead.end();)
-        it = it->compare(0, namePrefix.size(), namePrefix) ? std::next(it) : g_routesRead.erase(it);
+        it = isRouteOf(*it, namePrefix) ? g_routesRead.erase(it) : std::next(it);
     forgetLiveRoutes(namePrefix);
 }
 
@@ -4655,6 +4655,10 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         // waits its minute too: a phone may correct the place at once, before the message is logged.
         const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
         shownMessage.moved = earlier ? earlier->moved : message->date_;
+        if (earlier) {
+            shownMessage.deletedHere = earlier->deletedHere;
+            shownMessage.wipe        = earlier->wipe;
+        }
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 
@@ -4698,8 +4702,13 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
             std::map<std::string, bool> reactions = std::move(shownMessage->reactions);
             auto                        givers    = std::move(shownMessage->givers);
             bool                        edited    = shownMessage->edited;
+            // ...nor its deletion, if asked for meanwhile
+            unsigned                    deleted   = shownMessage->deletedHere;
+            WipeChoice                  wipe      = shownMessage->wipe;
             *shownMessage           = edit.previous;
             shownMessage->edited    = edited;
+            shownMessage->deletedHere = deleted;
+            shownMessage->wipe        = wipe;
             shownMessage->reactions = std::move(reactions);
             shownMessage->givers    = std::move(givers);
         }
@@ -4833,6 +4842,7 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
     editedMessage.deletedHere = shownMessage->deletedHere;
+    editedMessage.wipe        = shownMessage->wipe;
     editedMessage.edited      = shownMessage->edited;
     editedMessage.moved       = moved ? now : shownMessage->moved;
     // Edits leave reactions be
@@ -4869,7 +4879,37 @@ struct DeletedMessage {
     bool        outgoing    = false;
     bool        deletedHere = false;
     bool        edited      = false;
+    bool        wiped       = false; // from the log, its versions with it
 };
+}
+
+// In place of a message wiped from the log
+static std::string makeWipedNote()
+{
+    // TRANSLATOR: In Pidgin's conversation window, in place of a deleted message whose text was wiped from the log.
+    return formatMessage("<font size=\"2\"><i>({})</i></font>", std::string(_("deleted")));
+}
+
+// The message's text overwritten in the chat's logs, from a little before it was sent on, its
+// conversation open or not
+static LogWipe wipeLoggedMessage(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId,
+                              time_t sentAt)
+{
+    enum { BEFORE_SENT = 60 };
+    PurpleConversationType  type = PURPLE_CONV_TYPE_CHAT;
+    std::string             name;
+    const td::td_api::user *privateUser  = account.getUserByPrivateChat(chat);
+    SecretChatId            secretChatId = getSecretChatId(chat);
+    if (privateUser) {
+        type = PURPLE_CONV_TYPE_IM;
+        name = getPurpleBuddyName(*privateUser);
+    } else if (secretChatId.valid()) {
+        type = PURPLE_CONV_TYPE_IM;
+        name = getSecretChatBuddyName(secretChatId);
+    } else
+        name = getPurpleChatName(chat);
+    return wipeLoggedMessage(account.purpleAccount, type, name.c_str(), (sentAt > BEFORE_SENT) ? sentAt - BEFORE_SENT : 0,
+                             messageId, getJumpLinkAddress(account.purpleAccount, getId(chat), messageId));
 }
 
 // Says the message is gone: who deleted it, if known, whether they sent it or someone else did
@@ -4904,7 +4944,7 @@ static void showDeletionNotice(TdAccountData &account, ChatId chatId, const Dele
             // TRANSLATOR: In-chat notification. Argument is the time (or date and time) the message was sent at, as the conversation window shows it.
             _("Message from {} has been deleted"), when);
     // Its versions stay in the log, though the message itself may be gone from the tab
-    if (deleted.edited)
+    if (deleted.edited && !deleted.wiped)
         notice += makeEditNote(account.purpleAccount, chatId, deleted.messageId);
     showChatNotification(account, *chat, notice.c_str());
 }
@@ -4981,7 +5021,8 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         if (!shownMessage)
             continue;
         DeletedMessage message{messageId, shownMessage->timestamp, shownMessage->sender, shownMessage->outgoing,
-                               shownMessage->deletedHere, shownMessage->edited};
+                               shownMessage->deletedHere != 0, shownMessage->edited};
+        WipeChoice     wipe = shownMessage->wipe;
         account.removeShownMessage(chatId, messageId);
 
         PendingEdit edit;
@@ -4993,10 +5034,27 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             pendingMessage->deleted = true;
         if ((!pendingMessage || pendingMessage->editedMessageTime) && chat) {
             PurpleConversation *conv = findMessageConversation(account, *chat);
-            if (keepsDeletedMessages(account.purpleAccount, findChatBlistNode(account, *chat)))
-                strikeOutMessage(conv, messageId);
-            else
+            PurpleBlistNode    *node = findChatBlistNode(account, *chat);
+            // As chosen in the dialog deleting it from here, or else as set
+            bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessages(account.purpleAccount, node, message.outgoing)
+                                                        : (wipe == WipeChoice::Wipe);
+            if (wiping) {
+                // Nor is it to be logged once its pictures come
+                UnloggedSent waiting;
+                bool         unlogged = account.extractUnloggedSent(chatId, messageId, waiting);
+                releaseImages(waiting);
+                LogWipe wiped = wipeLoggedMessage(account, *chat, messageId, message.timestamp);
+                message.wiped = (wiped == LogWipe::Wiped) || (unlogged && (wiped == LogWipe::NotLogged));
+                // A live location's way with it
+                wipeLiveTrack(account, chatId, messageId);
+            }
+            if (!keepsDeletedMessages(account.purpleAccount, node))
                 removeMessage(conv, messageId);
+            else if (message.wiped)
+                // As the log has it now
+                blankMessage(conv, messageId, makeWipedNote().c_str());
+            else
+                strikeOutMessage(conv, messageId);
             deleted.push_back(std::move(message));
         }
     }
@@ -5258,10 +5316,12 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
             keep = false;
         else if (line.messageId.valid()) {
             keep = !ids.count(line.messageId.value()) && keepDeleted;
-            if (keep)
+            if (keep && line.wiped)
+                // Of its versions, nothing is left either
+                line.html = line.html.substr(0, line.bodyStart) + makeWipedNote();
+            else if (keep)
                 line.html = line.html.substr(0, line.bodyStart) + "<s>" + line.html.substr(line.bodyStart) + "</s>";
-            if (edited.count(line.messageId.value()))
-                line.edited = true;
+            line.edited = !line.wiped && (line.edited || edited.count(line.messageId.value()));
         } else
             keep = !hasNear(line.when, !line.message) &&
                    (line.message || !line.closing || (line.html.find(JUMP_LINK_SCHEME) != std::string::npos));

@@ -64,6 +64,10 @@ void                forgetImageFiles();
 bool                findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end,
                                     std::string &path);
 void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
+// Whether our own, or others', messages are wiped from Pidgin's log once deleted: as chosen for the
+// chat's entry in the contact list, if it was, otherwise as the account has it
+bool                wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own);
+void                setWipesDeletedMessages(PurpleBlistNode *node, bool own, bool wipe);
 // Whether the pictures of the contact's or chat's messages are fetched unasked: as chosen for it,
 // or else as for the account, but for a stranger or a chat not joined, whose aren't
 bool                downloadsMedia(PurpleAccount *account, PurpleBlistNode *node);
@@ -180,6 +184,13 @@ std::string makeLogOnly(const std::string &html);
 bool        takeLogOnly(std::string &html);
 // Takes the markers of what is for the log only out, leaving what they enclose
 void        unmarkLogOnly(std::string &html);
+// Whether the comment there says only what the log around it is, holding nothing of a message: not
+// the file of its picture, nor a live location's way
+bool        isLogStructure(const std::string &html, size_t comment);
+// In a line of a log as written: where the message's marker is, or npos
+size_t      findLogMarker(const std::string &line, MessageId messageId);
+// ...and where the new version an edit's notice gives is, between its markers
+bool        findEditVersion(const std::string &line, size_t from, size_t &start, size_t &end);
 // Around the new version an edit's notice gives, for the log to say where it is: the message's text,
 // or its caption, its pictures staying as they were (empty if removed). Given back as it is where
 // log markers are not used.

@@ -271,6 +271,11 @@ FRONT_END_FUNCTION(pidgin_conv_window_switch_gtkconv);
 FRONT_END_FUNCTION(gdk_window_get_state);
 FRONT_END_FUNCTION(gtk_text_view_get_visible_rect);
 FRONT_END_FUNCTION(gtk_window_is_active);
+FRONT_END_FUNCTION(gtk_window_list_toplevels);
+FRONT_END_FUNCTION(gtk_window_get_role);
+FRONT_END_FUNCTION(gtk_dialog_get_action_area);
+FRONT_END_FUNCTION(gtk_container_get_children);
+FRONT_END_FUNCTION(gtk_widget_grab_default);
 FRONT_END_FUNCTION(gtk_window_present_with_time);
 FRONT_END_FUNCTION(gtk_get_current_event_time);
 
@@ -2661,6 +2666,53 @@ void strikeOutMessage(PurpleConversation *conv, MessageId messageId)
     // GtkIMHtml's own, as for <s>: a tag of ours would need a name, as GtkIMHtml compares
     // the names of all tags with strncmp() when it draws, and crashes on one without
     p_gtk_text_buffer_apply_tag_by_name(buffer, "STRIKE", &body, &end);
+}
+
+void blankMessage(PurpleConversation *conv, MessageId messageId, const char *html)
+{
+    GtkIMHtml     *imhtml = getIMHtml(conv);
+    GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
+    GtkTextIter    body, end;
+    if (!buffer || !getBody(buffer, messageId, body, end))
+        return;
+    p_gtk_imhtml_delete(imhtml, &body, &end);
+    // Its earlier versions are gone with it
+    p_g_object_set_data_full(reinterpret_cast<GObject *>(buffer), getEditedTextKey(messageId).c_str(), nullptr,
+                             nullptr);
+    insertAtMark(imhtml, getMessageMark(buffer, messageId, MarkKind::End), html);
+}
+
+bool canDefaultToCancel()
+{
+    return g_pidginUi && LOOK_UP(gtk_window_list_toplevels) && LOOK_UP(gtk_window_get_role) &&
+           LOOK_UP(gtk_dialog_get_action_area) && LOOK_UP(gtk_container_get_children) &&
+           LOOK_UP(gtk_widget_grab_default) && LOOK_UP(gtk_widget_grab_focus);
+}
+
+void defaultToCancel()
+{
+    if (!canDefaultToCancel())
+        return;
+    // Pidgin's, by its role, which adds Cancel first, then OK, which it makes the default; the
+    // newest such, last in the list. Not by the title: on Windows they are all titled "Pidgin".
+    GList     *windows = p_gtk_window_list_toplevels();
+    GtkWidget *dialog  = nullptr;
+    for (GList *item = windows; item; item = item->next) {
+        GtkWindow  *window = static_cast<GtkWindow *>(item->data);
+        const char *role   = p_gtk_window_get_role(window);
+        if (role && !strcmp(role, "multifield"))
+            dialog = reinterpret_cast<GtkWidget *>(window);
+    }
+    g_list_free(windows);
+    GList *buttons = dialog ? p_gtk_container_get_children(
+                                  reinterpret_cast<GtkContainer *>(p_gtk_dialog_get_action_area(reinterpret_cast<GtkDialog *>(dialog))))
+                            : nullptr;
+    if (buttons) {
+        GtkWidget *cancel = static_cast<GtkWidget *>(buttons->data);
+        p_gtk_widget_grab_default(cancel);
+        p_gtk_widget_grab_focus(cancel);
+    }
+    g_list_free(buttons);
 }
 
 void removeMessage(PurpleConversation *conv, MessageId messageId)
@@ -5663,6 +5715,19 @@ void getChangeColors(PurpleConversation *, std::string &removedColor, std::strin
 }
 
 void removeMessage(PurpleConversation *, MessageId)
+{
+}
+
+void blankMessage(PurpleConversation *, MessageId, const char *)
+{
+}
+
+bool canDefaultToCancel()
+{
+    return false;
+}
+
+void defaultToCancel()
 {
 }
 

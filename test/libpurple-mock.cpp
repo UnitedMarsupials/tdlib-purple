@@ -2117,12 +2117,24 @@ static PurpleLogLogger g_htmlLogger = [] {
     return logger;
 }();
 
+// The conversation's one log is this file, as the plugin finds it to write into
+static std::string g_logPath;
+extern "C++" void setLogFile(const std::string &path)
+{
+    g_logPath = path;
+}
+
 GList *purple_log_get_logs(PurpleLogType type, const char *name, PurpleAccount *account)
 {
-    if (g_logContent.empty())
+    if (g_logContent.empty() && g_logPath.empty())
         return nullptr;
     PurpleLog *log = purple_log_new(type, name, account, nullptr, g_logStart, nullptr);
     log->logger = &g_htmlLogger;
+    if (!g_logPath.empty()) {
+        auto *data       = g_new0(PurpleLogCommonLoggerData, 1);
+        data->path       = g_strdup(g_logPath.c_str());
+        log->logger_data = data;
+    }
     GList *logs = g_list_append(nullptr, log);
     if (!g_olderLogContent.empty()) {
         PurpleLog *older = purple_log_new(type, name, account, nullptr, g_olderLogStart, nullptr);
@@ -2180,6 +2192,10 @@ void purple_log_write(PurpleLog *, PurpleMessageFlags, const char *, time_t, con
 void purple_log_free(PurpleLog *log)
 {
     if (log) {
+        auto *data = static_cast<PurpleLogCommonLoggerData *>(log->logger_data);
+        if (data)
+            g_free(data->path);
+        g_free(data);
         g_free(log->name);
         g_free(log);
     }
