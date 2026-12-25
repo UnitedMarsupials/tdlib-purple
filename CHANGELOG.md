@@ -20,6 +20,7 @@
 ### Fixes
 
 - **A tab opened again with nothing unread in it is no longer marked as having something new.** Where a message replied to an older one that had to be fetched, those after it were shown a moment later than the rest, after the tab's mark had been cleared, and Pidgin took them for new.
+- **In Pidgin, the menu of the tabs opened from the keyboard, by Shift+F10 or the Menu key, has the items of the conversation in front.** It had those of the tab last right-clicked, and picking one, leaving a group included, acted on that conversation.
 - **In Pidgin, a poll deleted can no longer be voted in.** Its answers stayed under it, to be chosen, also where its text was wiped, and later votes for it elsewhere were still told of. Struck out, it has them greyed out; wiped, none, as a bot's message wiped has no buttons.
 - **"Get Info" from our own name in a chat shows our information.** It said "User not found": our messages are under our name as the account has it, which was looked for among usernames only.
 - **The window of an edited message's versions comes up in front at the first click on "edited", and the message's menu has "View revision history" to open it too.** The window manager took the window for one stealing the focus and put it behind the others, so that it seemed to open only at a second click, which brought it up.
