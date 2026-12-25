@@ -19,6 +19,8 @@
 
 ### Fixes
 
+- **A tab opened again with nothing unread in it is no longer marked as having something new.** Where a message replied to an older one that had to be fetched, those after it were shown a moment later than the rest, after the tab's mark had been cleared, and Pidgin took them for new.
+- **"Get Info" from our own name in a chat shows our information.** It said "User not found": our messages are under our name as the account has it, which was looked for among usernames only.
 - **The window of an edited message's versions comes up in front at the first click on "edited", and the message's menu has "View revision history" to open it too.** The window manager took the window for one stealing the focus and put it behind the others, so that it seemed to open only at a second click, which brought it up.
 - **In Pidgin, an answer typed into a poll's field goes there whole.** Only its first letter did, the rest into the input field below: Pidgin's tab, which the field is in, took the release of a key for one to be typed into the input field, and moved the focus there.
 - **Our own vote in a poll is no longer told of under the polls.** Voting, or taking the vote back, added a line "Votes in the poll from …: 0 → 1", as if someone else had voted.
