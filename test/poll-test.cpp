@@ -543,6 +543,22 @@ TEST_F(PollVoteTest, VoteNotices)
     tgl.verifyNoRequests();
 }
 
+// Deleted, it is told of no more, though its poll is voted in still, as in a copy forwarded elsewhere
+TEST_F(PollVoteTest, DeletedNotTold)
+{
+    loginWithOneContact();
+    tgl.update(make_object<updateNewMessage>(makeMessage(messageId, userIds[0], chatIds[0], false, date,
+                                                         makePublicPollContent({}, {selfId}))));
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    prpl.discardEvents();
+
+    auto content = makePublicPollContent({userIds[0]}, {selfId});
+    tgl.update(make_object<updatePoll>(std::move(static_cast<messagePoll &>(*content).poll_)));
+    prpl.verifyNoEvents();
+    tgl.verifyNoRequests();
+}
+
 // TDLib tells of no votes in a chat it has closed: its polls shown are fetched again once it is open
 TEST_F(PollVoteTest, FetchedWhenOpened)
 {

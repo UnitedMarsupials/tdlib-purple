@@ -2705,6 +2705,15 @@ void blankMessage(PurpleConversation *conv, MessageId messageId, const char *htm
     GtkTextIter    body, end;
     if (!buffer || !getBody(buffer, messageId, body, end))
         return;
+    // A poll's answers and a bot's buttons are no less its content
+    for (MarkKind kind: {MarkKind::Buttons, MarkKind::Widgets}) {
+        GtkTextIter start;
+        if (getMessageMark(buffer, messageId, kind))
+            clearMessageArea(imhtml, messageId, kind, start);
+    }
+    // The text having changed, the places in it are to be found anew
+    if (!getBody(buffer, messageId, body, end))
+        return;
     p_gtk_imhtml_delete(imhtml, &body, &end);
     // Its earlier versions are gone with it
     p_g_object_set_data_full(reinterpret_cast<GObject *>(buffer), getEditedTextKey(messageId).c_str(), nullptr,

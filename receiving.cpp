@@ -3006,6 +3006,16 @@ static void showPollMessage(TdAccountData &account, const td::td_api::chat &chat
         showPoll(conv, messageInfo.id, shown);
 }
 
+// Deleted, it is not shown anew as votes come, nor are they told of
+static void forgetPoll(TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    for (auto it = account.shownPolls.begin(); it != account.shownPolls.end();)
+        if ((it->second.chatId == chatId) && (it->second.messageId == messageId))
+            it = account.shownPolls.erase(it);
+        else
+            ++it;
+}
+
 void updatePoll(TdAccountData &account, const td::td_api::poll &poll)
 {
     auto range = account.shownPolls.equal_range(poll.id_);
@@ -3077,6 +3087,10 @@ void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &mes
     }
 }
 #else
+static void forgetPoll(TdAccountData &, ChatId, MessageId)
+{
+}
+
 void updatePoll(TdAccountData &, const td::td_api::poll &)
 {
 }
@@ -5097,6 +5111,7 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         DeletedMessage message{messageId, shownMessage->timestamp, shownMessage->sender, shownMessage->outgoing,
                                here.number != 0, shownMessage->edited};
         account.removeShownMessage(chatId, messageId);
+        forgetPoll(account, chatId, messageId);
 
         PendingEdit edit;
         account.extractPendingEdit(chatId, messageId, edit);
@@ -5123,8 +5138,10 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             else if (message.wiped)
                 // As the log has it now
                 blankMessage(conv, messageId, makeWipedNote().c_str());
-            else
+            else {
                 strikeOutMessage(conv, messageId);
+                disablePoll(conv, messageId);
+            }
             deleted.push_back(std::move(message));
         }
     }
