@@ -3496,7 +3496,8 @@ void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account
         const td::td_api::chat *chat = account.getChat(getChatId(*readyMessage.message));
         if (!chat)
             continue;
-        if (readyMessage.messageInfo.redrawn)
+        // Lines of Pidgin's log too are shown only as the tab is filled anew
+        if (readyMessage.messageInfo.redrawn || !readyMessage.loggedHtml.empty())
             redrawnChats.insert(getId(*chat));
         else if (!readyMessage.message->is_outgoing_)
             newsChats.insert(getId(*chat));

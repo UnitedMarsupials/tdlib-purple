@@ -2571,21 +2571,23 @@ TEST_F(PrivateChatTest, RedrawnNotUnseen)
 
     struct Case {
         bool    redrawn;
-        bool    withNew; // another, just come, after it
+        enum { ALONE, LOG_LINE, NEW } then; // after it, a line from Pidgin's log or one just come
         int32_t unread;
         bool    cleared;
     };
     int64_t id = 0;
-    for (const Case &test: {Case{true, false, 0, true}, Case{false, false, 0, false}, Case{true, false, 1, false},
-                             Case{true, true, 0, false}}) {
+    for (const Case &test: {Case{true, Case::ALONE, 0, true}, Case{false, Case::ALONE, 0, false}, Case{true, Case::ALONE, 1, false},
+                             Case{true, Case::LOG_LINE, 0, true}, Case{true, Case::NEW, 0, false}}) {
         // As Pidgin keeps them, for a conversation not in a window
         purple_conversation_set_data(conv, "unseen-count", GINT_TO_POINTER(3));
         purple_conversation_set_data(conv, "unseen-state", GINT_TO_POINTER(2));
         data.updateChatReadInbox(chatId, MessageId::fromString("1"), test.unread);
-        std::vector<IncomingMessage> ready(test.withNew ? 2 : 1);
+        std::vector<IncomingMessage> ready((test.then == Case::ALONE) ? 1 : 2);
         for (IncomingMessage &message: ready)
             message.message = makeMessage(++id, userIds[0], chatIds[0], false, 10001, makeTextMessage("text"));
         ready[0].messageInfo.redrawn = test.redrawn;
+        if (test.then == Case::LOG_LINE)
+            ready[1].loggedHtml = "(11:00:00) A notice<br>";
         showMessages(ready, data);
 #ifndef NoPidgin
         EXPECT_EQ(test.cleared ? 0 : 3, GPOINTER_TO_INT(purple_conversation_get_data(conv, "unseen-count")));
