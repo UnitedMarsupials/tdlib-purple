@@ -296,7 +296,11 @@ TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
         g_free(data);
         return left;
     };
+    // Not looked for in logs from before they said which message is which
+    setLogContent("", 1793000000);
     setLogFile(path);
+    EXPECT_EQ(content, deleteThem({1, 2}));
+    setLogContent("", 1797400000);
     const std::string oursWiped = logged(1, true, "    ") + logged(2, false, "theirs") + logged(3, true, "kept");
     EXPECT_EQ(oursWiped, deleteThem({1, 2}));
 
@@ -340,6 +344,7 @@ TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
     tgl.update(std::move(timer));
     EXPECT_EQ(content, deleteThem({1, 2}));
     setLogFile("");
+    setLogContent("", 0);
     remove(path);
     g_free(path);
 }

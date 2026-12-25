@@ -413,8 +413,8 @@ TEST(LoggedLines, Senders)
     EXPECT_TRUE(findLoggedSenders(late, 1000, {4, 5}, senders, earliest));
     EXPECT_EQ((std::map<int64_t, bool>{{5, false}}), senders);
     EXPECT_EQ(900, earliest);
-    // Nothing older has ids where messages have none; a log of notices alone does not tell
-    EXPECT_FALSE(findLoggedSenders(logged("#A82F2F", ""), 1000, {5}, senders, earliest));
+    // Nor does one without ids, of notices alone, or of messages another front-end has logged
+    EXPECT_TRUE(findLoggedSenders(logged("#A82F2F", ""), 1000, {5}, senders, earliest));
     EXPECT_TRUE(findLoggedSenders("<span style=\"font-size: smaller\">(11:43:00)</span><b> Ann left</b><br>\n", 1000, {5},
                                   senders, earliest));
 }

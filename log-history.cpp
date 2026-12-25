@@ -335,16 +335,13 @@ bool findLoggedSenders(const std::string &content, time_t logStart, const std::s
 {
     // libpurple's own, of a message sent
     static const char SENT_START[] = "<span style=\"color: #16569E\">";
-    int64_t latest   = 0;
-    bool    messages = false, marked = false;
+    int64_t latest = 0;
     for (const auto &span: findLoggedLines(content)) {
         std::string line = content.substr(span.first, span.second - span.first);
         MessageId   id;
         time_t      sentAt = 0;
-        messages = messages || (line.find("</b></span> ") != std::string::npos);
         if (!takeLogMarker(line, &id, &sentAt, nullptr))
             continue;
-        marked = true;
         // One logged late, once its picture came, may be in a log begun after logs of later messages
         bool late = sentAt && (sentAt < logStart);
         if (!late)
@@ -355,9 +352,8 @@ bool findLoggedSenders(const std::string &content, time_t logStart, const std::s
             earliest = earliest ? std::min(earliest, since) : since;
         }
     }
-    // A log of messages with no ids is from before they were logged
-    if (!marked)
-        return !messages;
+    // One with no ids tells nothing: messages have none where another front-end logged them, as Finch,
+    // to the same folder
     if (!latest)
         return true;
     for (int64_t id: ids)
@@ -369,6 +365,8 @@ bool findLoggedSenders(const std::string &content, time_t logStart, const std::s
 std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversationType type, const char *name,
                                           const std::set<int64_t> &ids, time_t &earliest)
 {
+    // October 28, 2026: no log from before then says which message is which
+    const time_t            IDS_LOGGED_SINCE = 1793145600;
     std::map<int64_t, bool> senders;
     GList *logs = purple_log_get_logs((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM, name, account);
     bool   older = true;
@@ -376,6 +374,8 @@ std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversa
         PurpleLog                 *log  = static_cast<PurpleLog *>(item->data);
         PurpleLogCommonLoggerData *data = static_cast<PurpleLogCommonLoggerData *>(log->logger_data);
         gchar                     *text = nullptr;
+        if (log->time < IDS_LOGGED_SINCE)
+            break;
         if (log->logger && log->logger->id && !strcmp(log->logger->id, "html") && data && data->path) {
             if (g_file_get_contents(data->path, &text, nullptr, nullptr))
                 older = findLoggedSenders(text, log->time, ids, senders, earliest);
