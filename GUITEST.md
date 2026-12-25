@@ -463,8 +463,9 @@ versions from.
 
 ### M11. Deleted messages wiped from the log
 
-With the chat set to keep deleted messages, from its menu, and "Wipe my deleted messages from the
-log" on, as it is unless changed, send a message, edit it, and delete it from its menu.
+With the chat logged in HTML, and set to keep deleted messages, from its menu, and "Wipe my deleted
+messages from the log" on, as it is unless changed, send a message, edit it, and delete it from its
+menu.
 
 * The dialog asking to delete it has "Wipe it from the log too" ticked, and Cancel is its default:
   Enter deletes nothing.
@@ -875,7 +876,7 @@ Since: none of this was there; only the phone app had it.
 
 From the phone, share a location in the test group, then a place (a venue, as "Send selected
 location" with a place picked), then a live location for a quarter of an hour, stopping it after a
-minute or two.
+minute or two. The group's conversations are logged, in HTML, for the way to be there after a restart.
 
 * Each comes with a map of the place above its coordinates, as tall as a picture is shown in the
   tab: a grey stand-in at first, Telegram's map written over it as it comes. The place's map is
@@ -892,9 +893,10 @@ minute or two.
   filled from the log, has the notices without the points.
   Log: `Serving routes on 127.0.0.1:<port>`, and `<n> logged points of live location <id>` as
   it is read. The log's notices of moves have `<!--tdlib-route <id> lat,lon,time ...-->` in
-  them, with every point since the notice before, the tab showing none of it. Quit Pidgin within
-  the minute after a notice, the location having moved since: the log ends with a line "Live
-  location: ..." with the points since, before Pidgin's own that the chat was left, if any.
+  them, with every point since the notice before, the tab showing none of it. Share another live
+  location, and quit Pidgin within the minute after a notice of it, moved since: the log ends
+  with a line "Live location: ..." with the points since, before Pidgin's own that the chat was
+  left, if any.
   With a GPX program as the desktop's handler of `application/gpx+xml` (`xdg-mime default
   gpsprune.desktop application/gpx+xml`), "in GpsPrune" follows "route", opening the way so far
   in it, from `live-locations/<chat>-<message>.gpx` in the account's folder, written as it is

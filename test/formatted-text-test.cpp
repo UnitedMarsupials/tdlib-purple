@@ -363,6 +363,13 @@ TEST(LoggedLines, Wiped)
             EXPECT_EQ(std::string::npos, line.find("route"));
         }
 
+    // A colon in brackets brings in no new version, as in a notice of the deletion in German
+    std::string gone = "<span style=\"font-size: smaller\">(11:43:00)</span><b> Bob hat die Nachricht von <a href=\"" + link +
+                       "\">11:39:12</a> (Absender: Ann) gelöscht</b><br>\n";
+    std::string left = gone;
+    EXPECT_FALSE(blankLoggedMessage(left, MessageId::fromString("1048576"), link, pictures));
+    EXPECT_EQ(gone, left);
+
     // Shown from the log, a wiped message is said to be deleted, its versions gone
     std::vector<object_ptr<message>> none;
     std::vector<LoggedLine> lines = pickLoggedLines(parseLoggedLines(wiped, 1797400000), none, false, true,

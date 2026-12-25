@@ -1078,6 +1078,7 @@ void wipeChatTraces(PurpleAccount *purpleAccount, ChatId chatId, const std::stri
         // Its live locations' ways, as its log
         wipeChatLiveTracks(purpleAccount, chatId);
     }
+    closeRouteLog(purpleAccount, type, convName);
 
     gchar      *logDir = purple_log_get_log_dir((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM,
                                                 convName.c_str(), purpleAccount);

@@ -49,10 +49,11 @@ bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *nam
 // nothing moves. The names of the pictures it showed are added. False if it was not there.
 bool blankLoggedMessage(std::string &content, MessageId messageId, const std::string &linkAddress,
                         std::vector<std::string> &pictures);
+enum class LogWipe { NotLogged, Wiped, Failed };
 // ...in the conversation's HTML logs begun since then, and the one before, in place; its pictures
-// deleted, unless another of its logs shows them. Whether it was logged, and nothing of it is left.
-bool wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
-                       MessageId messageId, const std::string &linkAddress);
+// deleted, unless another of its logs shows them. Failed if any of it may be left there.
+LogWipe wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
+                          MessageId messageId, const std::string &linkAddress);
 // Whose messages the ids are of, as a log's text tells by the colour of their senders: added to
 // senders, true for ours. False if no older log can have the rest, as their ids only grow.
 bool findLoggedSenders(const std::string &content, const std::set<int64_t> &ids, std::map<int64_t, bool> &senders);

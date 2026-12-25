@@ -315,7 +315,7 @@ TEST_F(MessageEditTest, WipeChoiceKept)
     PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
     ASSERT_NE(nullptr, client);
 
-    enum { REFUSED, EDITED, EDIT_FAILED, CASES };
+    enum { REFUSED, EDITED, EDIT_FAILED, CHOSEN_BEFORE_EDIT_FAILED, FIRST_OF_TWO_REFUSED, CASES };
     for (int test = REFUSED; test < CASES; test++) {
         int64_t id = messageId + test;
         tgl.update(makeUpdateNewMessage(makeMessage(id, userIds[0], chatIds[0], false, date,
@@ -324,10 +324,22 @@ TEST_F(MessageEditTest, WipeChoiceKept)
         std::string content = logged(id, "secret");
         ASSERT_TRUE(g_file_set_contents(path, content.data(), content.size(), nullptr));
         setLogFile(path);
+        uint64_t edit = 0, refused = 0;
+        if (test == CHOSEN_BEFORE_EDIT_FAILED) {
+            tgl.update(makeUpdateMessageContent(chatIds[0], id, makeTextMessage("new")));
+            edit = tgl.verifyRequest(getMessage(chatIds[0], id));
+        } else if (test == FIRST_OF_TWO_REFUSED) {
+            client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(id), true, WipeChoice::Keep);
+            refused = tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {id}, true));
+        }
         client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(id), true, WipeChoice::Wipe);
         tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {id}, true));
         if (test == REFUSED)
             tgl.reply(makeError(400, "MESSAGE_DELETE_FORBIDDEN"));
+        else if (test == CHOSEN_BEFORE_EDIT_FAILED)
+            tgl.reply(edit, makeError(404, "Not Found"));
+        else if (test == FIRST_OF_TWO_REFUSED)
+            tgl.reply(refused, makeError(400, "MESSAGE_DELETE_FORBIDDEN"));
         else {
             tgl.reply(make_object<ok>());
             tgl.update(makeUpdateMessageContent(chatIds[0], id, makeTextMessage("new")));
@@ -363,7 +375,7 @@ TEST_F(MessageEditTest, WipedPictures)
     auto wipe = [&]() {
         return g_file_set_contents(path, content.data(), content.size(), nullptr) &&
                g_file_set_contents(picture, "png", 3, nullptr) &&
-               wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none");
+               (wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none") == LogWipe::Wiped);
     };
     setLogFile(path);
     ASSERT_TRUE(g_file_set_contents(other, "<img src='1.png'>", -1, nullptr));
@@ -383,7 +395,11 @@ TEST_F(MessageEditTest, WipedPictures)
         ASSERT_TRUE(g_file_set_contents(path, content.data(), content.size(), nullptr));
         ASSERT_TRUE(g_file_set_contents(picture, "png", 3, nullptr));
         ASSERT_EQ(0, g_chmod(path, 0400));
-        EXPECT_FALSE(wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none"));
+        EXPECT_EQ(LogWipe::Failed, wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none"));
+        ASSERT_EQ(0, g_chmod(path, 0000));
+        EXPECT_EQ(LogWipe::Failed, wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none"));
+        ASSERT_EQ(0, g_chmod(path, 0600));
+        EXPECT_EQ(LogWipe::NotLogged, wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(2), "none"));
         // Shown there still
         EXPECT_EQ(0, g_access(picture, F_OK));
     }
@@ -408,10 +424,13 @@ TEST_F(MessageEditTest, WaitingForPicturesWiped)
         std::vector<object_ptr<photoSize>> sizes;
         sizes.push_back(makePhotoSize(makeFile(fileId + id, 10000), 640, 480));
         tgl.update(makeUpdateNewMessage(makeMessage(id, userIds[0], chatIds[0], false, date,
-            makeMessagePhoto(make_object<photo>(false, nullptr, std::move(sizes)),
+            makeMessagePhoto(makePhotoWithSizes(std::move(sizes)),
                              makeFormattedText("caption " + std::to_string(id)), false, false, false))));
-        tgl.verifyRequests({make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, id), nullptr, true),
-                            make_object<downloadFile>(fileId + id, 1, 0, 0, true)});
+        auto viewed = make_object<viewMessages>();
+        viewed->chat_id_     = chatIds[0];
+        viewed->message_ids_ = {id};
+        viewed->force_read_  = true;
+        tgl.verifyRequests({std::move(viewed), makeDownloadFileRequest(fileId + id, 1, true)});
     }
     takeLoggedMessages();
     tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));

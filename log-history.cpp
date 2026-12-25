@@ -250,12 +250,18 @@ static bool blankLoggedRoute(std::string &line, MessageId messageId)
     return found;
 }
 
-// Where a colon of a notice's words is, not one within a tag
+// Where a colon of a notice's words is, not one within a tag, nor in brackets, as after "sender" where
+// a language names them so
 static size_t findColon(const std::string &line, size_t from)
 {
+    unsigned brackets = 0;
     for (size_t at = from; at < line.size(); at++) {
-        if (line[at] == ':')
+        if ((line[at] == ':') && !brackets)
             return at;
+        if (line[at] == '(')
+            brackets++;
+        else if ((line[at] == ')') && brackets)
+            brackets--;
         if (line[at] == '<') {
             at = line.find('>', at);
             if (at == std::string::npos)
@@ -402,8 +408,8 @@ static bool deleteLoggedPicture(const char *directory, const std::string &name)
     return deleted;
 }
 
-bool wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
-                       MessageId messageId, const std::string &linkAddress)
+LogWipe wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
+                          MessageId messageId, const std::string &linkAddress)
 {
     PurpleLogType logType = (type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM;
     GList        *logs    = purple_log_get_logs(logType, name, account);
@@ -414,7 +420,9 @@ bool wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, cons
         if (log->logger && log->logger->id && !strcmp(log->logger->id, "html") && data && data->path) {
             gchar *text = nullptr;
             gsize  size = 0;
-            if (g_file_get_contents(data->path, &text, &size, nullptr)) {
+            if (!g_file_get_contents(data->path, &text, &size, nullptr))
+                failed++;
+            else {
                 std::string              content(text, size);
                 std::vector<std::string> pictures;
                 // In place, every byte where it was: Pidgin may be writing at the end meanwhile
@@ -448,7 +456,7 @@ bool wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, cons
                              messageId.value(), failed, name);
     purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " wiped from %u logs of %s\n",
                       messageId.value(), wiped, name);
-    return wiped && !failed;
+    return failed ? LogWipe::Failed : wiped ? LogWipe::Wiped : LogWipe::NotLogged;
 }
 
 // "<!--tdlib-img N file:///...-->": a picture left to TDLib's cache, read from there while it is
