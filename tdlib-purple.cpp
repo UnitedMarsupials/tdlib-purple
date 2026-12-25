@@ -1446,7 +1446,7 @@ static bool checkTdlibVersion()
     return true;
 }
 
-void tgprpl_open_message_link(const char *link)
+void tgprpl_open_message_link(const char *link, const LinkProgressRef &progress)
 {
     std::string accountName;
     ChatId      chatId;
@@ -1502,9 +1502,9 @@ void tgprpl_open_message_link(const char *link)
         return;
     }
     if (userPhoto)
-        client->openUserPhoto(userId, photoId);
+        client->openUserPhoto(userId, photoId, PurpleTdClient::FileUse::Open, progress);
     else
-        client->openMessageFile(chatId, messageId, variant);
+        client->openMessageFile(chatId, messageId, variant, PurpleTdClient::FileUse::Open, progress);
 }
 
 // Pidgin's conversation window, GtkIMHtml, lets a program handle links of a scheme of its own.
@@ -1523,11 +1523,11 @@ static_assert(std::is_same<LinkGetUrl, decltype(&gtk_imhtml_link_get_url)>::valu
 static RegisterProtocol g_registerProtocol;
 static LinkGetUrl       g_linkGetUrl;
 
-static gboolean messageLinkClicked(PidginIMHtml *, PidginIMHtmlLink *link)
+static gboolean messageLinkClicked(PidginIMHtml *imhtml, PidginIMHtmlLink *link)
 {
     const char *url = g_linkGetUrl(link);
     if (url)
-        tgprpl_open_message_link(url);
+        tgprpl_open_message_link(url, startLinkProgress(imhtml, link));
     return TRUE;
 }
 
@@ -2041,6 +2041,7 @@ static gboolean tgprpl_unload (PurplePlugin *)
     pidginMemberMenuUnload();
     pidginTrayUnload();
     pidginPollWindowUnload();
+    pidginLinkProgressUnload();
     stopLiveRoutes();
     pidginUiUnload();
     AccountThread::finishAll();
@@ -2055,6 +2056,7 @@ static gboolean tgprpl_load (PurplePlugin *plugin)
     pidginTrayLoad(plugin, tgprpl_chat_muted);
     pidginMemberMenuLoad(plugin);
     pidginPollLoad();
+    pidginLinkProgressLoad();
     pidginPollWindowLoad();
     registerMessageLinks();
     hookImageFiles(plugin);

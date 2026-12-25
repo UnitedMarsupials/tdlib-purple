@@ -2315,6 +2315,21 @@ msgstr ""
 msgid "{0} ({1})"
 msgstr ""
 
+#. TRANSLATOR: Said next to a link to a file that was clicked, while it downloads.
+#: ../td-client.cpp:1643
+msgid "Downloading…"
+msgstr ""
+
+#. TRANSLATOR: Said next to a link to a file that was clicked, while the desktop's opener looks for the program for it, and starts it.
+#: ../td-client.cpp:1650
+msgid "Launching the viewer…"
+msgstr ""
+
+#. TRANSLATOR: Said for a few seconds next to a link to a file that was clicked, once the desktop's opener has left the file to the program for it, which may be starting still.
+#: ../td-client.cpp:4029
+msgid "Handed to the viewer"
+msgstr ""
+
 #. TRANSLATOR: Content of a tab of a conversation's window of information, until Telegram tells what is in it.
 #: ../td-client.cpp:3651
 msgid "Asking Telegram…"

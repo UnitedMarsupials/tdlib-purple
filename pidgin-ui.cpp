@@ -1,5 +1,6 @@
 #include "pidgin-ui.h"
 #include "map-pin.h"
+#include "pidgin-link-progress.h"
 #include "thumbnail.h"
 #include <gio/gio.h>
 #include <glib/gstdio.h>
@@ -535,6 +536,8 @@ static void replaceBody(PurpleConversation *conv, const char *html)
     GtkTextMark   *endMark = getMessageMark(buffer, id, MarkKind::End);
     std::string    text;
     if (!g_messageBeingWritten->bodyMarked) {
+        // No words of the message's, for the change from them to be marked
+        hideLinkProgress(imhtml);
         GtkTextIter body, end;
         if (!getBody(buffer, id, body, end))
             return;
@@ -1177,7 +1180,7 @@ struct Progress {
 };
 
 // Back and forth through the frames
-static const char *getSpinnerFrame(unsigned step)
+const char *getSpinnerFrame(unsigned step)
 {
     unsigned position = step % (2 * SPINNER_FRAME_COUNT - 2);
     return SPINNER_FRAMES[(position < SPINNER_FRAME_COUNT) ? position : 2 * SPINNER_FRAME_COUNT - 2 - position];
