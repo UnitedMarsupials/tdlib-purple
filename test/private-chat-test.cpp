@@ -2571,17 +2571,20 @@ TEST_F(PrivateChatTest, RedrawnNotUnseen)
 
     struct Case {
         bool    redrawn;
+        bool    withNew; // another, just come, after it
         int32_t unread;
         bool    cleared;
     };
     int64_t id = 0;
-    for (const Case &test: {Case{true, 0, true}, Case{false, 0, false}, Case{true, 1, false}}) {
+    for (const Case &test: {Case{true, false, 0, true}, Case{false, false, 0, false}, Case{true, false, 1, false},
+                             Case{true, true, 0, false}}) {
         // As Pidgin keeps them, for a conversation not in a window
         purple_conversation_set_data(conv, "unseen-count", GINT_TO_POINTER(3));
         purple_conversation_set_data(conv, "unseen-state", GINT_TO_POINTER(2));
         data.updateChatReadInbox(chatId, MessageId::fromString("1"), test.unread);
-        std::vector<IncomingMessage> ready(1);
-        ready[0].message = makeMessage(++id, userIds[0], chatIds[0], false, 10001, makeTextMessage("text"));
+        std::vector<IncomingMessage> ready(test.withNew ? 2 : 1);
+        for (IncomingMessage &message: ready)
+            message.message = makeMessage(++id, userIds[0], chatIds[0], false, 10001, makeTextMessage("text"));
         ready[0].messageInfo.redrawn = test.redrawn;
         showMessages(ready, data);
 #ifndef NoPidgin

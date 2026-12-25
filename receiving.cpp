@@ -3490,7 +3490,7 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
 
 void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account)
 {
-    std::set<ChatId> redrawnChats;
+    std::set<ChatId> redrawnChats, newsChats;
     for (IncomingMessage &readyMessage: messages) {
         if (!readyMessage.message) continue;
         const td::td_api::chat *chat = account.getChat(getChatId(*readyMessage.message));
@@ -3498,11 +3498,16 @@ void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account
             continue;
         if (readyMessage.messageInfo.redrawn)
             redrawnChats.insert(getId(*chat));
+        else if (!readyMessage.message->is_outgoing_)
+            newsChats.insert(getId(*chat));
         showMessage(*chat, readyMessage, account);
     }
     // Shown again, the messages already read are no news, as Pidgin takes them to be: those shown
-    // later than the rest of their tab too, as while what one replies to is fetched
+    // later than the rest of their tab too, as while what one replies to is fetched. Not with one just
+    // come among them, which may not be counted as unread yet.
     for (ChatId chatId: redrawnChats) {
+        if (newsChats.count(chatId))
+            continue;
         const td::td_api::chat *chat = account.getChat(chatId);
         PurpleConversation     *conv = findMessageConversation(account, chatId);
         if (conv && chat && !chat->unread_count_)

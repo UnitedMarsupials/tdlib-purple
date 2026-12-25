@@ -2165,6 +2165,28 @@ TEST_F(MessageLinkTest, OwnInfoByAlias)
                                                     "\nPhone number: " + selfPhoneNumber + "\nLast online: " + lastOnline +
                                                     "\nInternal id: id" + std::to_string(selfId) + "\n"));
     }
+    // Asked about while someone else takes the name for a username: about us all the same
+    const std::string alias = "Alice";
+    purple_account_set_alias(account, alias.c_str());
+    prpl.discardEvents();
+    pluginInfo().get_info(connection, alias.c_str());
+    tgl.verifyRequest(*makeGetUserProfilePhotos(selfId, 0, 100));
+    auto alice = makeUser(1001, "Another", "", "", make_object<userStatusOffline>());
+    alice->usernames_                     = make_object<usernames>();
+    alice->usernames_->editable_username_ = alias;
+    alice->usernames_->active_usernames_.push_back(alias);
+    tgl.update(make_object<updateUser>(std::move(alice)));
+    prpl.discardEvents();
+    tgl.reply(makeChatPhotos({}));
+    prpl.verifyEvents(NotifyUserInfoEvent(alias, "First name: " + selfFirstName + "\nLast name: " + selfLastName +
+                                                 "\nPhone number: " + selfPhoneNumber + "\nLast online: " + lastOnline +
+                                                 "\nInternal id: id" + std::to_string(selfId) + "\n"));
+    // An alias that reads as an id is not one of ours: it may be a buddy's not known yet
+    purple_account_set_alias(account, "id102");
+    prpl.discardEvents();
+    pluginInfo().get_info(connection, "id102");
+    tgl.verifyNoRequests();
+    prpl.verifyEvents(NotifyUserInfoEvent("id102", "User not found: \n"));
     // Another's is no one's
     pluginInfo().get_info(connection, "No One");
     tgl.verifyNoRequests();
