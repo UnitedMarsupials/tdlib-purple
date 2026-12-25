@@ -4202,6 +4202,7 @@ void setBottomReachedHandler(BottomReachedHandler handler)
 // made anew each time it opens, for the tab it is opened on
 static TabMenuHandler g_tabMenuHandler = nullptr;
 static EmissionHook   g_pressHook;
+static EmissionHook   g_menuKeyHook;
 static const char     TAB_ITEMS_KEY[] = "tdlib-purple-tab-items";
 
 void setTabMenuHandler(TabMenuHandler handler)
@@ -4236,6 +4237,53 @@ static PidginConversation *findInfoPaneConversation(PidginWindow *win, GtkWidget
     return nullptr;
 }
 
+// Our items in the menu of a window's tabs made anew, those for the conversation: none if it is not ours
+static void refillTabMenu(PidginWindow *win, PurpleConversation *conv)
+{
+    GtkNotebook *tabs = reinterpret_cast<GtkNotebook *>(win->notebook);
+    GtkWidget   *menu = tabs->menu;
+    if (!menu)
+        return;
+    auto *ours = static_cast<std::vector<GtkWidget *> *>(p_g_object_get_data(G_OBJECT(menu), TAB_ITEMS_KEY));
+    if (!ours) {
+        ours = new std::vector<GtkWidget *>;
+        p_g_object_set_data_full(G_OBJECT(menu), TAB_ITEMS_KEY, ours, deleteTabItems);
+    }
+    for (GtkWidget *menuItem: *ours)
+        p_gtk_widget_destroy(menuItem);
+    ours->clear();
+
+    std::vector<MenuItem> items = getTabMenuItems(conv);
+    if (items.empty())
+        return;
+    GtkWidget *separator = p_gtk_separator_menu_item_new();
+    p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), separator);
+    ours->push_back(separator);
+    addMenuItems(menu, items, 0, ours);
+    // Right after the tabs' own entries, ahead of Pidgin's, which it adds only on the first
+    // right-click, after this
+    gint position = p_gtk_notebook_get_n_pages(tabs);
+    for (GtkWidget *menuItem: *ours) {
+        p_gtk_menu_reorder_child(reinterpret_cast<GtkMenu *>(menu), menuItem, position++);
+        p_gtk_widget_show_all(menuItem);
+    }
+}
+
+// The menu asked for from the keyboard, the tabs having the focus: GTK opens it with no button
+// pressed, for the tab in front
+static gboolean tabMenuAskedByKey(GSignalInvocationHint *, guint paramCount, const GValue *params, gpointer)
+{
+    GtkWidget *widget = paramCount ? static_cast<GtkWidget *>(p_g_value_get_object(&params[0])) : nullptr;
+    for (GList *item = p_pidgin_conv_windows_get_list(); item && widget; item = item->next) {
+        PidginWindow *win = static_cast<PidginWindow *>(item->data);
+        if (win->notebook == widget) {
+            refillTabMenu(win, p_pidgin_conv_window_get_active_conversation(win));
+            break;
+        }
+    }
+    return TRUE;
+}
+
 // The right button pressed on a window's tabs: ahead of Pidgin and of GTK, which opens the menu
 static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GValue *params, gpointer)
 {
@@ -4268,36 +4316,10 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
                 break;
         } else if (!child && (event->window != tabs->event_window))
             break;
-        GtkWidget *menu = tabs->menu;
-        if (!menu)
-            break;
-        auto *ours = static_cast<std::vector<GtkWidget *> *>(p_g_object_get_data(G_OBJECT(menu), TAB_ITEMS_KEY));
-        if (!ours) {
-            ours = new std::vector<GtkWidget *>;
-            p_g_object_set_data_full(G_OBJECT(menu), TAB_ITEMS_KEY, ours, deleteTabItems);
-        }
-        for (GtkWidget *menuItem: *ours)
-            p_gtk_widget_destroy(menuItem);
-        ours->clear();
-
         if (!gtkconv)
             gtkconv = p_pidgin_conv_window_get_gtkconv_at_index(
                 win, p_pidgin_conv_get_tab_at_xy(win, event->x_root, event->y_root, nullptr));
-        PurpleConversation *conv    = gtkconv ? gtkconv->active_conv : nullptr;
-        std::vector<MenuItem> items = getTabMenuItems(conv);
-        if (!items.empty()) {
-            GtkWidget *separator = p_gtk_separator_menu_item_new();
-            p_gtk_menu_shell_append(reinterpret_cast<GtkMenuShell *>(menu), separator);
-            ours->push_back(separator);
-            addMenuItems(menu, items, 0, ours);
-            // Right after the tabs' own entries, ahead of Pidgin's, which it adds only on the
-            // first right-click, after this
-            gint position = p_gtk_notebook_get_n_pages(tabs);
-            for (GtkWidget *menuItem: *ours) {
-                p_gtk_menu_reorder_child(reinterpret_cast<GtkMenu *>(menu), menuItem, position++);
-                p_gtk_widget_show_all(menuItem);
-            }
-        }
+        refillTabMenu(win, gtkconv ? gtkconv->active_conv : nullptr);
         break;
     }
     return TRUE;
@@ -4306,7 +4328,8 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
 static void connectTabMenu()
 {
     if (!LOOK_UP(pidgin_conv_windows_get_list) || !LOOK_UP(pidgin_conv_get_tab_at_xy) ||
-        !LOOK_UP(pidgin_conv_window_get_gtkconv_at_index) || !LOOK_UP(gtk_separator_menu_item_new) ||
+        !LOOK_UP(pidgin_conv_window_get_gtkconv_at_index) ||
+        !LOOK_UP(pidgin_conv_window_get_active_conversation) || !LOOK_UP(gtk_separator_menu_item_new) ||
         !lookUpHookFunctions() || !LOOK_UP(g_value_get_object) ||
         !LOOK_UP(gtk_widget_get_type) || !LOOK_UP(g_value_get_boxed) || !LOOK_UP(gtk_widget_get_parent) ||
         !LOOK_UP(gtk_notebook_page_num) || !LOOK_UP(gtk_notebook_get_n_pages) || !LOOK_UP(gtk_menu_reorder_child))
@@ -4315,11 +4338,13 @@ static void connectTabMenu()
         return;
     }
     g_pressHook.install("button-press-event", p_gtk_widget_get_type(), tabsPressed);
+    g_menuKeyHook.install("popup-menu", p_gtk_widget_get_type(), tabMenuAskedByKey);
 }
 
 static void disconnectTabMenu()
 {
     g_pressHook.remove();
+    g_menuKeyHook.remove();
 }
 
 // Whether the tab's text is scrolled to its end, or has no more than fits
