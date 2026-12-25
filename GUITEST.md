@@ -931,6 +931,27 @@ minute or two. The group's conversations are logged, in HTML, for the way to be 
 
 Since: locations came as their coordinates only.
 
+### F14. What becomes of a file clicked
+
+In the test group, click the link to a video not downloaded yet, of some megabytes; then again once
+it has been opened; then the links to two such videos, one right after the other.
+
+* In grey, right after the link, not at the end of the tab, a character turning after it:
+  "Downloading…", then "Launching the viewer…"; then "Handed to the viewer", which goes after three
+  seconds, leaving the message as it was. Downloaded already, it starts with "Launching the viewer…".
+* Two at once are each told of after their own link.
+* The tab stays where it was scrolled to, at its end if it was there. No line "Downloading …" comes
+  at the end of the tab, and the log has none of this.
+* Edited from the phone while its video downloads, a caption has only its own words marked as
+  changed.
+* In "Get Info", the same after the links to a contact's pictures, and to files and videos. Closing
+  the tab, or that window, meanwhile does no harm.
+* With the network cut while it downloads, it goes, and the tab says why the file could not be
+  opened, once Telegram tells.
+
+Since: a download was told of at the end of the tab only, and nothing said that the viewer was
+starting.
+
 ## Groups
 
 ### G1. A group's news

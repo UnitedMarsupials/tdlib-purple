@@ -5,14 +5,15 @@
 #include <functional>
 #include <string>
 
-// Why a file could not be opened, as the user is to be told it
-using OpenFailed = std::function<void(const std::string &reason)>;
+// Why a file could not be opened, as the user is to be told it; empty if the opener says it did, though
+// the program it left the file to may fail yet, which nobody is told
+using OpenEnded = std::function<void(const std::string &reason)>;
 
 // A file of this computer opened by the desktop's opener, xdg-open, where the front-end is Pidgin on
-// a desktop of its own: told failed, with xdg-open's exit code and what it wrote to its standard
+// a desktop of its own: told ended, with xdg-open's exit code and what it wrote to its standard
 // error, if it says it failed. Elsewhere, and where there is no xdg-open, the file goes to the
 // front-end, as purple_notify_uri has it, and nothing is told back.
-void openLocalFile(PurpleConnection *gc, const std::string &path, OpenFailed failed);
+void openLocalFile(PurpleConnection *gc, const std::string &path, OpenEnded ended);
 
 // Another program than xdg-open run as the opener, given the file's URI, even without Pidgin; for
 // tests. Empty for xdg-open again.

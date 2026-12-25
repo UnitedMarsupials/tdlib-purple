@@ -125,6 +125,7 @@ add_library(telegram-tdlib SHARED
     pidgin-ui.cpp
     pidgin-tray.cpp
     pidgin-member-menu.cpp
+    pidgin-link-progress.cpp
     pidgin-poll.cpp
     pidgin-poll-window.cpp
     poll-draft.cpp

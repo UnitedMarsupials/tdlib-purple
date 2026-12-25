@@ -146,6 +146,8 @@ void appendTabLine(PurpleConversation *conv, const std::string &html, MessageId 
 bool canRedrawConversation(PurpleConversation *conv);
 // The conversation brought to the front, its tab chosen in its window
 void presentConversation(PurpleConversation *conv);
+// The turning character after what is under way, at that turn
+const char *getSpinnerFrame(unsigned step);
 // A line at the end of the tab, or at its top, saying what is under way, with a turning character
 // after it, until stopped; in Pidgin only
 void startProgress(PurpleConversation *conv, const std::string &html, bool atTop = false);

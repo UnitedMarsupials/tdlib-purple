@@ -5,6 +5,7 @@
 #include "buildopt.h"
 #include "client-utils.h"
 #include "pidgin-ui.h"
+#include "pidgin-link-progress.h"
 #include "pidgin-poll.h"
 #include "poll-draft.h"
 #include <td/telegram/Client.h>
@@ -145,8 +146,9 @@ public:
     enum class FileUse { Open, Copy };
     // A live location's way as logged before, read for it to be charted or opened whole
     void loadLiveRoute(ChatId chatId, MessageId messageId);
+    // What becomes of it is said by the progress, if any, in place of a line in the conversation
     void openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant = std::string(),
-                         FileUse use = FileUse::Open);
+                         FileUse use = FileUse::Open, const LinkProgressRef &progress = nullptr);
     // What is known of the chat, and its messages of each kind, in a window of tabs, where there is
     // one, as in Pidgin; false where there is not
     bool showChatInfo(ChatId chatId);
@@ -161,7 +163,8 @@ public:
     void fetchInfoPhotos(UserId userId, std::function<void(const td::td_api::chatPhotos *photos)> done);
     // One of the user's profile photos at its full size, the current if no id is given, fetched
     // first if need be, as from its link
-    void openUserPhoto(UserId userId, int64_t photoId = 0, FileUse use = FileUse::Open);
+    void openUserPhoto(UserId userId, int64_t photoId = 0, FileUse use = FileUse::Open,
+                       const LinkProgressRef &progress = nullptr);
     // The file is dragged out of the conversation: fetched as for opening it, and told where it is
     // once it is here, and whether it is a picture; the path is empty if it cannot be had
     void dragMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant,
@@ -465,9 +468,9 @@ private:
                                            const std::string &error)>;
     // An animated sticker's picture rather than its own file, where one is to be looked at, not passed on
     void fetchMessageFile(ChatId chatId, MessageId messageId, const std::string &variant, FileFetched fetched,
-                          bool picture = false);
+                          bool picture = false, const LinkProgressRef &progress = nullptr);
     void fetchMessageFileResponse(ChatId chatId, const std::string &variant, bool wantPicture, FileFetched fetched,
-                                  TdObjectPtr object);
+                                  const LinkProgressRef &progress, TdObjectPtr object);
     void downloadStickerOriginal(int32_t fileId, const std::string &description, FileFetched fetched);
     void showFileError(ChatId chatId, FileUse use, const std::string &description, const std::string &reason);
     void sendPaidReaction(ChatId chatId, MessageId messageId, int64_t starCount);
@@ -510,7 +513,7 @@ private:
                                  const OpenMenuRef &openMenu);
     void noteUserBlocked(UserId userId, bool blocked);
     void askBlockUser(UserId userId);
-    void openPhotoFile(const td::td_api::file *photo, FileUse use);
+    void openPhotoFile(const td::td_api::file *photo, FileUse use, const LinkProgressRef &progress);
     void fillChatInfoTab(ChatId chatId, const InfoWindowRef &window, size_t tab);
     std::string makeUserInfoText(const td::td_api::user &user, const td::td_api::chatPhotos *photos,
                                  std::vector<int> &imageIds);
@@ -519,7 +522,8 @@ private:
     void makeInfoTabLines(ChatId chatId, bool links, td::td_api::foundChatMessages &found, InfoTabLines &list);
     void fetchInfoTabPreviews(ChatId chatId, const InfoWindowRef &window, size_t tab,
                               const std::shared_ptr<InfoTabLines> &list);
-    void finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error);
+    void finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error,
+                                const LinkProgressRef &progress);
     void reportChatResponse(ChatId chatId, const std::vector<MessageId> &messageIds, ChatId reportedFrom,
                             TdObjectPtr object);
     void showMessageMenuResponse(ChatId chatId, MessageId messageId, const MessageMenu &menu,
@@ -540,7 +544,7 @@ private:
                       std::shared_ptr<td::td_api::formattedText> caption);
     void finishOpeningFile(ChatId chatId, MessageId messageId, const std::string &variant, const std::string &key,
                            FileUse use, const std::string &description, const std::string &path, bool picture,
-                           const std::string &error);
+                           const std::string &error, const LinkProgressRef &progress);
     void checkFetchedFile(ChatId chatId, MessageId messageId, const std::string &variant, const std::string &path,
                           const std::string &statedType, int64_t statedSize, const std::string &origin);
 };

@@ -31,7 +31,7 @@ namespace {
 struct Opening {
     std::string program;
     int         errors;   // what it writes to its standard error, read from the start
-    OpenFailed  failed;
+    OpenEnded   ended;
 };
 
 // Its standard error, a file of its own: not a pipe, which a viewer it starts would inherit, and be
@@ -69,6 +69,7 @@ void openerExited(GPid pid, gint status, gpointer data)
     g_openersEnded++;
     if (WIFEXITED(status) && (WEXITSTATUS(status) == 0)) {
         close(opening->errors);
+        opening->ended(std::string());
         return;
     }
     std::string errors = readErrors(opening->errors);
@@ -83,13 +84,13 @@ void openerExited(GPid pid, gint status, gpointer data)
     if (!errors.empty())
         reason += ": " + errors;
     purple_debug_warning(config::pluginId, "Opener %s: %s\n", opening->program.c_str(), reason.c_str());
-    opening->failed(reason);
+    opening->ended(reason);
 }
 
 } // namespace
 #endif
 
-void openLocalFile(PurpleConnection *gc, const std::string &path, OpenFailed failed)
+void openLocalFile(PurpleConnection *gc, const std::string &path, OpenEnded ended)
 {
     std::string uri = makeFileUri(path);
 #ifndef _WIN32
@@ -117,14 +118,14 @@ void openLocalFile(PurpleConnection *gc, const std::string &path, OpenFailed fai
         g_free(errorsPath);
         if (started) {
             purple_debug_misc(config::pluginId, "Opening %s with %s\n", uri.c_str(), program.c_str());
-            g_child_watch_add(pid, openerExited, new Opening{program, errors, std::move(failed)});
+            g_child_watch_add(pid, openerExited, new Opening{program, errors, std::move(ended)});
             return;
         }
         close(errors);
         // TRANSLATOR: In-chat error message, the reason in "Could not open {0}: {1}". Arguments are a program, as "xdg-open", and why it could not be run.
         std::string reason = formatMessage(_("{0} could not be run: {1}"), {program, error->message});
         g_error_free(error);
-        failed(reason);
+        ended(reason);
         return;
     }
 #endif

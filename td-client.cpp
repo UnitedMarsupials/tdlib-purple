@@ -1637,6 +1637,19 @@ void PurpleTdClient::refreshOpenChats()
     }
 }
 
+static std::string getDownloadingText()
+{
+    // TRANSLATOR: Said next to a link to a file that was clicked, while it downloads.
+    return _("Downloading…");
+}
+
+static void sayLaunching(const LinkProgressRef &progress)
+{
+    if (progress)
+        // TRANSLATOR: Said next to a link to a file that was clicked, while the desktop's opener looks for the program for it, and starts it.
+        progress->say(_("Launching the viewer…"));
+}
+
 // A second click within this long after the first does not open the file again: the program for it
 // may well be starting still
 enum { OPEN_FILE_GRACE_SECONDS = 5 };
@@ -1653,7 +1666,8 @@ void PurpleTdClient::loadLiveRoute(ChatId chatId, MessageId messageId)
     loadLoggedRoute(m_data, chatId, messageId);
 }
 
-void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant, FileUse use)
+void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant, FileUse use,
+                                     const LinkProgressRef &progress)
 {
     MessageId   messageId = m_data.getSentMessageId(chatId, linkedId);
     std::string key       = makeOpenedFileKey(chatId, messageId, variant, use);
@@ -1673,10 +1687,11 @@ void PurpleTdClient::openMessageFile(ChatId chatId, MessageId linkedId, const st
                       (use == FileUse::Copy) ? "Copying" : "Opening", messageId.value());
     // Copied, it is the file itself, as an animated sticker's animation, to be passed on
     fetchMessageFile(chatId, messageId, variant,
-        [this, chatId, messageId, variant, key, use](const std::string &path, const std::string &description,
-                                                     bool picture, const std::string &error) {
-            finishOpeningFile(chatId, messageId, variant, key, use, description, path, picture, error);
-        }, use != FileUse::Copy);
+        [this, chatId, messageId, variant, key, use, progress](const std::string &path,
+                                                               const std::string &description, bool picture,
+                                                               const std::string &error) {
+            finishOpeningFile(chatId, messageId, variant, key, use, description, path, picture, error, progress);
+        }, use != FileUse::Copy, progress);
 }
 
 void PurpleTdClient::dragMessageFile(ChatId chatId, MessageId linkedId, const std::string &variant,
@@ -1704,12 +1719,12 @@ void PurpleTdClient::dragConversationFile(PurpleConversation *conv, MessageId me
 }
 
 void PurpleTdClient::fetchMessageFile(ChatId chatId, MessageId messageId, const std::string &variant,
-                                      FileFetched fetched, bool picture)
+                                      FileFetched fetched, bool picture, const LinkProgressRef &progress)
 {
     auto request = makeGetMessage(chatId, messageId);
     m_transceiver.sendQuery(std::move(request),
-        [this, chatId, variant, picture, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
-            fetchMessageFileResponse(chatId, variant, picture, fetched, std::move(object));
+        [this, chatId, variant, picture, progress, fetched = std::move(fetched)](uint64_t, TdObjectPtr object) {
+            fetchMessageFileResponse(chatId, variant, picture, fetched, progress, std::move(object));
         });
 }
 
@@ -3296,7 +3311,7 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
 }
 
 void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &variant, bool wantPicture,
-                                              FileFetched fetched, TdObjectPtr object)
+                                              FileFetched fetched, const LinkProgressRef &progress, TdObjectPtr object)
 {
     const td::td_api::chat *chat = m_data.getChat(chatId);
     if (!chat || !object || (object->get_id() != td::td_api::message::ID)) {
@@ -3392,9 +3407,13 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         return;
     }
 
-    // TRANSLATOR: In-chat notification, appears after a colon (':'). Argument is a file *type*, not a filename.
-    std::string notice = formatMessage(_("Downloading {}"), escapeForDisplay(fileInfo.description));
-    showChatNotification(m_data, *chat, notice.c_str());
+    if (progress) {
+        progress->say(getDownloadingText());
+    } else {
+        // TRANSLATOR: In-chat notification, appears after a colon (':'). Argument is a file *type*, not a filename.
+        std::string notice = formatMessage(_("Downloading {}"), escapeForDisplay(fileInfo.description));
+        showChatNotification(m_data, *chat, notice.c_str());
+    }
 
     std::string description = fileInfo.description;
     auto downloadReq = makeDownloadFile(fileInfo.file->id_, OPEN_DOWNLOAD_PRIORITY, true);
@@ -3929,51 +3948,55 @@ void PurpleTdClient::fetchInfoPhotos(UserId userId, std::function<void(const td:
         }, PROFILE_PHOTOS_WAIT_SECONDS);
 }
 
-void PurpleTdClient::openUserPhoto(UserId userId, int64_t photoId, FileUse use)
+void PurpleTdClient::openUserPhoto(UserId userId, int64_t photoId, FileUse use,
+                                   const LinkProgressRef &progress)
 {
     const td::td_api::user *user = m_data.getUser(userId);
     if (user && user->profile_photo_ && (!photoId || (photoId == user->profile_photo_->id_))) {
-        openPhotoFile(user->profile_photo_->big_.get(), use);
+        openPhotoFile(user->profile_photo_->big_.get(), use, progress);
         return;
     }
     if (!photoId) {
-        openPhotoFile(nullptr, use);
+        openPhotoFile(nullptr, use, progress);
         return;
     }
     // An earlier one, by the list as it is now; gone from it if they deleted it since
-    fetchProfilePhotos(userId, [this, photoId, use](const td::td_api::chatPhotos *photos) {
+    fetchProfilePhotos(userId, [this, photoId, use, progress](const td::td_api::chatPhotos *photos) {
         if (!photos) {
             // TRANSLATOR: Error dialog, secondary content, after the link to one of a contact's earlier pictures was clicked.
-            finishOpeningUserPhoto(use, std::string(), _("Telegram did not tell which pictures they have."));
+            finishOpeningUserPhoto(use, std::string(), _("Telegram did not tell which pictures they have."),
+                                   progress);
             return;
         }
         const td::td_api::file *found = nullptr;
         for (size_t i = 0; !found && (i < photos->photos_.size()); i++)
             if (photos->photos_[i] && (photos->photos_[i]->id_ == photoId))
                 found = getLargestPhoto(*photos->photos_[i]);
-        openPhotoFile(found, use);
+        openPhotoFile(found, use, progress);
     });
 }
 
 // TDLib's copy, if it has one still, rather than another download
-void PurpleTdClient::openPhotoFile(const td::td_api::file *photo, FileUse use)
+void PurpleTdClient::openPhotoFile(const td::td_api::file *photo, FileUse use, const LinkProgressRef &progress)
 {
     if (!photo) {
         // TRANSLATOR: Error dialog, secondary content, after the link to a contact's picture was clicked.
-        finishOpeningUserPhoto(use, std::string(), _("They have no such picture now."));
+        finishOpeningUserPhoto(use, std::string(), _("They have no such picture now."), progress);
         return;
     }
     if (photo->local_ && photo->local_->is_downloading_completed_) {
-        finishOpeningUserPhoto(use, photo->local_->path_, std::string());
+        finishOpeningUserPhoto(use, photo->local_->path_, std::string(), progress);
         return;
     }
+    if (progress)
+        progress->say(getDownloadingText());
     m_transceiver.sendQuery(makeDownloadFile(photo->id_, OPEN_DOWNLOAD_PRIORITY, true),
-        [this, use](uint64_t, TdObjectPtr object) {
+        [this, use, progress](uint64_t, TdObjectPtr object) {
             const td::td_api::file *file = objectAs<td::td_api::file>(object);
             if (file && file->local_ && file->local_->is_downloading_completed_)
-                finishOpeningUserPhoto(use, file->local_->path_, std::string());
+                finishOpeningUserPhoto(use, file->local_->path_, std::string(), progress);
             else
-                finishOpeningUserPhoto(use, std::string(), getDisplayedError(object));
+                finishOpeningUserPhoto(use, std::string(), getDisplayedError(object), progress);
         });
 }
 
@@ -3990,13 +4013,25 @@ void PurpleTdClient::openDownloadsFolder()
         return;
     }
     openLocalFile(purple_account_get_connection(m_account), folder, [](const std::string &reason) {
+        if (reason.empty())
+            return;
         // TRANSLATOR: Error dialog, primary content, after the account action opening the folder of downloaded files.
         purple_notify_error(nullptr, config::pluginName, _("Cannot open the folder of downloaded files"),
                             reason.c_str());
     });
 }
 
-void PurpleTdClient::finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error)
+// Told by the opener that it is done, not by the program it left the file to, which may be starting still
+static bool finishProgress(const LinkProgressRef &progress, const std::string &reason)
+{
+    if (progress && reason.empty())
+        // TRANSLATOR: Said for a few seconds next to a link to a file that was clicked, once the desktop's opener has left the file to the program for it, which may be starting still.
+        progress->finish(_("Handed to the viewer"));
+    return reason.empty();
+}
+
+void PurpleTdClient::finishOpeningUserPhoto(FileUse use, const std::string &path, const std::string &error,
+                                            const LinkProgressRef &progress)
 {
     std::string reason = error;
     if (!path.empty() && (use == FileUse::Copy)) {
@@ -4004,7 +4039,10 @@ void PurpleTdClient::finishOpeningUserPhoto(FileUse use, const std::string &path
             return;
         reason = _("there is no clipboard to put it on");
     } else if (!path.empty()) {
-        openLocalFile(purple_account_get_connection(m_account), path, [](const std::string &reason) {
+        sayLaunching(progress);
+        openLocalFile(purple_account_get_connection(m_account), path, [progress](const std::string &reason) {
+            if (finishProgress(progress, reason))
+                return;
             // TRANSLATOR: Error dialog, primary content, after a link to a contact's picture was clicked.
             purple_notify_error(nullptr, config::pluginName, _("Cannot open the picture"), reason.c_str());
         });
@@ -4050,7 +4088,8 @@ void PurpleTdClient::reportUnmarked(ChatId chatId, const std::string &path, cons
 
 void PurpleTdClient::finishOpeningFile(ChatId chatId, MessageId messageId, const std::string &variant,
                                        const std::string &key, FileUse use, const std::string &description,
-                                       const std::string &path, bool picture, const std::string &error)
+                                       const std::string &path, bool picture, const std::string &error,
+                                       const LinkProgressRef &progress)
 {
     std::string reason = error;
     // What was found of it keeps it from being opened, from its link: once, or for good if it is a
@@ -4091,8 +4130,11 @@ void PurpleTdClient::finishOpeningFile(ChatId chatId, MessageId messageId, const
         m_openedFiles[key] = OpenedFile{false, time(nullptr), attempt};
         // A failure told where the link was clicked, by the account, which may be gone by then
         std::string accountName = purple_account_get_username(m_account);
+        sayLaunching(progress);
         openLocalFile(purple_account_get_connection(m_account), path,
-                      [accountName, chatId, key, description, attempt](const std::string &reason) {
+                      [accountName, chatId, key, description, attempt, progress](const std::string &reason) {
+                          if (finishProgress(progress, reason))
+                              return;
                           PurpleTdClient *client = findConnected(accountName.c_str());
                           if (!client)
                               return;

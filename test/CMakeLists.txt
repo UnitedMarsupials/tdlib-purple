@@ -54,6 +54,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../pidgin-ui.cpp
     ../pidgin-tray.cpp
     ../pidgin-member-menu.cpp
+    ../pidgin-link-progress.cpp
     ../pidgin-poll.cpp
     ../pidgin-poll-window.cpp
     ../poll-draft.cpp
