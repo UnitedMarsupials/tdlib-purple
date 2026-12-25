@@ -4678,8 +4678,6 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         // waits its minute too: a phone may correct the place at once, before the message is logged.
         const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
         shownMessage.moved = earlier ? earlier->moved : message->date_;
-        if (earlier) {
-        }
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
 
