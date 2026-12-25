@@ -1,5 +1,6 @@
 #include "log-history.h"
 #include "client-utils.h"
+#include "pidgin-ui.h"
 #include "config.h"
 #include "receiving.h"
 #include <algorithm>
@@ -471,7 +472,12 @@ static void loadHiddenImages(LoggedLine &line)
         gsize       size = 0;
         std::string replacement;
         int         kept = path.empty() ? 0 : findImageFile(path);
-        if (kept) {
+        int         map  = (!kept && isTelegramMap(path)) ? makePinnedMap(path) : 0;
+        if (map) {
+            rememberImageFile(map, path);
+            line.imageIds.push_back(map);
+            replacement = "<img id=\"" + std::to_string(map) + "\">";
+        } else if (kept) {
             purple_imgstore_ref_by_id(kept);
             line.imageIds.push_back(kept);
             replacement = "<img id=\"" + std::to_string(kept) + "\">";

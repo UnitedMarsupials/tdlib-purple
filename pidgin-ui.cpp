@@ -1,4 +1,5 @@
 #include "pidgin-ui.h"
+#include "map-pin.h"
 #include "thumbnail.h"
 #include <gio/gio.h>
 #include <glib/gstdio.h>
@@ -262,6 +263,9 @@ FRONT_END_FUNCTION(gtk_image_get_pixbuf);
 FRONT_END_FUNCTION(gdk_pixbuf_scale_simple);
 FRONT_END_FUNCTION(gdk_pixbuf_get_width);
 FRONT_END_FUNCTION(gdk_pixbuf_get_height);
+FRONT_END_FUNCTION(gdk_pixbuf_get_rowstride);
+FRONT_END_FUNCTION(gdk_pixbuf_get_n_channels);
+FRONT_END_FUNCTION(gdk_pixbuf_get_pixels);
 FRONT_END_FUNCTION(gdk_pixbuf_new);
 FRONT_END_FUNCTION(gdk_pixbuf_fill);
 FRONT_END_FUNCTION(gdk_pixbuf_composite_color_simple);
@@ -1682,6 +1686,32 @@ bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::str
     p_g_object_unref(flat);
     GStatBuf file;
     return saved && !g_stat(jpeg.c_str(), &file) && (file.st_size <= MAX_BYTES);
+}
+
+int makePinnedMap(const std::string &map)
+{
+    static bool found = LOOK_UP(gdk_pixbuf_new_from_file) && LOOK_UP(gdk_pixbuf_get_width) &&
+                        LOOK_UP(gdk_pixbuf_get_height) && LOOK_UP(gdk_pixbuf_get_rowstride) &&
+                        LOOK_UP(gdk_pixbuf_get_n_channels) && LOOK_UP(gdk_pixbuf_get_pixels) &&
+                        LOOK_UP(gdk_pixbuf_save_to_buffer) && LOOK_UP(g_object_unref);
+    static bool told  = false;
+    if (!found && g_pidginUi && !told) {
+        purple_debug_warning(config::pluginId, "Cannot mark places on maps: some of GdkPixbuf is not found\n");
+        told = true;
+    }
+    if (!g_pidginUi || !found)
+        return 0;
+    GdkPixbuf *pixbuf = p_gdk_pixbuf_new_from_file(map.c_str(), nullptr);
+    if (!pixbuf)
+        return 0;
+    drawMapPin(p_gdk_pixbuf_get_pixels(pixbuf), p_gdk_pixbuf_get_width(pixbuf), p_gdk_pixbuf_get_height(pixbuf),
+               p_gdk_pixbuf_get_rowstride(pixbuf), p_gdk_pixbuf_get_n_channels(pixbuf));
+    gchar *data  = nullptr;
+    gsize  size  = 0;
+    bool   saved = p_gdk_pixbuf_save_to_buffer(pixbuf, &data, &size, "png", nullptr, nullptr);
+    p_g_object_unref(pixbuf);
+    // The store takes the data
+    return saved ? purple_imgstore_add_with_id(data, size, "map.png") : 0;
 }
 
 int makeShrunkPicture(const std::string &data, int size)
@@ -5559,6 +5589,11 @@ bool canMakeJpegThumbnail()
 bool makeJpegThumbnail(const std::string &, unsigned, const std::string &, int &, int &)
 {
     return false;
+}
+
+int makePinnedMap(const std::string &)
+{
+    return 0;
 }
 
 MessageMarkScope::MessageMarkScope(MessageId, const char *, bool, bool)

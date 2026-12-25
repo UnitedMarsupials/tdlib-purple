@@ -5426,6 +5426,10 @@ void PurpleTdClient::removeContactAndPrivateChat(const std::string &buddyName, b
 void PurpleTdClient::getUsers(const char *username, std::vector<const td::td_api::user *> &users)
 {
     users = getUsersByPurpleName(username, m_data, nullptr);
+    // Our own messages are under our alias, whose menu asks about us by it. An id is only whose it is,
+    // whatever the alias: a buddy's is asked about while they are not known yet.
+    if (users.empty() && !isUserIdName(username) && !strcmp(username, purple_account_get_name_for_display(m_account)))
+        users = getUsersByPurpleName(purple_account_get_username(m_account), m_data, nullptr);
 }
 
 std::string PurpleTdClient::getChatMemberAlias(const char *name)
@@ -6336,11 +6340,13 @@ void PurpleTdClient::chooseInvitee(ChatId chatId, const std::string &name, const
             invitee.details = "@" + user->usernames_->active_usernames_.front();
         if (!user->phone_number_.empty())
             invitee.details += (invitee.details.empty() ? "+" : ", +") + user->phone_number_;
-        // Found by what was typed exactly: the name shown, a username, with its @ or not, the phone
-        // number, which Telegram finds only its owner by, or the id
-        bool        exact = (invitee.label == name) || (getPurpleBuddyName(*user) == name) || isPhoneNumber(name.c_str());
+        // Found by what was typed exactly: the name a contact is saved by, a @username, the phone
+        // number, which Telegram finds only its owner by, or the id. Not a name someone else gave
+        // themselves, nor a username typed as one: anyone may go by "Mom".
+        bool        exact = (user->is_contact_ && (invitee.label == name)) || (getPurpleBuddyName(*user) == name) ||
+                            isPhoneNumber(name.c_str());
         const char *typed = name.c_str() + ((name[0] == '@') ? 1 : 0);
-        if (user->usernames_)
+        if (user->usernames_ && (user->is_contact_ || (name[0] == '@')))
             for (const std::string &username: user->usernames_->active_usernames_)
                 exact = exact || !g_ascii_strcasecmp(username.c_str(), typed);
         loose = loose || !exact;

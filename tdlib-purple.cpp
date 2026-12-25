@@ -728,12 +728,13 @@ static unsigned int tgprpl_send_typing (PurpleConnection *gc, const char *who, P
     return 0;
 }
 
-// The earlier pictures, if any, are of the user given, shown only if the name is theirs still
+// About the user given, with their earlier pictures, if any, whoever goes by the name by now; without
+// one, about all who go by it
 static void showUserInfo(PurpleTdClient &tdClient, PurpleConnection *gc, const char *who,
-                         const td::td_api::chatPhotos *photos, UserId photosOf = UserId())
+                         const td::td_api::chatPhotos *photos, UserId userId = UserId())
 {
     std::vector<const td::td_api::user *> users;
-    tdClient.getUsers(who, users);
+    tdClient.getUsers(userId.valid() ? ("id" + std::to_string(userId.value())).c_str() : who, users);
 
     PurpleNotifyUserInfo *info = purple_notify_user_info_new();
     std::vector<int>      imageIds;
@@ -745,9 +746,7 @@ static void showUserInfo(PurpleTdClient &tdClient, PurpleConnection *gc, const c
     for (const td::td_api::user *user: users) {
         if (purple_notify_user_info_get_entries(info))
             purple_notify_user_info_add_section_break(info);
-        // Earlier pictures where only one user is shown, whom they were asked for
-        addUserInfo(info, purple_connection_get_account(gc), *user,
-                    ((users.size() == 1) && (getId(*user) == photosOf)) ? photos : nullptr, imageIds);
+        addUserInfo(info, purple_connection_get_account(gc), *user, photos, imageIds);
     }
 
     purple_notify_userinfo(gc, who, info, nullptr, nullptr);

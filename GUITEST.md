@@ -61,6 +61,14 @@ Quit Pidgin with a tab or two of Telegram chats open, and start it again.
 
 Since: 0.9.6, whose focus hook GLib refused, so that no tab was known to be shown.
 
+Have one of them, all read, with a reply among its last fifty messages to a message much older, its
+tab not the one in front.
+
+* Its tab's title stays in its usual colour, not marked as having something new.
+
+Since: the messages after such a reply, shown a moment later while the older one was fetched, marked
+the tab.
+
 ### S2. No disconnect notice after a restart
 
 Quit Pidgin with a group's tab open, start it, and open the tab.
@@ -878,14 +886,15 @@ From the phone, share a location in the test group, then a place (a venue, as "S
 location" with a place picked), then a live location for a quarter of an hour, stopping it after a
 minute or two. The group's conversations are logged, in HTML, for the way to be there after a restart.
 
-* Each comes with a map of the place above its coordinates, as tall as a picture is shown in the
-  tab: a grey stand-in at first, Telegram's map written over it as it comes. The place's map is
+* Each comes with a map of the place, a red pin at its middle, above its coordinates, as tall as a
+  picture is shown in the tab, and again, pin and all, as the tab is filled after a restart: a grey stand-in at first, Telegram's map written over it as it comes. The place's map is
   closer than the location's.
 * The coordinates still open the desktop's map, through the `file://geo:` link; the map itself is
   only a picture.
 * Walk with the phone while the live location is shared: a notice says it moved, with the new
   coordinates, at most once a minute, and the message is written over in place with them and a
-  new map, not logged again. Stopping it says so in a notice, with its last coordinates, whenever
+  new map, not logged again. Left lying, the phone brings no more notices, nor points
+  in the log, but for one, a minute after the last, if it moved on within that minute. Stopping it says so in a notice, with its last coordinates, whenever
   it comes. A tab where the message has been trimmed away gets the notices only. Built with libsoup
   (the configure output does not say "will not be charted"), each notice ends with "(route)", which opens the web browser on the way so far, a line on a map ending in a dot,
   which moves on as the location does, the map fitted to it until it is moved by hand. After
@@ -1013,8 +1022,11 @@ someone who is in the group already; and a @username.
 
 Type a contact's name in another case, or part of it, that only they go by.
 
-* The list asks "No one goes by "<typed>" exactly: add this one?", with the one contact in it;
-  nobody is added until it is picked. Their exact name, number or @username adds them at once.
+* The list asks "No contact is saved as "<typed>" exactly: add this one?", with the one contact in
+  it; nobody is added until it is picked. Their exact name, number or @username adds them at once.
+* It asks the same of someone who is not a contact, typed by the very name they go by, or by their
+  username without its @. Take one the account knows, as from a private chat with them, whose name
+  nobody else has: a stranger is not found by name.
 
 ### G7. Invitations
 

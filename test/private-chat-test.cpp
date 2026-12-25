@@ -5,7 +5,10 @@
 #include "sticker.h"
 #include "libpurple-mock.h"
 #include "purple-info.h"
+#include "receiving.h"
 #include "td-client.h"
+#include "transceiver.h"
+#include "account-data.h"
 #include <fmt/format.h>
 #include <glib/gstdio.h>
 #include <algorithm>
@@ -2552,6 +2555,46 @@ TEST_F(PrivateChatTest, ReadElsewhere)
 #endif
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
+}
+
+// Messages a tab is filled with anew, shown later than the rest, are no news if the chat is read to its
+// end; one that has just come, or others while some are unread, are
+TEST_F(PrivateChatTest, RedrawnNotUnseen)
+{
+    TestTransceiver backend;
+    TdTransceiver   transceiver(nullptr, nullptr, &backend);
+    TdAccountData   data(account, transceiver);
+    data.updateUser(std::move(standardUpdateUser(0)->user_));
+    data.addChat(std::move(standardPrivateChat(0)->chat_));
+    const ChatId        chatId = ChatId::fromString(std::to_string(chatIds[0]).c_str());
+    PurpleConversation *conv   = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(0).c_str());
+
+    struct Case {
+        bool    redrawn;
+        enum { ALONE, LOG_LINE, NEW } then; // after it, a line from Pidgin's log or one just come
+        int32_t unread;
+        bool    cleared;
+    };
+    int64_t id = 0;
+    for (const Case &test: {Case{true, Case::ALONE, 0, true}, Case{false, Case::ALONE, 0, false}, Case{true, Case::ALONE, 1, false},
+                             Case{true, Case::LOG_LINE, 0, true}, Case{true, Case::NEW, 0, false}}) {
+        // As Pidgin keeps them, for a conversation not in a window
+        purple_conversation_set_data(conv, "unseen-count", GINT_TO_POINTER(3));
+        purple_conversation_set_data(conv, "unseen-state", GINT_TO_POINTER(2));
+        data.updateChatReadInbox(chatId, MessageId::fromString("1"), test.unread);
+        std::vector<IncomingMessage> ready((test.then == Case::ALONE) ? 1 : 2);
+        for (IncomingMessage &message: ready)
+            message.message = makeMessage(++id, userIds[0], chatIds[0], false, 10001, makeTextMessage("text"));
+        ready[0].messageInfo.redrawn = test.redrawn;
+        if (test.then == Case::LOG_LINE)
+            ready[1].loggedHtml = "(11:00:00) A notice<br>";
+        showMessages(ready, data);
+#ifndef NoPidgin
+        EXPECT_EQ(test.cleared ? 0 : 3, GPOINTER_TO_INT(purple_conversation_get_data(conv, "unseen-count")));
+        EXPECT_EQ(test.cleared ? 0 : 2, GPOINTER_TO_INT(purple_conversation_get_data(conv, "unseen-state")));
+#endif
+    }
+    prpl.discardEvents();
 }
 
 TEST_F(PrivateChatTest, IdleAtLogin)

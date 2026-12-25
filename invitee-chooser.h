@@ -20,10 +20,10 @@ using InviteesChosen = std::function<void(const std::vector<size_t> &indices)>;
 // Told why nobody is added, for the group's tab
 using InviteRefused  = std::function<void(const std::string &reason)>;
 
-// One found is added at once, if found by what was typed exactly; of several, or one found only by
-// a name like it (loose), those picked from a list, in Pidgin. With none, the reason given for that
+// One found is added at once, if found by what was typed exactly, and it is no name they gave
+// themselves; of several, or one found otherwise (loose), those picked from a list, in Pidgin. With none, the reason given for that
 // is told, the protocol's own: what it can find people by. With no list to pick from, without
-// Pidgin, that more than one goes by the name, or none by it exactly.
+// Pidgin, that more than one goes by the name, or no contact by it exactly.
 void chooseInvitees(PurpleAccount *account, const std::string &groupName, const std::string &typed,
                     const std::vector<Invitee> &found, const std::string &noneFound, bool loose,
                     InviteesChosen chosen, InviteRefused refused);

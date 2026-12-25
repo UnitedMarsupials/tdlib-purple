@@ -474,10 +474,10 @@ msgstr ""
 msgid "Add to {}"
 msgstr ""
 
-#. TRANSLATOR: Dialog text, over the one person found by a name like what was typed, to add to a group. Argument is what was typed.
+#. TRANSLATOR: Dialog text, over the one person found by what was typed, but not a contact saved by that name, to add to a group. Argument is what was typed.
 #: ../invitee-chooser.cpp:30
 #, c++-format
-msgid "No one goes by \"{}\" exactly: add this one?"
+msgid "No contact is saved as \"{}\" exactly: add this one?"
 msgstr ""
 
 #. TRANSLATOR: Dialog text, over a list of people found by what was typed as a name, to add to a group. Argument is what was typed.
@@ -486,10 +486,10 @@ msgstr ""
 msgid "More than one person goes by \"{}\": whom to add?"
 msgstr ""
 
-#. TRANSLATOR: Error message, argument is a name nobody goes by exactly, though one by a name like it
+#. TRANSLATOR: Error message, argument is a name no contact is saved by, though someone was found by it, or by a name like it
 #: ../invitee-chooser.cpp:44
 #, c++-format
-msgid "No user known with exactly the name '{}'"
+msgid "No contact is saved with exactly the name '{}'"
 msgstr ""
 
 #. TRANSLATOR: In-chat notice, after a group member's name and a colon, as /unmute set it

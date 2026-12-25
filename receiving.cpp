@@ -1876,8 +1876,8 @@ static bool linksToMessage(const IncomingMessage &fullMessage)
 static std::string makeStandInText(const std::string &lowGrade, int32_t width, int32_t height, bool clear,
                                    const std::string &words, bool &image);
 
-// A video's thumbnail, as markup for the conversation window: as fetched, or its stand-in while it
-// comes, where it is to be written over; empty if there is none
+// A video's thumbnail, or a map, as markup for the conversation window: as fetched, or its stand-in
+// while it comes, where it is to be written over; empty if there is none
 static std::string makePreviewImageText(const IncomingMessage &fullMessage)
 {
     gchar *data = nullptr;
@@ -1889,11 +1889,16 @@ static std::string makePreviewImageText(const IncomingMessage &fullMessage)
                                            fullMessage.previewHeight, false, std::string(), image);
         return image ? text.substr(1) : std::string();
     }
-    if (fullMessage.previewPath.empty() ||
-        !g_file_get_contents(fullMessage.previewPath.c_str(), &data, &len, nullptr))
+    if (fullMessage.previewPath.empty())
         return "";
-
-    int id = addImageFile(data, len, fullMessage.previewPath);
+    // The log names TDLib's map, which has no pin: it is drawn again as the tab is filled from there
+    int id = fullMessage.mapWaited ? makePinnedMap(fullMessage.previewPath) : 0;
+    if (id)
+        rememberImageFile(id, fullMessage.previewPath);
+    else if (g_file_get_contents(fullMessage.previewPath.c_str(), &data, &len, nullptr))
+        id = addImageFile(data, len, fullMessage.previewPath);
+    else
+        return "";
     return "<img id=\"" + std::to_string(id) + "\">";
 }
 
@@ -3450,11 +3455,11 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
         case td::td_api::messageVenue::ID: {
             ShownLocation location;
             if (getShownLocation(*message.content_, location)) {
-                // The map above the place's name and coordinates, as a photo is above its caption
+                // The map above the place's name and coordinates, on lines of its own, as a photo is
                 std::string text = makeLocationText(location);
                 std::string map  = makePreviewImageText(fullMessage);
                 if (!map.empty())
-                    text = map + "\n" + text;
+                    text = "\n" + map + "\n" + text;
                 showMessageText(account, chat, messageInfo, text.c_str(), nullptr,
                                 map.empty() ? 0 : PURPLE_MESSAGE_IMAGES);
             } else
@@ -3490,11 +3495,29 @@ void showMessage(const td::td_api::chat &chat, IncomingMessage &fullMessage,
 
 void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account)
 {
+    std::set<ChatId> redrawnChats, newsChats;
     for (IncomingMessage &readyMessage: messages) {
         if (!readyMessage.message) continue;
         const td::td_api::chat *chat = account.getChat(getChatId(*readyMessage.message));
-        if (chat)
-            showMessage(*chat, readyMessage, account);
+        if (!chat)
+            continue;
+        // Lines of Pidgin's log too are shown only as the tab is filled anew
+        if (readyMessage.messageInfo.redrawn || !readyMessage.loggedHtml.empty())
+            redrawnChats.insert(getId(*chat));
+        else if (!readyMessage.message->is_outgoing_)
+            newsChats.insert(getId(*chat));
+        showMessage(*chat, readyMessage, account);
+    }
+    // Shown again, the messages already read are no news, as Pidgin takes them to be: those shown
+    // later than the rest of their tab too, as while what one replies to is fetched. Not with one just
+    // come among them, which may not be counted as unread yet.
+    for (ChatId chatId: redrawnChats) {
+        if (newsChats.count(chatId))
+            continue;
+        const td::td_api::chat *chat = account.getChat(chatId);
+        PurpleConversation     *conv = findMessageConversation(account, chatId);
+        if (conv && chat && !chat->unread_count_)
+            clearUnseen(conv);
     }
 }
 
@@ -5599,9 +5622,6 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
     // Its first message shown, scrolling up looks for none before it, nor refills the tab with less
     if (redraw.start && !trimmedTop)
         account.historyComplete.insert(redraw.chatId.value());
-    // Shown again, the messages already read are no news, as Pidgin takes them to be
-    if (conv && chat && !chat->unread_count_)
-        clearUnseen(conv);
     // Opened: at the first unread, if any. Gone further back: what was at the top stays there,
     // unless all of it was in view, the end then staying in view too, as Pidgin keeps it.
     if (redraw.mode == RedrawMode::Opening) {
