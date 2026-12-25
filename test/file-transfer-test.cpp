@@ -1104,6 +1104,65 @@ TEST_F(FileTransferTest, Document_DownloadProgress)
     )));
 }
 
+// Telegram takes files of up to 4 GB: the size and the progress of one past 2 GB are its own
+TEST_F(FileTransferTest, Document_DownloadProgress_Huge)
+{
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    const int64_t size   = 3000000000;
+    if (sizeof(size_t) <= 4)
+        GTEST_SKIP() << "libpurple's sizes are of 32 bits here";
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
+    loginWithOneContact();
+    auto makeProgress = [&](int64_t downloaded) {
+        return make_object<updateFile>(make_object<file>(
+            fileId, size, size,
+            make_object<localFile>("/path", true, true, true, false, 0, 0, downloaded),
+            make_object<remoteFile>("beh", "bleh", false, true, size)
+        ));
+    };
+
+    // Small enough to be fetched unasked, as far as was said at first
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        1, userIds[0], chatIds[0], false, date,
+        makeMessageDocument("doc.file.name", "mime/type", make_object<file>(
+            fileId, 10000, 10000,
+            make_object<localFile>("", true, true, false, false, 0, 0, 0),
+            make_object<remoteFile>("beh", "bleh", false, true, 10000)
+        ), "")
+    )));
+    uint64_t downloadReqId = tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+    tgl.update(makeProgress(2000));
+    tgl.runTimeouts();
+    std::string tempFileName;
+    prpl.verifyEvents(
+        XferAcceptedEvent(purpleUserName(0), &tempFileName),
+        XferStartEvent(&tempFileName),
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(
+            purpleUserName(0), purpleUserName(0),
+            userFirstNames[0] + " " + userLastNames[0] + ": Downloading doc.file.name [mime/type]",
+            PURPLE_MESSAGE_SYSTEM, date
+        )
+    );
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+
+    tgl.update(makeProgress(2500000000));
+    prpl.verifyEvents(XferProgressEvent(tempFileName, 2500000000));
+
+    tgl.reply(downloadReqId, make_object<file>(
+        fileId, size, size,
+        make_object<localFile>("/path", true, true, false, true, 0, size, size),
+        make_object<remoteFile>("beh", "bleh", false, true, size)
+    ));
+    prpl.verifyEvents(
+        XferCompletedEvent(tempFileName, TRUE, size),
+        XferEndEvent(tempFileName),
+        ServGotImEvent(connection, purpleUserName(0), "<a href=\"file://file:///path\">doc.file.name [mime/type]</a>",
+                       PURPLE_MESSAGE_RECV, date)
+    );
+}
+
 TEST_F(FileTransferTest, Document_DownloadProgress_StuckAtStart_Cancel)
 {
     const int32_t date   = 10001;
