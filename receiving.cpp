@@ -4679,8 +4679,6 @@ void handleIncomingMessage(TdAccountData &account, const td::td_api::chat &chat,
         const ShownMessage *earlier = account.findShownMessage(chatId, getId(*message));
         shownMessage.moved = earlier ? earlier->moved : message->date_;
         if (earlier) {
-            shownMessage.deletedHere = earlier->deletedHere;
-            shownMessage.wipe        = earlier->wipe;
         }
         account.addShownMessage(chatId, getId(*message), std::move(shownMessage));
     }
@@ -4725,13 +4723,8 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
             std::map<std::string, bool> reactions = std::move(shownMessage->reactions);
             auto                        givers    = std::move(shownMessage->givers);
             bool                        edited    = shownMessage->edited;
-            // ...nor its deletion, if asked for meanwhile
-            unsigned                    deleted   = shownMessage->deletedHere;
-            WipeChoice                  wipe      = shownMessage->wipe;
             *shownMessage           = edit.previous;
             shownMessage->edited    = edited;
-            shownMessage->deletedHere = deleted;
-            shownMessage->wipe        = wipe;
             shownMessage->reactions = std::move(reactions);
             shownMessage->givers    = std::move(givers);
         }
@@ -4864,8 +4857,6 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     editedMessage.timestamp   = shownMessage->timestamp;
     editedMessage.sender      = shownMessage->sender;
     editedMessage.outgoing    = shownMessage->outgoing;
-    editedMessage.deletedHere = shownMessage->deletedHere;
-    editedMessage.wipe        = shownMessage->wipe;
     editedMessage.edited      = shownMessage->edited;
     editedMessage.moved       = moved ? now : shownMessage->moved;
     // Edits leave reactions be
@@ -4926,28 +4917,41 @@ static LogWipe wipeLoggedMessage(TdAccountData &account, const td::td_api::chat 
                              messageId, getJumpLinkAddress(account.purpleAccount, getId(chat), messageId));
 }
 
-// Messages deleted that this session has not shown, as older ones are deleted from another client,
-// wiped from the log where the settings say so. Whose they were, only the log tells. Not where they
-// go by themselves, in time, nor more than are deleted by hand at once, as a chat's whole history is
-// cleared: the log is there to outlast those.
-static void wipeOlderMessages(TdAccountData &account, const td::td_api::chat &chat, const std::set<int64_t> &ids,
-                              size_t deletedAtOnce)
+// As chosen in the dialog deleting it from here, or else as set
+static bool isToBeWiped(PurpleAccount *account, PurpleBlistNode *node, bool own, const DeletionHere &here)
+{
+    return (here.wipe == WipeChoice::AsSet) ? wipesDeletedMessage(account, node, own, here.number != 0)
+                                            : (here.wipe == WipeChoice::Wipe);
+}
+
+// Messages deleted that this session has not shown, or has forgotten, as older ones are deleted from
+// another client, wiped from the log where the settings say so. Whose they were, only the log tells.
+// Not where they go by themselves, in time, nor more than are deleted by hand at once, as a chat's
+// whole history is cleared: the log is there to outlast those.
+static void wipeOlderMessages(TdAccountData &account, const td::td_api::chat &chat,
+                              const std::map<int64_t, DeletionHere> &deleted, size_t deletedAtOnce)
 {
     enum { MAX_DELETED_BY_HAND = 100 }; // the most Telegram takes in a request
-    PurpleBlistNode *node = findChatBlistNode(account, chat);
-    bool wipesOwn    = wipesDeletedMessage(account.purpleAccount, node, true, false);
-    bool wipesOthers = wipesDeletedMessage(account.purpleAccount, node, false, false);
-    if (ids.empty() || (deletedAtOnce > MAX_DELETED_BY_HAND) || (chat.message_auto_delete_time_ != 0) ||
-        (!wipesOwn && !wipesOthers))
+    PurpleBlistNode  *node   = findChatBlistNode(account, chat);
+    bool              byHand = (deletedAtOnce <= MAX_DELETED_BY_HAND) && (chat.message_auto_delete_time_ == 0);
+    std::set<int64_t> ids;
+    for (const auto &message: deleted)
+        if ((byHand || message.second.number) &&
+            (isToBeWiped(account.purpleAccount, node, true, message.second) ||
+             isToBeWiped(account.purpleAccount, node, false, message.second)))
+            ids.insert(message.first);
+    if (ids.empty())
         return;
     PurpleConversationType type;
     std::string            name;
     getChatConversationName(account, chat, type, name);
-    time_t begun = 0;
-    for (const auto &sender: findLoggedSenders(account.purpleAccount, type, name.c_str(), ids, begun))
-        if (sender.second ? wipesOwn : wipesOthers) {
+    time_t earliest = 0;
+    for (const auto &sender: findLoggedSenders(account.purpleAccount, type, name.c_str(), ids, earliest))
+        if (isToBeWiped(account.purpleAccount, node, sender.second, deleted.at(sender.first))) {
             MessageId messageId = MessageId::fromString(std::to_string(sender.first).c_str());
-            wipeLoggedMessage(account, chat, messageId, begun);
+            // With what of a live location's way is kept elsewhere, even should the log not be written: the
+            // less is left the better
+            wipeLoggedMessage(account, chat, messageId, earliest);
             wipeLiveTrack(account, getId(chat), messageId);
         }
 }
@@ -5054,18 +5058,18 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
     ChatId                      chatId = getChatId(update);
     const td::td_api::chat     *chat   = account.getChat(chatId);
     std::vector<DeletedMessage> deleted;
-    std::set<int64_t>           notShown;
+    std::map<int64_t, DeletionHere> notShown;
 
     for (unsigned i = 0; i < update.message_ids_.size(); i++) {
         MessageId     messageId    = getMessageId(update, i);
+        DeletionHere  here         = account.extractDeletionHere(chatId, messageId);
         ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
         if (!shownMessage) {
-            notShown.insert(messageId.value());
+            notShown.emplace(messageId.value(), here);
             continue;
         }
         DeletedMessage message{messageId, shownMessage->timestamp, shownMessage->sender, shownMessage->outgoing,
-                               shownMessage->deletedHere != 0, shownMessage->edited};
-        WipeChoice     wipe = shownMessage->wipe;
+                               here.number != 0, shownMessage->edited};
         account.removeShownMessage(chatId, messageId);
 
         PendingEdit edit;
@@ -5078,11 +5082,7 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         if ((!pendingMessage || pendingMessage->editedMessageTime) && chat) {
             PurpleConversation *conv = findMessageConversation(account, *chat);
             PurpleBlistNode    *node = findChatBlistNode(account, *chat);
-            // As chosen in the dialog deleting it from here, or else as set
-            bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessage(account.purpleAccount, node, message.outgoing,
-                                                                               message.deletedHere)
-                                                        : (wipe == WipeChoice::Wipe);
-            if (wiping) {
+            if (isToBeWiped(account.purpleAccount, node, message.outgoing, here)) {
                 // Nor is it to be logged once its pictures come
                 UnloggedSent waiting;
                 bool         unlogged = account.extractUnloggedSent(chatId, messageId, waiting);

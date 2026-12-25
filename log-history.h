@@ -54,12 +54,14 @@ enum class LogWipe { NotLogged, Wiped, Failed };
 // deleted, unless another of its logs shows them. Failed if any of it may be left there.
 LogWipe wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
                           MessageId messageId, const std::string &linkAddress);
-// Whose messages the ids are of, as a log's text tells by the colour of their senders: added to
-// senders, true for ours. False if no older log can have the rest, as their ids only grow.
-bool findLoggedSenders(const std::string &content, const std::set<int64_t> &ids, std::map<int64_t, bool> &senders);
-// ...in the conversation's HTML logs, back to the one that has the earliest of them, which began then
+// Whose messages the ids are of, as the text of a log begun at logStart tells by the colour of their
+// senders: added to senders, true for ours, and earliest is no later than any of them. False if no
+// older log can have the rest, as their ids only grow.
+bool findLoggedSenders(const std::string &content, time_t logStart, const std::set<int64_t> &ids,
+                       std::map<int64_t, bool> &senders, time_t &earliest);
+// ...in the conversation's HTML logs, as far back as any of them may be
 std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversationType type, const char *name,
-                                          const std::set<int64_t> &ids, time_t &begun);
+                                          const std::set<int64_t> &ids, time_t &earliest);
 // A live location's points, of its message, for the log alone: "<!--tdlib-route 15 lat,lon,time ...-->"
 std::string makeLoggedRoute(MessageId messageId, const std::vector<RoutePoint> &points);
 // Those a log's text has of the message, in the order they were logged, after what points has

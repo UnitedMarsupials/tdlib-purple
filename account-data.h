@@ -376,11 +376,18 @@ struct ReadReceipt {
     MessageId messageId;
 };
 
-// What the conversation shows of a message received in this session, so that an edit or a
-// deletion of it can be reported later
 // Whether a message deleted is wiped from the log: as chosen as it was deleted, or as the settings say
 enum class WipeChoice { AsSet, Wipe, Keep };
 
+// A message's deletion asked for from here, till it is done or refused: by us, then. Kept apart from
+// what is shown of the message, which may not be known, and which an edit replaces.
+struct DeletionHere {
+    unsigned   number = 0; // of all asked for, from 1; 0 if none was
+    WipeChoice wipe   = WipeChoice::AsSet;
+};
+
+// What the conversation shows of a message received in this session, so that an edit or a
+// deletion of it can be reported later
 struct ShownMessage {
     std::string file;      // the file the message carries, if any
     std::string content;   // what is shown of it besides: its text, caption or description
@@ -389,9 +396,7 @@ struct ShownMessage {
     std::string kind;      // what the message is, to name it by where there is no text to quote
     std::string sender;    // who sent it, as the conversation names them; empty if not known
     bool        outgoing    = false;
-    unsigned    deletedHere = 0; // which of our deletions asked for it, if any: by us, then
     bool        edited      = false; // its versions, if logged, shown from its note
-    WipeChoice  wipe        = WipeChoice::AsSet;
     time_t      timestamp = 0;
     time_t      moved     = 0; // when a live location was sent, or its move last shown
     double      latitude  = 0; // where it was then
@@ -648,6 +653,10 @@ public:
     void                       addShownMessage(ChatId chatId, MessageId messageId, ShownMessage &&message);
     ShownMessage *             findShownMessage(ChatId chatId, MessageId messageId);
     void                       removeShownMessage(ChatId chatId, MessageId messageId);
+    // Its number, to take it back by should it be refused, unless asked for again since
+    unsigned                   addDeletionHere(ChatId chatId, MessageId messageId, WipeChoice wipe);
+    void                       removeDeletionHere(ChatId chatId, MessageId messageId, unsigned number);
+    DeletionHere               extractDeletionHere(ChatId chatId, MessageId messageId);
     // A chat deleted here is shown no more, nor logged, until a tab of it is opened anew
     void                       setChatDeleted(ChatId chatId, bool deleted);
     bool                       isChatDeleted(ChatId chatId) const;
@@ -799,6 +808,8 @@ private:
     std::deque<ShownMessageKey>             m_shownMessageOrder;
     std::vector<PendingEdit>                m_pendingEdits;
     std::map<ShownMessageKey, UnloggedSent> m_unloggedSent;
+    std::map<ShownMessageKey, DeletionHere> m_deletionsHere;
+    unsigned                                m_lastDeletionHere = 0;
     std::set<std::tuple<ChatId, MessageId, int32_t>> m_pictureFetches;
     std::set<int32_t>                       m_unconvertedStickers;
     std::map<ShownMessageKey, guint>        m_refreshesDue;

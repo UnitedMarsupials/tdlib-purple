@@ -306,7 +306,28 @@ TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
     purple_account_set_bool(account, "wipe-others-deleted", TRUE);
     EXPECT_EQ(logged(1, true, "ours") + logged(2, false, "      ") + logged(3, true, "kept"), deleteThem({1, 2}));
     purple_account_set_bool(account, "wipe-others-deleted", FALSE);
+
+    // Deleted from here, though not shown, one goes by what was chosen then, or by the setting for ours
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+    auto deleteHere = [this, client, &deleteThem](int64_t id, WipeChoice choice) {
+        client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(id), true, choice);
+        tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {id}, true));
+        tgl.reply(make_object<ok>());
+        return deleteThem({id});
+    };
+    EXPECT_EQ(oursWiped, deleteHere(1, WipeChoice::AsSet));
+    EXPECT_EQ(content, deleteHere(2, WipeChoice::AsSet));
+    EXPECT_EQ(logged(1, true, "ours") + logged(2, false, "      ") + logged(3, true, "kept"),
+              deleteHere(2, WipeChoice::Wipe));
     purple_account_set_bool(account, "wipe-deleted-elsewhere", TRUE);
+    EXPECT_EQ(content, deleteHere(1, WipeChoice::Keep));
+    // Refused, it is not by us
+    client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(1), true, WipeChoice::Keep);
+    tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {1}, true));
+    tgl.reply(makeError(400, "MESSAGE_DELETE_FORBIDDEN"));
+    prpl.discardEvents();
+    EXPECT_EQ(oursWiped, deleteThem({1}));
 
     std::vector<std::int64_t> all;
     for (std::int64_t id = 1; id <= 101; id++)

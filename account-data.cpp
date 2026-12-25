@@ -1270,6 +1270,32 @@ void TdAccountData::addUnloggedSent(ChatId chatId, MessageId messageId, Unlogged
     m_unloggedSent[ShownMessageKey(chatId, messageId)] = std::move(sent);
 }
 
+unsigned TdAccountData::addDeletionHere(ChatId chatId, MessageId messageId, WipeChoice wipe)
+{
+    DeletionHere &deletion = m_deletionsHere[ShownMessageKey(chatId, messageId)];
+    deletion.number = ++m_lastDeletionHere;
+    deletion.wipe   = wipe;
+    return deletion.number;
+}
+
+void TdAccountData::removeDeletionHere(ChatId chatId, MessageId messageId, unsigned number)
+{
+    auto it = m_deletionsHere.find(ShownMessageKey(chatId, messageId));
+    if ((it != m_deletionsHere.end()) && (it->second.number == number))
+        m_deletionsHere.erase(it);
+}
+
+DeletionHere TdAccountData::extractDeletionHere(ChatId chatId, MessageId messageId)
+{
+    DeletionHere deletion;
+    auto         it = m_deletionsHere.find(ShownMessageKey(chatId, messageId));
+    if (it != m_deletionsHere.end()) {
+        deletion = it->second;
+        m_deletionsHere.erase(it);
+    }
+    return deletion;
+}
+
 bool TdAccountData::extractUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &sent)
 {
     auto it = m_unloggedSent.find(ShownMessageKey(chatId, messageId));
