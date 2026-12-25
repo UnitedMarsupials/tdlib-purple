@@ -47,10 +47,11 @@ bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *nam
 // nothing moves. The names of the pictures it showed are added. False if it was not there.
 bool blankLoggedMessage(std::string &content, MessageId messageId, const std::string &linkAddress,
                         std::vector<std::string> &pictures);
+enum class LogWipe { NotLogged, Wiped, Failed };
 // ...in the conversation's HTML logs begun since then, and the one before, in place; its pictures
-// deleted, unless another of its logs shows them. Whether it was logged, and nothing of it is left.
-bool wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
-                       MessageId messageId, const std::string &linkAddress);
+// deleted, unless another of its logs shows them. Failed if any of it may be left there.
+LogWipe wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
+                          MessageId messageId, const std::string &linkAddress);
 // A live location's points, of its message, for the log alone: "<!--tdlib-route 15 lat,lon,time ...-->"
 std::string makeLoggedRoute(MessageId messageId, const std::vector<RoutePoint> &points);
 // Those a log's text has of the message, in the order they were logged, after what points has

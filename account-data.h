@@ -389,7 +389,7 @@ struct ShownMessage {
     std::string kind;      // what the message is, to name it by where there is no text to quote
     std::string sender;    // who sent it, as the conversation names them; empty if not known
     bool        outgoing    = false;
-    bool        deletedHere = false; // asked to be, from this client: by us, then
+    unsigned    deletedHere = 0; // which of our deletions asked for it, if any: by us, then
     bool        edited      = false; // its versions, if logged, shown from its note
     WipeChoice  wipe        = WipeChoice::AsSet;
     time_t      timestamp = 0;

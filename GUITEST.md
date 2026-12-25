@@ -463,8 +463,9 @@ versions from.
 
 ### M11. Deleted messages wiped from the log
 
-With the chat set to keep deleted messages, from its menu, and "Wipe my deleted messages from the
-log" on, as it is unless changed, send a message, edit it, and delete it from its menu.
+With the chat logged in HTML, and set to keep deleted messages, from its menu, and "Wipe my deleted
+messages from the log" on, as it is unless changed, send a message, edit it, and delete it from its
+menu.
 
 * The dialog asking to delete it has "Wipe it from the log too" ticked, and Cancel is its default:
   Enter deletes nothing.

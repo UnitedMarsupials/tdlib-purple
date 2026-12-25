@@ -252,7 +252,7 @@ static std::map<std::pair<PurpleAccount *, std::string>, PurpleLog *> g_routeLog
 template <typename Map> static void eraseByPrefix(Map &map, const std::string &prefix)
 {
     for (auto it = map.begin(); it != map.end();)
-        it = it->first.compare(0, prefix.size(), prefix) ? std::next(it) : map.erase(it);
+        it = isRouteOf(it->first, prefix) ? map.erase(it) : std::next(it);
 }
 
 // Whether what is said in the chat is logged: by its conversation's own switch, or by Pidgin's for a
@@ -484,7 +484,7 @@ void forgetLiveTracks(const std::string &namePrefix)
     eraseByPrefix(g_unloggedRoutes, namePrefix);
     eraseByPrefix(g_lastObserved, namePrefix);
     for (auto it = g_routesRead.begin(); it != g_routesRead.end();)
-        it = it->compare(0, namePrefix.size(), namePrefix) ? std::next(it) : g_routesRead.erase(it);
+        it = isRouteOf(*it, namePrefix) ? g_routesRead.erase(it) : std::next(it);
     forgetLiveRoutes(namePrefix);
 }
 
@@ -4703,7 +4703,7 @@ static void editedMessageResponse(TdAccountData &account, const PendingEdit &edi
             auto                        givers    = std::move(shownMessage->givers);
             bool                        edited    = shownMessage->edited;
             // ...nor its deletion, if asked for meanwhile
-            bool                        deleted   = shownMessage->deletedHere;
+            unsigned                    deleted   = shownMessage->deletedHere;
             WipeChoice                  wipe      = shownMessage->wipe;
             *shownMessage           = edit.previous;
             shownMessage->edited    = edited;
@@ -4891,8 +4891,8 @@ static std::string makeWipedNote()
 }
 
 // The message's text overwritten in the chat's logs, from a little before it was sent on, its
-// conversation open or not; whether there was anything to
-static bool wipeLoggedMessage(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId,
+// conversation open or not
+static LogWipe wipeLoggedMessage(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId,
                               time_t sentAt)
 {
     enum { BEFORE_SENT = 60 };
@@ -5021,7 +5021,7 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         if (!shownMessage)
             continue;
         DeletedMessage message{messageId, shownMessage->timestamp, shownMessage->sender, shownMessage->outgoing,
-                               shownMessage->deletedHere, shownMessage->edited};
+                               shownMessage->deletedHere != 0, shownMessage->edited};
         WipeChoice     wipe = shownMessage->wipe;
         account.removeShownMessage(chatId, messageId);
 
@@ -5043,7 +5043,8 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
                 UnloggedSent waiting;
                 bool         unlogged = account.extractUnloggedSent(chatId, messageId, waiting);
                 releaseImages(waiting);
-                message.wiped = wipeLoggedMessage(account, *chat, messageId, message.timestamp) || unlogged;
+                LogWipe wiped = wipeLoggedMessage(account, *chat, messageId, message.timestamp);
+                message.wiped = (wiped == LogWipe::Wiped) || (unlogged && (wiped == LogWipe::NotLogged));
                 // A live location's way with it
                 wipeLiveTrack(account, chatId, messageId);
             }

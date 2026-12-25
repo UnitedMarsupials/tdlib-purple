@@ -3280,16 +3280,17 @@ void PurpleTdClient::deleteMessage(ChatId chatId, MessageId messageId, bool forA
     request->revoke_ = forAll;
     // The deletion comes back as an update, as from any other client, but its notice names us
     ShownMessage *shownMessage = m_data.findShownMessage(chatId, messageId);
+    unsigned      deletion     = ++m_deletions;
     if (shownMessage) {
-        shownMessage->deletedHere = true;
+        shownMessage->deletedHere = deletion;
         shownMessage->wipe        = wipe;
     }
-    m_transceiver.sendQuery(std::move(request), [this, chatId, messageId](uint64_t, TdObjectPtr object) {
+    m_transceiver.sendQuery(std::move(request), [this, chatId, messageId, deletion](uint64_t, TdObjectPtr object) {
         if (!object || (object->get_id() != td::td_api::ok::ID)) {
-            // Not deleted after all: if it is later, it is not by us
+            // Not deleted after all: if it is later, it is not by us, unless asked for again since
             ShownMessage *shownMessage = m_data.findShownMessage(chatId, messageId);
-            if (shownMessage) {
-                shownMessage->deletedHere = false;
+            if (shownMessage && (shownMessage->deletedHere == deletion)) {
+                shownMessage->deletedHere = 0;
                 shownMessage->wipe        = WipeChoice::AsSet;
             }
             // TRANSLATOR: In-chat error, after a message was deleted from its menu; followed by the reason.
