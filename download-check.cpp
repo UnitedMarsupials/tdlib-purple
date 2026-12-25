@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 #include <algorithm>
+#include <iterator>
 #include <set>
 #include <vector>
 #if defined(__APPLE__) || (!defined(HAVE_EXTATTR_SET_FILE) && defined(HAVE_SETXATTR))
@@ -28,6 +29,8 @@ static const char *const PROGRAM_TYPES[] = {
     "application/x-desktop", "application/x-ms-shortcut", "application/x-msi",
     "application/vnd.android.package-archive", "application/x-java-archive",
 };
+
+static const char SCRIPT_TYPE[] = "application/x-shellscript";
 
 // What publishes the files marked
 static const char MARK_PUBLISHER[] = "tdlib-purple";
@@ -88,7 +91,7 @@ static std::string findProgramStart(const std::string &path)
         {"\xfe\xed\xfa\xcf", 4, "application/x-mach-binary"},
         {"\xce\xfa\xed\xfe", 4, "application/x-mach-binary"},
         {"\xcf\xfa\xed\xfe", 4, "application/x-mach-binary"},
-        {"#!",               2, "application/x-shellscript"},
+        {"#!",               2, SCRIPT_TYPE},
     };
     char  start[4] = {};
     FILE *file     = g_fopen(path.c_str(), "rb");
@@ -100,6 +103,26 @@ static std::string findProgramStart(const std::string &path)
         if ((length >= program.length) && !memcmp(start, program.start, program.length))
             return program.type;
     return "";
+}
+
+// Said to be something other than a program. A type the system does not know, as most are on Windows,
+// is so if not listed as a program's here, for a program itself; for a script, whose types are many, it
+// is not known to be.
+static bool isStatedOther(const std::string &statedType, bool isScript)
+{
+    std::string known = getKnownType(statedType);
+    if (!known.empty())
+        return !isProgram(known);
+    static const char *const WINDOWS_PROGRAM_TYPES[] = {
+        "application/x-msdownload", "application/x-ms-dos-executable", "application/x-dosexec",
+        "application/x-msdos-program", "application/x-exe", "application/exe", "application/x-winexe",
+        "application/vnd.microsoft.portable-executable", "application/x-mach-binary",
+    };
+    std::string base   = getBaseType(statedType);
+    auto        isBase = [&base](const char *type) { return base == type; };
+    return !isScript && !base.empty() && (base != "application/octet-stream") &&
+           std::none_of(std::begin(PROGRAM_TYPES), std::end(PROGRAM_TYPES), isBase) &&
+           std::none_of(std::begin(WINDOWS_PROGRAM_TYPES), std::end(WINDOWS_PROGRAM_TYPES), isBase);
 }
 
 // One of the two is a kind of the other: a word processor's document is a ZIP archive, CSV is text
@@ -135,7 +158,7 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
         }
     }
     if (program) {
-        if (stated.empty() || isProgram(stated))
+        if (!isStatedOther(statedType, detectedMime == SCRIPT_TYPE))
             // TRANSLATOR: Note on a file downloaded, next to its link. Argument is a MIME type, such as application/x-executable.
             notes.push_back(formatMessage(_("a program ({}): do not open programs from strangers"), detectedMime));
         else {

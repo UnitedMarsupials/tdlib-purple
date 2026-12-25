@@ -2051,6 +2051,23 @@ TEST_F(CheckedFileTest, ProgramNeverOpened)
     }
 }
 
+// Nor where the type it is said to be of is none the system knows, as most are on Windows
+TEST_F(CheckedFileTest, ProgramOfUnknownTypeNeverOpened)
+{
+    const std::string program("MZ\x90\0\3\0\0\0\4\0\0\0\xff\xff\0\0", 16);
+    writeFile("invoice.doc", program);
+    FileFinding finding = inspectDownload(path, "application/x-no-such-document", program.size());
+    EXPECT_TRUE(finding.disguised);
+    EXPECT_EQ(0u, finding.note.find("really a program ("));
+    // Said to be a program, or nothing in particular, it is only warned about
+    for (const char *stated: {"application/x-msdownload", "application/vnd.microsoft.portable-executable",
+                              "application/octet-stream", ""}) {
+        finding = inspectDownload(path, stated, program.size());
+        EXPECT_FALSE(finding.disguised) << stated;
+        EXPECT_EQ(0u, finding.note.find("a program (")) << stated;
+    }
+}
+
 TEST_F(CheckedFileTest, MatchingOpenedAndMarked)
 {
     writeFile("picture.png", std::string(PNG_START, sizeof(PNG_START) - 1));
