@@ -56,6 +56,8 @@ void                rememberImageFile(int imageId, const std::string &path);
 void                forgetImageFile(int imageId);
 // A picture still in the image store that was read, or converted, from the file; 0 if none is
 int                 findImageFile(const std::string &path);
+// Whether the file is a map of a place, drawn by Telegram's servers, as TDLib names them
+bool                isTelegramMap(const std::string &path);
 // Forgotten as the image store lets go of the picture; all of them as the plugin is unloaded
 void                hookImageFiles(PurplePlugin *plugin);
 void                forgetImageFiles();

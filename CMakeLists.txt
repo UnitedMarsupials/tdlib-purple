@@ -134,6 +134,7 @@ add_library(telegram-tdlib SHARED
     message-versions.cpp
     gpx-track.cpp
     live-route.cpp
+    map-pin.cpp
     clipboard.cpp
     thumbnail.cpp
     rich-message.cpp

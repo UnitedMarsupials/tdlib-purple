@@ -63,6 +63,7 @@ add_executable(tests EXCLUDE_FROM_ALL
     ../message-versions.cpp
     ../gpx-track.cpp
     ../live-route.cpp
+    ../map-pin.cpp
     ../clipboard.cpp
     ../thumbnail.cpp
     ../rich-message.cpp

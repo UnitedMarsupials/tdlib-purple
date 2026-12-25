@@ -7,6 +7,7 @@
 #include "client-utils.h"
 #include "gpx-track.h"
 #include "live-route.h"
+#include "map-pin.h"
 #include "log-history.h"
 #include <glib.h>
 #include <clocale>
@@ -115,6 +116,58 @@ TEST_F(LocationTest, Location_NotPidgin)
     receive(makeLocation(-33.8568, 151.2153, 0),
             "Location: <a href=\"geo:-33.856800,151.215300\">-33.856800, 151.215300</a>",
             makeMapRequest(-33.8568, 151.2153, 15, chatIds[0]));
+}
+
+// Its tip is at the middle, where the place is; the rest of the map is left alone, as is what lies
+// between the rows
+TEST_F(LocationTest, MapPin)
+{
+    enum { WIDTH = 320, HEIGHT = 240, GREY = 200 };
+    for (int channels = 3; channels <= 4; channels++) {
+        const int                  rowstride = WIDTH * channels + 8;
+        std::vector<unsigned char> pixels(rowstride * HEIGHT, GREY);
+        drawMapPin(pixels.data(), WIDTH, HEIGHT, rowstride, channels);
+
+        int left = WIDTH, right = 0, top = HEIGHT, bottom = 0;
+        for (int y = 0; y < HEIGHT; y++) {
+            for (int x = 0; x < WIDTH; x++)
+                if (pixels[y * rowstride + x * channels + 1] != GREY) {
+                    left   = std::min(left, x);
+                    right  = std::max(right, x);
+                    top    = std::min(top, y);
+                    bottom = std::max(bottom, y);
+                }
+            for (int x = WIDTH * channels; x < rowstride; x++)
+                ASSERT_EQ(GREY, pixels[y * rowstride + x]);
+        }
+        for (int y = 0; y < HEIGHT; y++)
+            for (int x = 0; x < WIDTH; x++)
+                if ((x < left) || (x > right) || (y < top) || (y > bottom))
+                    for (int c = 0; c < channels; c++)
+                        ASSERT_EQ(GREY, pixels[y * rowstride + x * channels + c]) << x << "," << y << "," << c;
+        EXPECT_NEAR(WIDTH / 2.0, (left + right + 1) / 2.0, 0.5);
+        EXPECT_NEAR(HEIGHT / 2, bottom, 2);
+        EXPECT_NEAR(HEIGHT / 9, bottom - top, 5);
+        // Red, above the tip
+        const unsigned char *above = &pixels[(HEIGHT / 2 - 5) * rowstride + WIDTH / 2 * channels];
+        EXPECT_GT(above[0], 2 * above[1]);
+    }
+
+    // None on a picture too small for it
+    std::vector<unsigned char> small(8 * 8 * 3, GREY);
+    drawMapPin(small.data(), 8, 8, 8 * 3, 3);
+    EXPECT_EQ(std::vector<unsigned char>(8 * 8 * 3, GREY), small);
+}
+
+// The maps the pin is drawn on as a tab is filled from the log, told from pictures people send
+TEST_F(LocationTest, MapsByName)
+{
+    EXPECT_TRUE(isTelegramMap("/home/ann/.purple/tdlib/1/thumbnails/map_15_9660_12323.png"));
+    EXPECT_FALSE(isTelegramMap("/home/ann/.purple/tdlib/1/documents/map_15_9660_12323.png"));
+    EXPECT_FALSE(isTelegramMap("/home/ann/thumbnails/map_1/photo.jpg"));
+    EXPECT_FALSE(isTelegramMap("/home/ann/.purple/tdlib/1/thumbnails/5.jpg"));
+    EXPECT_FALSE(isTelegramMap("map_1.png"));
+    EXPECT_FALSE(isTelegramMap(""));
 }
 
 TEST_F(LocationTest, Venue)
@@ -241,7 +294,7 @@ TEST_F(LocationTest, Map)
     tgl.reply(::makeFile(1234, 10000, TEST_SOURCE_DIR "/test.webp"));
     prpl.verifyEvents(ServGotImEvent(
         connection, purpleUserName(0),
-        "<img id=\"" + std::to_string(getLastImgstoreId()) + "\">\nLocation: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
+        "\n<img id=\"" + std::to_string(getLastImgstoreId()) + "\">\nLocation: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
         PurpleMessageFlags(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date));
     tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
 }
