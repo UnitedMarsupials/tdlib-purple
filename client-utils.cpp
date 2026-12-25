@@ -338,6 +338,16 @@ int findImageFile(const std::string &path)
     return 0;
 }
 
+bool isTelegramMap(const std::string &path)
+{
+    // ".../thumbnails/map_15_9660_12323.png"; a file someone sent is in another folder, whatever its name
+    static const char FOLDER_AND_NAME[] = G_DIR_SEPARATOR_S "thumbnails" G_DIR_SEPARATOR_S "map_";
+    size_t name = path.rfind(G_DIR_SEPARATOR);
+    size_t at   = path.rfind(FOLDER_AND_NAME);
+    return (name != std::string::npos) && (at != std::string::npos) &&
+           (at + sizeof(FOLDER_AND_NAME) - 1 == name + sizeof("map_"));
+}
+
 void forgetImageFile(int imageId)
 {
     g_imageFiles.erase(imageId);

@@ -1876,14 +1876,6 @@ static bool linksToMessage(const IncomingMessage &fullMessage)
 static std::string makeStandInText(const std::string &lowGrade, int32_t width, int32_t height, bool clear,
                                    const std::string &words, bool &image);
 
-// The map with a pin where the place is, made once, beside TDLib's own, which has none; or else that
-// one, where it cannot be made
-static std::string getPinnedMap(const std::string &map)
-{
-    std::string pinned = map + "-pin.png";
-    return (g_file_test(pinned.c_str(), G_FILE_TEST_EXISTS) || makePinnedMap(map, pinned)) ? pinned : map;
-}
-
 // A video's thumbnail, or a map, as markup for the conversation window: as fetched, or its stand-in
 // while it comes, where it is to be written over; empty if there is none
 static std::string makePreviewImageText(const IncomingMessage &fullMessage)
@@ -1899,11 +1891,14 @@ static std::string makePreviewImageText(const IncomingMessage &fullMessage)
     }
     if (fullMessage.previewPath.empty())
         return "";
-    std::string path = fullMessage.mapWaited ? getPinnedMap(fullMessage.previewPath) : fullMessage.previewPath;
-    if (!g_file_get_contents(path.c_str(), &data, &len, nullptr))
+    // The log names TDLib's map, which has no pin: it is drawn again as the tab is filled from there
+    int id = fullMessage.mapWaited ? makePinnedMap(fullMessage.previewPath) : 0;
+    if (id)
+        rememberImageFile(id, fullMessage.previewPath);
+    else if (g_file_get_contents(fullMessage.previewPath.c_str(), &data, &len, nullptr))
+        id = addImageFile(data, len, fullMessage.previewPath);
+    else
         return "";
-
-    int id = addImageFile(data, len, path);
     return "<img id=\"" + std::to_string(id) + "\">";
 }
 

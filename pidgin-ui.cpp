@@ -1688,27 +1688,30 @@ bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::str
     return saved && !g_stat(jpeg.c_str(), &file) && (file.st_size <= MAX_BYTES);
 }
 
-bool makePinnedMap(const std::string &map, const std::string &pinned)
+int makePinnedMap(const std::string &map)
 {
     static bool found = LOOK_UP(gdk_pixbuf_new_from_file) && LOOK_UP(gdk_pixbuf_get_width) &&
                         LOOK_UP(gdk_pixbuf_get_height) && LOOK_UP(gdk_pixbuf_get_rowstride) &&
                         LOOK_UP(gdk_pixbuf_get_n_channels) && LOOK_UP(gdk_pixbuf_get_pixels) &&
-                        LOOK_UP(gdk_pixbuf_save) && LOOK_UP(g_object_unref);
+                        LOOK_UP(gdk_pixbuf_save_to_buffer) && LOOK_UP(g_object_unref);
+    static bool told  = false;
+    if (!found && g_pidginUi && !told) {
+        purple_debug_warning(config::pluginId, "Cannot mark places on maps: some of GdkPixbuf is not found\n");
+        told = true;
+    }
     if (!g_pidginUi || !found)
-        return false;
+        return 0;
     GdkPixbuf *pixbuf = p_gdk_pixbuf_new_from_file(map.c_str(), nullptr);
     if (!pixbuf)
-        return false;
+        return 0;
     drawMapPin(p_gdk_pixbuf_get_pixels(pixbuf), p_gdk_pixbuf_get_width(pixbuf), p_gdk_pixbuf_get_height(pixbuf),
                p_gdk_pixbuf_get_rowstride(pixbuf), p_gdk_pixbuf_get_n_channels(pixbuf));
-    // Whole or not at all: a file there is taken as made
-    std::string part  = pinned + ".part";
-    bool        saved = p_gdk_pixbuf_save(pixbuf, part.c_str(), "png", nullptr, nullptr) &&
-                        (g_rename(part.c_str(), pinned.c_str()) == 0);
-    if (!saved)
-        g_remove(part.c_str());
+    gchar *data  = nullptr;
+    gsize  size  = 0;
+    bool   saved = p_gdk_pixbuf_save_to_buffer(pixbuf, &data, &size, "png", nullptr, nullptr);
     p_g_object_unref(pixbuf);
-    return saved;
+    // The store takes the data
+    return saved ? purple_imgstore_add_with_id(data, size, "map.png") : 0;
 }
 
 int makeShrunkPicture(const std::string &data, int size)
@@ -5588,9 +5591,9 @@ bool makeJpegThumbnail(const std::string &, unsigned, const std::string &, int &
     return false;
 }
 
-bool makePinnedMap(const std::string &, const std::string &)
+int makePinnedMap(const std::string &)
 {
-    return false;
+    return 0;
 }
 
 MessageMarkScope::MessageMarkScope(MessageId, const char *, bool, bool)

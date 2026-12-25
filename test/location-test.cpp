@@ -140,6 +140,11 @@ TEST_F(LocationTest, MapPin)
             for (int x = WIDTH * channels; x < rowstride; x++)
                 ASSERT_EQ(GREY, pixels[y * rowstride + x]);
         }
+        for (int y = 0; y < HEIGHT; y++)
+            for (int x = 0; x < WIDTH; x++)
+                if ((x < left) || (x > right) || (y < top) || (y > bottom))
+                    for (int c = 0; c < channels; c++)
+                        ASSERT_EQ(GREY, pixels[y * rowstride + x * channels + c]) << x << "," << y << "," << c;
         EXPECT_NEAR(WIDTH / 2.0, (left + right + 1) / 2.0, 0.5);
         EXPECT_NEAR(HEIGHT / 2, bottom, 2);
         EXPECT_NEAR(HEIGHT / 9, bottom - top, 5);
@@ -152,6 +157,17 @@ TEST_F(LocationTest, MapPin)
     std::vector<unsigned char> small(8 * 8 * 3, GREY);
     drawMapPin(small.data(), 8, 8, 8 * 3, 3);
     EXPECT_EQ(std::vector<unsigned char>(8 * 8 * 3, GREY), small);
+}
+
+// The maps the pin is drawn on as a tab is filled from the log, told from pictures people send
+TEST_F(LocationTest, MapsByName)
+{
+    EXPECT_TRUE(isTelegramMap("/home/ann/.purple/tdlib/1/thumbnails/map_15_9660_12323.png"));
+    EXPECT_FALSE(isTelegramMap("/home/ann/.purple/tdlib/1/documents/map_15_9660_12323.png"));
+    EXPECT_FALSE(isTelegramMap("/home/ann/thumbnails/map_1/photo.jpg"));
+    EXPECT_FALSE(isTelegramMap("/home/ann/.purple/tdlib/1/thumbnails/5.jpg"));
+    EXPECT_FALSE(isTelegramMap("map_1.png"));
+    EXPECT_FALSE(isTelegramMap(""));
 }
 
 TEST_F(LocationTest, Venue)
