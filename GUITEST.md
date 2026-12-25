@@ -1176,3 +1176,7 @@ in the group's menu.
   the poll shows the vote Telegram has; the answer can be clicked again.
 * The log viewer has each poll as text: the question, its answers as they stood, ● before the one
   chosen.
+* A poll of yours deleted for everyone, "Wipe it from the log too" unticked, is struck out, its
+  answers under it greyed out, none to be chosen. Another, deleted with that ticked, says
+  "(deleted)", and has no answers under it. A vote for a copy of it forwarded elsewhere, as to
+  Saved Messages, changes neither, and no line tells of it.

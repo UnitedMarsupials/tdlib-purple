@@ -543,6 +543,29 @@ TEST_F(PollVoteTest, VoteNotices)
     tgl.verifyNoRequests();
 }
 
+// Deleted, its message is not fetched for its votes as the chat is opened, nor, so, drawn again
+TEST_F(PollVoteTest, DeletedForgotten)
+{
+    loginWithOneContact();
+    for (int64_t id: {messageId, messageId + 1}) {
+        tgl.update(make_object<updateNewMessage>(makeMessage(id, userIds[0], chatIds[0], false, date,
+                                                             makePollContent(false, false))));
+        tgl.verifyRequest(viewMessages(chatIds[0], {id}, nullptr, true));
+    }
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    prpl.discardEvents();
+    PurpleTdClient     *client = getClient();
+    PurpleConversation *conv   = purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM,
+                                                                       purpleUserName(0).c_str(), account);
+    ASSERT_NE(nullptr, client);
+    ASSERT_NE(nullptr, conv);
+
+    client->conversationShown(conv, true);
+    tgl.verifyRequest(openChat(chatIds[0]));
+    tgl.reply(make_object<ok>());
+    tgl.verifyRequest(getMessages(chatIds[0], {messageId + 1}));
+}
+
 // TDLib tells of no votes in a chat it has closed: its polls shown are fetched again once it is open
 TEST_F(PollVoteTest, FetchedWhenOpened)
 {

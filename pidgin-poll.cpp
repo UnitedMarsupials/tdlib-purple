@@ -88,6 +88,7 @@ struct PollWidgets {
     bool                     voted = false; // for any of them
     GtkWidget               *vote  = nullptr;
     GtkWidget               *entry = nullptr;
+    GtkWidget               *box   = nullptr; // that all of them are in
     std::vector<std::string> texts;     // of the answers, as shown
     // An answer added, and the answers there were then, until the poll comes back with it
     std::string              submitted;
@@ -380,7 +381,7 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
     PendingInput pending = getPendingInput(conv, messageId);
     // All in one box, at one place in the tab, which keeps what the poll's widgets share
     GtkWidget   *box  = p_gtk_vbox_new(FALSE, 2);
-    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, {}, false, nullptr, nullptr};
+    PollWidgets *poll = new PollWidgets{conv, messageId, {}, {}, {}, {}, false, nullptr, nullptr, box};
     for (const ShownPollOption &option: shown.options)
         poll->texts.push_back(option.text);
     p_g_object_set_data_full(reinterpret_cast<GObject *>(box), "tdlib-purple-poll", poll, deletePollWidgets);
@@ -424,6 +425,13 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
     return showMessageWidgets(conv, messageId, {box});
 }
 
+void disablePoll(PurpleConversation *conv, MessageId messageId)
+{
+    auto it = g_shownPolls.find({conv, messageId.value()});
+    if (it != g_shownPolls.end())
+        p_gtk_widget_set_sensitive(it->second->box, FALSE);
+}
+
 #else
 
 void pidginPollLoad()
@@ -442,6 +450,10 @@ bool canShowPolls()
 bool showPoll(PurpleConversation *, MessageId, const ShownPoll &)
 {
     return false;
+}
+
+void disablePoll(PurpleConversation *, MessageId)
+{
 }
 
 #endif
