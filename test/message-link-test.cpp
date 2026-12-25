@@ -1180,6 +1180,15 @@ TEST(MarkChanges, Words)
     ASSERT_EQ(std::string("<img id=\"3\">\n<font back=\"red\">gone</font>"), changes("gone", "<img id=\"3\">\n"));
     // Only spacing or formatting changed
     ASSERT_EQ(std::string("a<br><b>b</b>"), changes("a b", "a<br><b>b</b>"));
+    // A word formatted in part is one word, whichever of its versions has the formatting
+    ASSERT_EQ(std::string("<b>snow</b><i>fall</i> today"), changes("snowfall today", "<b>snow</b><i>fall</i> today"));
+    ASSERT_EQ(std::string("snowfall today"), getHtmlWords("<b>snow</b><!-- x --><A HREF=\"http://x/\">fall</A> today"));
+    ASSERT_EQ(std::string("<font back=\"red\">rain</font> <b><font back=\"green\">snow</font></b><font back=\"green\">fall</font> today"),
+              changes("rain today", "<b>snow</b>fall today"));
+    ASSERT_EQ(std::string("<b>snow</b>fall <font back=\"red\">today</font> <font back=\"green\">again</font>"),
+              changes("snowfall today", "<b>snow</b>fall again"));
+    // ...but not with a line's end, or a picture, in it
+    ASSERT_EQ(std::string("a b c"), getHtmlWords("a<br>b<img id=\"3\">c"));
     // Against the earlier version's HTML, a link compares by its text alone
     const std::string quoted = "&gt; <b>Ann wrote:</b>\n&gt; <a href=\"tdlib-message://%2B1/-5/7\">hi there</a>\n";
     ASSERT_EQ(std::string("> Ann wrote: > hi there Fine"), getHtmlWords(quoted + "Fine"));
