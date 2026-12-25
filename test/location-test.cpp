@@ -707,6 +707,47 @@ TEST_F(LocationTest, LiveRouteKept)
     EXPECT_FALSE(getLiveRouteEnd(route, end));
 }
 
+// A live location deleted, where such are wiped from the log, takes its way with it: its points in the
+// log's own lines and in memory
+TEST_F(LocationTest, LiveRouteWipedAsDeleted)
+{
+    purple_account_set_bool(account, "wipe-others-deleted", TRUE);
+    loginWithOneContact();
+    receive(makeLocation(50.4501, 30.5234, 0, 0x7FFFFFFF, 0x7FFFFFFF),
+            "Live location: <a href=\"file://geo:50.450100,30.523400\">50.450100, 30.523400</a>",
+            makeMapRequest(50.4501, 30.5234, 15, chatIds[0]));
+    const std::string route = getRouteName(account, chatIdOf(chatIds[0]), messageIdOf(messageId));
+    time_t            end   = 0;
+    EXPECT_EQ(canChartLiveRoutes(), getLiveRouteEnd(route, end));
+
+    gchar            *path   = g_build_filename(purple_user_dir(), "wiped-route.html", nullptr);
+    const std::string notice = "<span style=\"font-size: smaller\">(11:39:12)</span><b> ";
+    const std::string place  = "Live location: <a href=\"file://geo:50.450200,30.523500\">50.450200, 30.523500</a>";
+    auto              points = [](int64_t id) {
+        return makeLoggedRoute(messageIdOf(id), {{"50.450200", "30.523500", 1700000000}});
+    };
+    const std::string other   = notice + place + points(messageId + 1) + "</b><br>\n";
+    const std::string content = notice + place + points(messageId) + "</b><br>\n" + other;
+    ASSERT_TRUE(g_file_set_contents(path, content.data(), content.size(), nullptr));
+    setLogFile(path);
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    prpl.discardEvents();
+    EXPECT_FALSE(getLiveRouteEnd(route, end));
+    gchar *data = nullptr;
+    gsize  size = 0;
+    ASSERT_TRUE(g_file_get_contents(path, &data, &size, nullptr));
+    EXPECT_EQ(notice + std::string(place.size() + points(messageId).size(), ' ') + "</b><br>\n" + other,
+              std::string(data, size));
+    // Nothing of it is left to show in a tab filled from the log
+    std::vector<object_ptr<message>> none;
+    EXPECT_EQ(1u, pickLoggedLines(parseLoggedLines(std::string(data, size), 1700000000), none, false, true,
+                                  MessageId(), 0).size());
+    g_free(data);
+    setLogFile("");
+    remove(path);
+    g_free(path);
+}
+
 // Media not downloaded unasked: no map is fetched, but the way is kept and charted
 TEST_F(LocationTest, LiveRouteWithoutDownloads)
 {

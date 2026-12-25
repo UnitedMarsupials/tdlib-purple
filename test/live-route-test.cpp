@@ -87,6 +87,18 @@ static std::string body(const std::string &reply)
     return (start == std::string::npos) ? std::string() : reply.substr(start + 4);
 }
 
+// A message's way forgotten is not another's whose id only begins with its own; a chat's or an
+// account's are all of them
+TEST(LiveRoute, OneOrAllOfChat)
+{
+    EXPECT_TRUE(isRouteOf("/account/5-1048576", "/account/5-1048576"));
+    EXPECT_FALSE(isRouteOf("/account/5-10485760", "/account/5-1048576"));
+    EXPECT_FALSE(isRouteOf("/account/5-104857", "/account/5-1048576"));
+    EXPECT_TRUE(isRouteOf("/account/5-1048576", "/account/5-"));
+    EXPECT_FALSE(isRouteOf("/account/55-1048576", "/account/5-"));
+    EXPECT_TRUE(isRouteOf("/account/5-1048576", "/account/"));
+}
+
 TEST(LiveRoute, Served)
 {
     EXPECT_TRUE(canChartLiveRoutes());

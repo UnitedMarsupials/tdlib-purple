@@ -43,6 +43,9 @@ std::vector<RoutePoint> getLiveRoutePoints(const std::string &name);
 // The ways whose names start so forgotten: their addresses lead nowhere from now on, whatever is
 // added to them later
 void forgetLiveRoutes(const std::string &namePrefix);
+// Whether the way is one of those: its name begins so, a number at the end of that being all of one,
+// as a message's way is not that of another whose id only begins with its own
+bool isRouteOf(const std::string &name, const std::string &namePrefix);
 
 // At the plugin's unloading
 void stopLiveRoutes();
