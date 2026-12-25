@@ -5,14 +5,28 @@
 #include "td-client.h"
 #include "pidgin-ui.h"
 #include "message-versions.h"
+#include "log-history.h"
 #include "account-data.h"
 #include "receiving.h"
 #include <fmt/format.h>
 #include <glib/gstdio.h>
 #include <ctime>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 // After the notice of an edited message's deletion, where links to messages are off
 static const std::string EDITED_NOTE = " <font size=\"2\"><i>(edited)</i></font>";
+
+static ChatId chatIdOf(int64_t id)
+{
+    return ChatId::fromString(std::to_string(id).c_str());
+}
+
+static MessageId messageIdOf(int64_t id)
+{
+    return MessageId::fromString(std::to_string(id).c_str());
+}
 
 class MessageEditTest: public CommTest {
 protected:
@@ -192,6 +206,197 @@ TEST_F(MessageEditTest, OwnEditedDeletedFromHere)
                                              messageTime(date) + EDITED_NOTE,
                                              PURPLE_MESSAGE_SYSTEM, 0));
 }
+
+// Deleted, our own message is wiped from the log's file unless chosen otherwise as it is deleted, and
+// another's only if it is chosen
+TEST_F(MessageEditTest, DeletedWipedFromLog)
+{
+    loginWithOneContact();
+    gchar      *path   = g_build_filename(purple_user_dir(), "wiped.html", nullptr);
+    std::string header = "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(" + messageTime(date) +
+                         ")</span> <b>Ann:</b></span> ";
+    auto        logged = [&header](int64_t id, const std::string &text) {
+        return header + text + "<!--tdlib-message " + std::to_string(id) + "--><br>\n";
+    };
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+
+    struct Case {
+        bool        outgoing;
+        WipeChoice  choice;
+        bool        wiped;
+    };
+    int64_t id = messageId;
+    for (const Case &test: {Case{true, WipeChoice::AsSet, true}, Case{false, WipeChoice::AsSet, false},
+                            Case{true, WipeChoice::Keep, false}, Case{false, WipeChoice::Wipe, true}}) {
+        tgl.update(makeUpdateNewMessage(makeMessage(id, userIds[0], chatIds[0], test.outgoing, date,
+                                                    makeTextMessage("secret"))));
+        tgl.verifyRequest(viewMessages(chatIds[0], {id}, nullptr, true));
+        std::string content = logged(id + 100, "another") + logged(id, "secret") + logged(id + 101, "one more");
+        ASSERT_TRUE(g_file_set_contents(path, content.data(), content.size(), nullptr));
+        setLogFile(path);
+        if (test.choice != WipeChoice::AsSet) {
+            client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(id), true, test.choice);
+            tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {id}, true));
+            tgl.reply(make_object<ok>());
+        }
+        tgl.update(makeUpdateDeleteMessages(chatIds[0], id, true, false));
+        prpl.discardEvents();
+
+        gchar *data = nullptr;
+        gsize  size = 0;
+        ASSERT_TRUE(g_file_get_contents(path, &data, &size, nullptr));
+        EXPECT_EQ(logged(id + 100, "another") + logged(id, test.wiped ? "      " : "secret") +
+                  logged(id + 101, "one more"), std::string(data, size));
+        g_free(data);
+        id++;
+    }
+    setLogFile("");
+    remove(path);
+    g_free(path);
+}
+
+// The choice made as a message is deleted is for that deletion alone, and lasts till it is done: an edit
+// coming meanwhile leaves it be, a refusal ends it
+TEST_F(MessageEditTest, WipeChoiceKept)
+{
+    loginWithOneContact();
+    gchar      *path   = g_build_filename(purple_user_dir(), "choice.html", nullptr);
+    std::string header = "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(" + messageTime(date) +
+                         ")</span> <b>Ann:</b></span> ";
+    auto        logged = [&header](int64_t id, const std::string &text) {
+        return header + text + "<!--tdlib-message " + std::to_string(id) + "--><br>\n";
+    };
+    PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
+    ASSERT_NE(nullptr, client);
+
+    enum { REFUSED, EDITED, EDIT_FAILED, CHOSEN_BEFORE_EDIT_FAILED, FIRST_OF_TWO_REFUSED, CASES };
+    for (int test = REFUSED; test < CASES; test++) {
+        int64_t id = messageId + test;
+        tgl.update(makeUpdateNewMessage(makeMessage(id, userIds[0], chatIds[0], false, date,
+                                                    makeTextMessage("secret"))));
+        tgl.verifyRequest(viewMessages(chatIds[0], {id}, nullptr, true));
+        std::string content = logged(id, "secret");
+        ASSERT_TRUE(g_file_set_contents(path, content.data(), content.size(), nullptr));
+        setLogFile(path);
+        uint64_t edit = 0, refused = 0;
+        if (test == CHOSEN_BEFORE_EDIT_FAILED) {
+            tgl.update(makeUpdateMessageContent(chatIds[0], id, makeTextMessage("new")));
+            edit = tgl.verifyRequest(getMessage(chatIds[0], id));
+        } else if (test == FIRST_OF_TWO_REFUSED) {
+            client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(id), true, WipeChoice::Keep);
+            refused = tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {id}, true));
+        }
+        client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(id), true, WipeChoice::Wipe);
+        tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {id}, true));
+        if (test == REFUSED)
+            tgl.reply(makeError(400, "MESSAGE_DELETE_FORBIDDEN"));
+        else if (test == CHOSEN_BEFORE_EDIT_FAILED)
+            tgl.reply(edit, makeError(404, "Not Found"));
+        else if (test == FIRST_OF_TWO_REFUSED)
+            tgl.reply(refused, makeError(400, "MESSAGE_DELETE_FORBIDDEN"));
+        else {
+            tgl.reply(make_object<ok>());
+            tgl.update(makeUpdateMessageContent(chatIds[0], id, makeTextMessage("new")));
+            tgl.verifyRequest(getMessage(chatIds[0], id));
+            if (test == EDIT_FAILED)
+                tgl.reply(makeError(404, "Not Found"));
+        }
+        tgl.update(makeUpdateDeleteMessages(chatIds[0], id, true, false));
+        prpl.discardEvents();
+
+        gchar *data = nullptr;
+        gsize  size = 0;
+        ASSERT_TRUE(g_file_get_contents(path, &data, &size, nullptr));
+        EXPECT_EQ(logged(id, (test == REFUSED) ? "secret" : "      "), std::string(data, size)) << test;
+        g_free(data);
+    }
+    setLogFile("");
+    remove(path);
+    g_free(path);
+}
+
+// A picture of a message wiped is deleted with it, but not while another log shows it, or one that
+// cannot be read may; and a log that cannot be written is not said to be wiped
+TEST_F(MessageEditTest, WipedPictures)
+{
+    gchar      *dir     = g_build_filename(purple_user_dir(), "wiped-pictures", nullptr);
+    gchar      *path    = g_build_filename(dir, "log.html", nullptr);
+    gchar      *other   = g_build_filename(dir, "other.html", nullptr);
+    gchar      *picture = g_build_filename(dir, "1.png", nullptr);
+    std::string content = "<span style=\"color: #16569E\"><span style=\"font-size: smaller\">(11:39:12)</span> "
+                          "<b>Ann:</b></span> <img src='1.png' alt='' /><!--tdlib-message 1--><br>\n";
+    ASSERT_EQ(0, g_mkdir_with_parents(dir, 0700));
+    auto wipe = [&]() {
+        return g_file_set_contents(path, content.data(), content.size(), nullptr) &&
+               g_file_set_contents(picture, "png", 3, nullptr) &&
+               (wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none") == LogWipe::Wiped);
+    };
+    setLogFile(path);
+    ASSERT_TRUE(g_file_set_contents(other, "<img src='1.png'>", -1, nullptr));
+    EXPECT_TRUE(wipe());
+    EXPECT_EQ(0, g_access(picture, F_OK));
+    // As unreadable to root as to others: a folder
+    remove(other);
+    ASSERT_EQ(0, g_mkdir(other, 0700));
+    EXPECT_TRUE(wipe());
+    EXPECT_EQ(0, g_access(picture, F_OK));
+    g_rmdir(other);
+    EXPECT_TRUE(wipe());
+    EXPECT_NE(0, g_access(picture, F_OK));
+
+#ifndef _WIN32
+    if (geteuid() != 0) {
+        ASSERT_TRUE(g_file_set_contents(path, content.data(), content.size(), nullptr));
+        ASSERT_TRUE(g_file_set_contents(picture, "png", 3, nullptr));
+        ASSERT_EQ(0, g_chmod(path, 0400));
+        EXPECT_EQ(LogWipe::Failed, wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none"));
+        ASSERT_EQ(0, g_chmod(path, 0000));
+        EXPECT_EQ(LogWipe::Failed, wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(1), "none"));
+        ASSERT_EQ(0, g_chmod(path, 0600));
+        EXPECT_EQ(LogWipe::NotLogged, wipeLoggedMessage(account, PURPLE_CONV_TYPE_IM, "1", 0, messageIdOf(2), "none"));
+        // Shown there still
+        EXPECT_EQ(0, g_access(picture, F_OK));
+    }
+#endif
+    setLogFile("");
+    remove(picture);
+    remove(path);
+    g_rmdir(dir);
+    for (gchar *name: {dir, path, other, picture})
+        g_free(name);
+}
+
+#ifndef NoPidgin
+// A message waiting for its pictures to be logged is not, if deleted and wiped meanwhile;
+// in Pidgin, where they are shown as they come
+TEST_F(MessageEditTest, WaitingForPicturesWiped)
+{
+    purple_account_set_bool(account, "wipe-others-deleted", TRUE);
+    setLogMarkersEnabled(true);
+    loginWithOneContact();
+    for (int64_t id: {messageId, messageId + 1}) {
+        std::vector<object_ptr<photoSize>> sizes;
+        sizes.push_back(makePhotoSize(makeFile(fileId + id, 10000), 640, 480));
+        tgl.update(makeUpdateNewMessage(makeMessage(id, userIds[0], chatIds[0], false, date,
+            makeMessagePhoto(makePhotoWithSizes(std::move(sizes)),
+                             makeFormattedText("caption " + std::to_string(id)), false, false, false))));
+        auto viewed = make_object<viewMessages>();
+        viewed->chat_id_     = chatIds[0];
+        viewed->message_ids_ = {id};
+        viewed->force_read_  = true;
+        tgl.verifyRequests({std::move(viewed), makeDownloadFileRequest(fileId + id, 1, true)});
+    }
+    takeLoggedMessages();
+    tgl.update(makeUpdateDeleteMessages(chatIds[0], messageId, true, false));
+    takeLoggedMessages(); // of the deletion
+    pluginInfo().close(connection);
+    prpl.discardEvents();
+    std::vector<std::string> logged = takeLoggedMessages();
+    ASSERT_EQ(1u, logged.size());
+    EXPECT_NE(std::string::npos, logged[0].find("caption 2"));
+}
+#endif
 
 TEST_F(MessageEditTest, DeletedWhileFetchingEdit)
 {

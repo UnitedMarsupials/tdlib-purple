@@ -285,6 +285,36 @@ static PurpleMenuAction *makeDeletedMessagesAction(PurpleBlistNode *node, Purple
                                   PURPLE_CALLBACK(toggleDeletedMessages), nullptr, nullptr);
 }
 
+static void toggleWipeOwn(PurpleBlistNode *node, gpointer)
+{
+    setWipesDeletedMessages(node, true, !wipesDeletedMessages(getBlistNodeAccount(node), node, true));
+}
+
+static void toggleWipeOthers(PurpleBlistNode *node, gpointer)
+{
+    setWipesDeletedMessages(node, false, !wipesDeletedMessages(getBlistNodeAccount(node), node, false));
+}
+
+static PurpleMenuAction *makeWipeOwnAction(PurpleBlistNode *node, PurpleAccount *account)
+{
+    return purple_menu_action_new(wipesDeletedMessages(account, node, true) ?
+                                  // TRANSLATOR: Contact and conversation menu item, while our messages deleted in the conversation are overwritten with blanks in Pidgin's log. It has them kept there from now on.
+                                  _("Keep my deleted messages in the log") :
+                                  // TRANSLATOR: Contact and conversation menu item, while our messages deleted in the conversation stay in Pidgin's log. It has them overwritten with blanks there from now on.
+                                  _("Wipe my deleted messages from the log"),
+                                  PURPLE_CALLBACK(toggleWipeOwn), nullptr, nullptr);
+}
+
+static PurpleMenuAction *makeWipeOthersAction(PurpleBlistNode *node, PurpleAccount *account)
+{
+    return purple_menu_action_new(wipesDeletedMessages(account, node, false) ?
+                                  // TRANSLATOR: Contact and conversation menu item, while others' messages deleted in the conversation are overwritten with blanks in Pidgin's log. It has them kept there from now on.
+                                  _("Keep others' deleted messages in the log") :
+                                  // TRANSLATOR: Contact and conversation menu item, while others' messages deleted in the conversation stay in Pidgin's log. It has them overwritten with blanks there from now on.
+                                  _("Wipe others' deleted messages from the log"),
+                                  PURPLE_CALLBACK(toggleWipeOthers), nullptr, nullptr);
+}
+
 // A chat names its members, and the senders of its messages, by user id, idNNN, so that two of one
 // display name are told apart: shown by the contact's alias, or failing that, by this
 static char *tgprpl_get_cb_alias(PurpleConnection *gc, int, const char *who)
@@ -420,6 +450,8 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, action);
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_chat_get_account(chat)));
+        menu = g_list_append(menu, makeWipeOwnAction(node, purple_chat_get_account(chat)));
+        menu = g_list_append(menu, makeWipeOthersAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_chat_get_account(chat)));
         addPollAction(menu, node);
@@ -436,6 +468,8 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, action);
 
         menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        menu = g_list_append(menu, makeWipeOwnAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        menu = g_list_append(menu, makeWipeOthersAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         addPollAction(menu, node);
@@ -2286,6 +2320,16 @@ static void tgprpl_init (PurplePlugin *)
     // TRANSLATOR: Account settings, key (boolean)
     opt = purple_account_option_bool_new(_("Strike out deleted messages in Pidgin, rather than remove them"),
                                          AccountOptions::StrikeOutDeleted, AccountOptions::StrikeOutDeletedDefault);
+    addOption(opt);
+
+    // TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.
+    opt = purple_account_option_bool_new(_("Wipe my deleted messages from the log"),
+                                         AccountOptions::WipeOwnDeleted, AccountOptions::WipeOwnDeletedDefault);
+    addOption(opt);
+
+    // TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.
+    opt = purple_account_option_bool_new(_("Wipe others' deleted messages from the log"),
+                                         AccountOptions::WipeOthersDeleted, AccountOptions::WipeOthersDeletedDefault);
     addOption(opt);
 
     // TRANSLATOR: Account settings, key (boolean)

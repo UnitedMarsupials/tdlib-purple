@@ -2,6 +2,10 @@
 #include "client-utils.h"
 #include "config.h"
 #include "receiving.h"
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <glib/gstdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -64,26 +68,34 @@ static bool endsDocument(const std::string &line)
     return (line == "</p>") || (line == "</body>") || (line == "</html>");
 }
 
-// Each logged as it was written: a message of several lines, as one with a picture, goes on in lines
-// of its own, with no time, until the next that has one; the document's own lines are before them
-// and after them
-static std::vector<std::string> splitLoggedLines(const std::string &content)
+// Where each logged line is, as it was written: a message of several lines, as one with a picture,
+// goes on in lines of its own, with no time, until the next that has one; the document's own lines
+// are before them and after them
+static std::vector<std::pair<size_t, size_t>> findLoggedLines(const std::string &content)
 {
-    std::vector<std::string> logged;
-    bool                     inLine = false;
+    std::vector<std::pair<size_t, size_t>> logged;
+    bool                                   inLine = false;
     for (size_t start = 0, end; start < content.size(); start = end + 1) {
         end = content.find('\n', start);
         if (end == std::string::npos)
             end = content.size();
         std::string line = content.substr(start, end - start);
         if (findTimeEnd(line) != std::string::npos) {
-            logged.push_back(std::move(line));
+            logged.emplace_back(start, end);
             inLine = true;
         } else if (inLine && !endsDocument(line))
-            logged.back() += '\n' + line;
+            logged.back().second = end;
         else
             inLine = false;
     }
+    return logged;
+}
+
+static std::vector<std::string> splitLoggedLines(const std::string &content)
+{
+    std::vector<std::string> logged;
+    for (const auto &span: findLoggedLines(content))
+        logged.push_back(content.substr(span.first, span.second - span.first));
     return logged;
 }
 
@@ -145,7 +157,15 @@ std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logS
             }
         }
         unmarkLogOnly(html);
+        // Before a picture left to TDLib's cache is looked for, which may be gone from there
+        line.wiped = line.message && line.messageId.valid() &&
+                     (html.find_first_not_of(" \n", line.bodyStart) == std::string::npos);
         removeLoggedRoutes(html);
+        // Nothing left of a notice, as wiped with the message it was of
+        static const char NOTICE_START[] = "<b> ";
+        if ((html.compare(afterTime, sizeof(NOTICE_START) - 1, NOTICE_START) == 0) &&
+            (html.find_first_not_of(" \n", afterTime + sizeof(NOTICE_START) - 1) == html.rfind("</b>")))
+            continue;
         takeEditMarkers(html, &line.edit);
         line.html = std::move(html);
         lines.push_back(std::move(line));
@@ -187,6 +207,206 @@ static void loadLoggedImages(LoggedLine &line, const std::string &directory)
                 *offset = *offset + replacement.size() - (nameEnd + 1 - start);
         start += replacement.size();
     }
+}
+
+// All of it blanks, but the markers of what the log is, and the line breaks; the pictures' names
+static void blankRange(std::string &content, size_t start, size_t end, std::vector<std::string> &pictures)
+{
+    static const char IMG_SRC[] = "<img src=";
+    for (size_t at = start; (at = content.find(IMG_SRC, at)) < end; at++) {
+        size_t nameStart = at + sizeof(IMG_SRC) - 1;
+        char   quote     = (nameStart < end) ? content[nameStart] : '\0';
+        size_t nameEnd   = ((quote == '\'') || (quote == '"')) ? content.find(quote, nameStart + 1) : std::string::npos;
+        if (nameEnd < end)
+            pictures.push_back(content.substr(nameStart + 1, nameEnd - nameStart - 1));
+    }
+    for (size_t i = start; i < end; ) {
+        if (isLogStructure(content, i)) {
+            size_t close = content.find("-->", i);
+            if ((close != std::string::npos) && (close + 3 <= end)) {
+                i = close + 3;
+                continue;
+            }
+        }
+        if (content[i] != '\n')
+            content[i] = ' ';
+        i++;
+    }
+}
+
+// The live location's points logged in the line; whether there were any
+static bool blankLoggedRoute(std::string &line, MessageId messageId)
+{
+    std::string start = LOGGED_ROUTE_START + std::to_string(messageId.value()) + " ";
+    bool        found = false;
+    for (size_t at = 0; (at = line.find(start, at)) != std::string::npos; found = true) {
+        size_t end = line.find(LOGGED_ROUTE_END, at);
+        if (end == std::string::npos)
+            break;
+        end += sizeof(LOGGED_ROUTE_END) - 1;
+        std::fill(line.begin() + at, line.begin() + end, ' ');
+        at = end;
+    }
+    return found;
+}
+
+// Where a colon of a notice's words is, not one within a tag, nor in brackets, as after "sender" where
+// a language names them so
+static size_t findColon(const std::string &line, size_t from)
+{
+    unsigned brackets = 0;
+    for (size_t at = from; at < line.size(); at++) {
+        if ((line[at] == ':') && !brackets)
+            return at;
+        if (line[at] == '(')
+            brackets++;
+        else if ((line[at] == ')') && brackets)
+            brackets--;
+        if (line[at] == '<') {
+            at = line.find('>', at);
+            if (at == std::string::npos)
+                break;
+        }
+    }
+    return std::string::npos;
+}
+
+// What of a logged line is the message's; whether anything was
+static bool blankLoggedLine(std::string &line, MessageId messageId, const std::string &href,
+                            std::vector<std::string> &pictures)
+{
+    static const char HEADER_END[]   = "</b></span> ";
+    static const char NOTICE_START[] = "<b> ", NOTICE_END[] = "</b>";
+    bool   route   = blankLoggedRoute(line, messageId);
+    size_t marker  = findLogMarker(line, messageId);
+    size_t timeEnd = line.find(TIME_END);
+    if (timeEnd == std::string::npos)
+        return route;
+    if (marker != std::string::npos) {
+        // The message: all after its sender's name
+        size_t body = line.find(HEADER_END, timeEnd);
+        if (body >= marker)
+            return route;
+        blankRange(line, body + sizeof(HEADER_END) - 1, marker, pictures);
+        return true;
+    }
+    // A notice: "(time)</span><b> text</b>", not someone's message quoting it
+    size_t notice = timeEnd + sizeof(TIME_END) - 1;
+    if (line.compare(notice, sizeof(NOTICE_START) - 1, NOTICE_START) != 0)
+        return route;
+    size_t link  = line.find(href, notice);
+    size_t close = line.rfind(NOTICE_END);
+    if (link == std::string::npos) {
+        // A line of the log alone, with a live location's place and points
+        if (route && (close != std::string::npos) && (close > notice))
+            blankRange(line, notice + sizeof(NOTICE_START) - 1, close, pictures);
+        return route;
+    }
+    // A notice of it: an edit's, the new version it gives, after a colon, which goes too, not to be
+    // left introducing nothing, with all that follows. Some languages have words between the link,
+    // its time with colons of its own, and the colon.
+    size_t colon = findColon(line, line.find("</a>", link));
+    size_t start = colon, end = close;
+    bool   given = (colon != std::string::npos) && (close != std::string::npos) && (colon < close);
+    if (!given && !findEditVersion(line, link, start, end))
+        return route;
+    blankRange(line, start, end, pictures);
+    return true;
+}
+
+bool blankLoggedMessage(std::string &content, MessageId messageId, const std::string &linkAddress,
+                        std::vector<std::string> &pictures)
+{
+    std::string href    = "href=\"" + linkAddress + "\"";
+    bool        blanked = false;
+    for (const auto &span: findLoggedLines(content)) {
+        std::string line = content.substr(span.first, span.second - span.first);
+        if (blankLoggedLine(line, messageId, href, pictures)) {
+            content.replace(span.first, line.size(), line);
+            blanked = true;
+        }
+    }
+    return blanked;
+}
+
+// A picture of the log's folder, unless another log there still shows it, or may, as it cannot be
+// read; false if it is there still, though none shows it
+static bool deleteLoggedPicture(const char *directory, const std::string &name)
+{
+    if (name.empty() || (name.find('/') != std::string::npos))
+        return true;
+    GDir *dir = g_dir_open(directory, 0, nullptr);
+    std::string src = "src='" + name + "'";
+    bool        used = !dir;
+    for (const char *entry; !used && dir && (entry = g_dir_read_name(dir)); ) {
+        if (!g_str_has_suffix(entry, ".html"))
+            continue;
+        gchar *path = g_build_filename(directory, entry, nullptr);
+        gchar *text = nullptr;
+        used = !g_file_get_contents(path, &text, nullptr, nullptr) || strstr(text, src.c_str()) ||
+               strstr(text, ("src=\"" + name + "\"").c_str());
+        g_free(text);
+        g_free(path);
+    }
+    if (dir)
+        g_dir_close(dir);
+    if (used)
+        return true;
+    gchar *path    = g_build_filename(directory, name.c_str(), nullptr);
+    bool   deleted = (g_unlink(path) == 0) || (errno == ENOENT);
+    g_free(path);
+    return deleted;
+}
+
+LogWipe wipeLoggedMessage(PurpleAccount *account, PurpleConversationType type, const char *name, time_t since,
+                          MessageId messageId, const std::string &linkAddress)
+{
+    PurpleLogType logType = (type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM;
+    GList        *logs    = purple_log_get_logs(logType, name, account);
+    unsigned      wiped   = 0, failed = 0;
+    for (GList *item = logs; item; item = item->next) {
+        PurpleLog                 *log  = static_cast<PurpleLog *>(item->data);
+        PurpleLogCommonLoggerData *data = static_cast<PurpleLogCommonLoggerData *>(log->logger_data);
+        if (log->logger && log->logger->id && !strcmp(log->logger->id, "html") && data && data->path) {
+            gchar *text = nullptr;
+            gsize  size = 0;
+            if (!g_file_get_contents(data->path, &text, &size, nullptr))
+                failed++;
+            else {
+                std::string              content(text, size);
+                std::vector<std::string> pictures;
+                // In place, every byte where it was: Pidgin may be writing at the end meanwhile
+                if (blankLoggedMessage(content, messageId, linkAddress, pictures)) {
+                    FILE *file    = g_fopen(data->path, "r+b");
+                    bool  written = file && (fwrite(content.data(), 1, content.size(), file) == content.size());
+                    if (file && (fclose(file) != 0))
+                        written = false;
+                    gchar *directory = g_path_get_dirname(data->path);
+                    // Shown there still, if it could not be written
+                    for (const std::string &picture: pictures)
+                        written = written && deleteLoggedPicture(directory, picture);
+                    if (written)
+                        wiped++;
+                    else
+                        failed++;
+                    g_free(directory);
+                }
+            }
+            g_free(text);
+        }
+        // Newest first: the one begun before then may go on past it
+        if (log->time < since)
+            break;
+    }
+    for (GList *item = logs; item; item = item->next)
+        purple_log_free(static_cast<PurpleLog *>(item->data));
+    g_list_free(logs);
+    if (failed)
+        purple_debug_warning(config::pluginId, "Message %" G_GINT64_FORMAT " could not be wiped from %u logs of %s\n",
+                             messageId.value(), failed, name);
+    purple_debug_misc(config::pluginId, "Message %" G_GINT64_FORMAT " wiped from %u logs of %s\n",
+                      messageId.value(), wiped, name);
+    return failed ? LogWipe::Failed : wiped ? LogWipe::Wiped : LogWipe::NotLogged;
 }
 
 // "<!--tdlib-img N file:///...-->": a picture left to TDLib's cache, read from there while it is

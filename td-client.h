@@ -183,7 +183,7 @@ public:
     // What the dialogs of a message's menu do, once answered
     void editMessage(ChatId chatId, MessageId messageId, td::td_api::object_ptr<td::td_api::formattedText> formatted,
                      bool isCaption);
-    void deleteMessage(ChatId chatId, MessageId messageId, bool forAll);
+    void deleteMessage(ChatId chatId, MessageId messageId, bool forAll, WipeChoice wipe = WipeChoice::AsSet);
     void cancelEntryEdit(ChatId chatId);
     void startReply(ChatId chatId, MessageId messageId, const std::string &sender, const std::string &text);
     void showEditCancelled(ChatId chatId);
@@ -411,6 +411,7 @@ private:
     TdTransceiver         m_transceiver;
     TdAccountData         m_data;
     DatabaseOpening       m_databaseOpening = DatabaseOpening::Plain;
+    unsigned              m_deletions       = 0; // of messages, asked for from here, numbered from 1
     // Made of the account's password, while the database is being opened for it
     std::string           m_passwordKey;
     bool                  m_storageOptimizerSet = false;
