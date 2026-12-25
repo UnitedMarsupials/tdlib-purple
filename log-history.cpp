@@ -330,42 +330,44 @@ bool blankLoggedMessage(std::string &content, MessageId messageId, const std::st
     return blanked;
 }
 
-bool findLoggedSenders(const std::string &content, time_t logStart, const std::set<int64_t> &ids,
+bool findLoggedSenders(const std::string &content, time_t logStart, std::set<int64_t> &ids,
                        std::map<int64_t, bool> &senders, time_t &earliest)
 {
     // libpurple's own, of a message sent
     static const char SENT_START[] = "<span style=\"color: #16569E\">";
-    int64_t latest = 0;
+    int64_t           latest = 0;
+    std::set<int64_t> found;
     for (const auto &span: findLoggedLines(content)) {
         std::string line = content.substr(span.first, span.second - span.first);
         MessageId   id;
         time_t      sentAt = 0;
-        if (!takeLogMarker(line, &id, &sentAt, nullptr))
+        bool        edited = false;
+        if (!takeLogMarker(line, &id, &sentAt, &edited))
             continue;
-        // One logged late, once its picture came, may be in a log begun after logs of later messages
+        // One logged late, once its picture came, or again, as edited, may be in a log begun after logs
+        // of later messages
         bool late = sentAt && (sentAt < logStart);
-        if (!late)
+        if (!late && !edited)
             latest = std::max(latest, id.value());
         if (ids.count(id.value())) {
             senders.emplace(id.value(), line.compare(0, sizeof(SENT_START) - 1, SENT_START) == 0);
             time_t since = late ? sentAt : logStart;
             earliest = earliest ? std::min(earliest, since) : since;
+            if (!edited)
+                found.insert(id.value());
         }
     }
+    for (int64_t id: found)
+        ids.erase(id);
     // One with no ids tells nothing: messages have none where another front-end logged them, as Finch,
     // to the same folder
-    if (!latest)
-        return true;
-    for (int64_t id: ids)
-        if (!senders.count(id) && (id < latest))
-            return true;
-    return false;
+    return !ids.empty() && (!latest || (*ids.begin() < latest));
 }
 
 std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversationType type, const char *name,
-                                          const std::set<int64_t> &ids, time_t &earliest)
+                                          std::set<int64_t> ids, time_t &earliest)
 {
-    // October 28, 2026: no log from before then says which message is which
+    // October 28, 2026: no log last written before then says which message is which
     const time_t            IDS_LOGGED_SINCE = 1793145600;
     std::map<int64_t, bool> senders;
     GList *logs = purple_log_get_logs((type == PURPLE_CONV_TYPE_CHAT) ? PURPLE_LOG_CHAT : PURPLE_LOG_IM, name, account);
@@ -374,7 +376,9 @@ std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversa
         PurpleLog                 *log  = static_cast<PurpleLog *>(item->data);
         PurpleLogCommonLoggerData *data = static_cast<PurpleLogCommonLoggerData *>(log->logger_data);
         gchar                     *text = nullptr;
-        if (log->time < IDS_LOGGED_SINCE)
+        GStatBuf                   file;
+        if ((log->time < IDS_LOGGED_SINCE) &&
+            (!data || !data->path || g_stat(data->path, &file) || (file.st_mtime < IDS_LOGGED_SINCE)))
             break;
         if (log->logger && log->logger->id && !strcmp(log->logger->id, "html") && data && data->path) {
             if (g_file_get_contents(data->path, &text, nullptr, nullptr))

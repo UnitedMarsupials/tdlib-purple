@@ -11,6 +11,7 @@
 #include <fmt/format.h>
 #include <glib/gstdio.h>
 #include <ctime>
+#include <utime.h>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -281,8 +282,13 @@ TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
                "\">(11:39:12)</span> <b>Ann:</b></span> " + text + "<!--tdlib-message " + std::to_string(id) + "--><br>\n";
     };
     const std::string content = logged(1, true, "ours") + logged(2, false, "theirs") + logged(3, true, "kept");
-    auto deleteThem = [this, path, &content](std::vector<std::int64_t> &&ids) {
+    time_t written = 0;
+    auto deleteThem = [this, path, &content, &written](std::vector<std::int64_t> &&ids) {
         g_file_set_contents(path, content.data(), content.size(), nullptr);
+        if (written) {
+            struct utimbuf times = {written, written};
+            g_utime(path, &times);
+        }
         auto deleted           = make_object<updateDeleteMessages>();
         deleted->chat_id_      = chatIds[0];
         deleted->message_ids_  = std::move(ids);
@@ -297,11 +303,16 @@ TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
         return left;
     };
     // Not looked for in logs from before they said which message is which
+    const std::string oursWiped = logged(1, true, "    ") + logged(2, false, "theirs") + logged(3, true, "kept");
     setLogContent("", 1793000000);
     setLogFile(path);
+    written = 1793100000;
     EXPECT_EQ(content, deleteThem({1, 2}));
+    // ...unless written to since
+    written = 1793200000;
+    EXPECT_EQ(oursWiped, deleteThem({1, 2}));
+    written = 0;
     setLogContent("", 1797400000);
-    const std::string oursWiped = logged(1, true, "    ") + logged(2, false, "theirs") + logged(3, true, "kept");
     EXPECT_EQ(oursWiped, deleteThem({1, 2}));
 
     // Deleted elsewhere, as they were, ours are kept if so set, and others' go by their own setting
@@ -347,6 +358,46 @@ TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
     setLogContent("", 0);
     remove(path);
     g_free(path);
+}
+
+// One forgotten since, while its pictures were awaited to log it with, is not logged once they come, if it
+// is to be wiped; nor is a live location's way kept, though the log does not tell of the message
+TEST_F(MessageEditTest, OlderWaitingWiped)
+{
+    TestTransceiver backend;
+    TdTransceiver   transceiver(nullptr, nullptr, &backend);
+    TdAccountData   data(account, transceiver);
+    data.updateUser(std::move(standardUpdateUser(0)->user_));
+    data.addChat(std::move(standardPrivateChat(0)->chat_));
+    const ChatId             chatId = chatIdOf(chatIds[0]);
+    const td::td_api::chat  *chat   = data.getChat(chatId);
+    ASSERT_NE(nullptr, chat);
+    gchar *dir   = g_build_filename(purple_user_dir(), "tdlib", purple_account_get_username(account),
+                                    "live-locations", nullptr);
+    std::string track = std::string(dir) + "/" + std::to_string(chatIds[0]) + "-1.gpx";
+    ASSERT_EQ(0, g_mkdir_with_parents(dir, 0700));
+
+    for (WipeChoice choice: {WipeChoice::AsSet, WipeChoice::Keep, WipeChoice::Wipe})
+        for (int64_t id: {1, 2, 3}) {
+            // Not logged, ours, someone else's
+            if (id != 1) {
+                UnloggedSent waiting;
+                waiting.flags = (id == 2) ? PURPLE_MESSAGE_SEND : PURPLE_MESSAGE_RECV;
+                data.addUnloggedSent(chatId, messageIdOf(id), std::move(waiting));
+            }
+            EXPECT_EQ(id != 3, isOwnMessage(data, *chat, messageIdOf(id)));
+            ASSERT_TRUE(g_file_set_contents(track.c_str(), "way", 3, nullptr));
+            data.addDeletionHere(chatId, messageIdOf(id), choice);
+            ::deleteMessages(data, *makeUpdateDeleteMessages(chatIds[0], id, true, false));
+            bool wiped = (choice == WipeChoice::Wipe) || ((choice == WipeChoice::AsSet) && (id == 2));
+            EXPECT_EQ((id != 1) && !wiped, data.hasUnloggedSent(chatId, messageIdOf(id))) << id;
+            EXPECT_EQ((id != 1) || !wiped, g_file_test(track.c_str(), G_FILE_TEST_EXISTS)) << id;
+            UnloggedSent left;
+            data.extractUnloggedSent(chatId, messageIdOf(id), left);
+        }
+    remove(track.c_str());
+    g_free(dir);
+    prpl.discardEvents();
 }
 
 // The choice made as a message is deleted is for that deletion alone, and lasts till it is done: an edit

@@ -219,6 +219,9 @@ const td::td_api::chat *findConversationChat(TdAccountData &account, PurpleConve
 void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messageId,
                           td::td_api::object_ptr<td::td_api::MessageContent> content);
 void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessages &update);
+// Whether a message is of our sending: by the log, where no more is known of it, and so taken if it
+// does not tell either, as it is mostly our own that can be deleted
+bool isOwnMessage(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId);
 void updateMessageReactions(TdAccountData &account, ChatId chatId, MessageId messageId,
                             const td::td_api::messageInteractionInfo *info);
 void updateUnreadReactions(TdAccountData &account, td::td_api::updateMessageUnreadReactions &update);

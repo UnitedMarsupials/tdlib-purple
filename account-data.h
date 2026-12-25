@@ -669,6 +669,7 @@ public:
     void                       addPendingEdit(const PendingEdit &edit);
     bool                       extractPendingEdit(ChatId chatId, MessageId messageId, PendingEdit &edit);
     void                       addUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &&sent);
+    const UnloggedSent        *findUnloggedSent(ChatId chatId, MessageId messageId) const;
     bool                       extractUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &sent);
     bool                       hasUnloggedSent(ChatId chatId, MessageId messageId) const;
     // Those awaiting their pictures, by chat and message

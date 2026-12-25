@@ -4922,6 +4922,20 @@ static bool isToBeWiped(PurpleAccount *account, PurpleBlistNode *node, bool own,
                                             : (here.wipe == WipeChoice::Wipe);
 }
 
+bool isOwnMessage(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId)
+{
+    if (const ShownMessage *shown = account.findShownMessage(getId(chat), messageId))
+        return shown->outgoing;
+    if (const UnloggedSent *unlogged = account.findUnloggedSent(getId(chat), messageId))
+        return (unlogged->flags & PURPLE_MESSAGE_SEND) != 0;
+    PurpleConversationType type;
+    std::string            name;
+    getChatConversationName(account, chat, type, name);
+    time_t earliest = 0;
+    auto   senders  = findLoggedSenders(account.purpleAccount, type, name.c_str(), {messageId.value()}, earliest);
+    return senders.empty() || senders.begin()->second;
+}
+
 // Messages deleted that this session has not shown, or has forgotten, as older ones are deleted from
 // another client, wiped from the log where the settings say so. Whose they were, only the log tells.
 // Not where they go by themselves, in time, nor more than are deleted by hand at once, as a chat's
@@ -4943,15 +4957,29 @@ static void wipeOlderMessages(TdAccountData &account, const td::td_api::chat &ch
     PurpleConversationType type;
     std::string            name;
     getChatConversationName(account, chat, type, name);
-    time_t earliest = 0;
-    for (const auto &sender: findLoggedSenders(account.purpleAccount, type, name.c_str(), ids, earliest))
-        if (isToBeWiped(account.purpleAccount, node, sender.second, deleted.at(sender.first))) {
-            MessageId messageId = MessageId::fromString(std::to_string(sender.first).c_str());
-            // With what of a live location's way is kept elsewhere, even should the log not be written: the
-            // less is left the better
+    time_t                  earliest = 0;
+    std::map<int64_t, bool> senders  = findLoggedSenders(account.purpleAccount, type, name.c_str(), ids, earliest);
+    for (int64_t id: ids) {
+        const DeletionHere &here      = deleted.at(id);
+        MessageId           messageId = MessageId::fromString(std::to_string(id).c_str());
+        auto                logged    = senders.find(id);
+        const UnloggedSent *unlogged  = account.findUnloggedSent(getId(chat), messageId);
+        bool                own       = (logged != senders.end()) ? logged->second
+                                                                  : unlogged && (unlogged->flags & PURPLE_MESSAGE_SEND);
+        // Not known whose it was, it goes only if so chosen
+        if (((logged != senders.end()) || unlogged) ? !isToBeWiped(account.purpleAccount, node, own, here)
+                                                    : (here.wipe != WipeChoice::Wipe))
+            continue;
+        // Nor is it to be logged once its pictures come
+        UnloggedSent waiting;
+        account.extractUnloggedSent(getId(chat), messageId, waiting);
+        releaseImages(waiting);
+        // With what of a live location's way is kept elsewhere, even should the log not be written: the
+        // less is left the better
+        if (logged != senders.end())
             wipeLoggedMessage(account, chat, messageId, earliest);
-            wipeLiveTrack(account, getId(chat), messageId);
-        }
+        wipeLiveTrack(account, getId(chat), messageId);
+    }
 }
 
 // Says the message is gone: who deleted it, if known, whether they sent it or someone else did

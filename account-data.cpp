@@ -1296,6 +1296,12 @@ DeletionHere TdAccountData::extractDeletionHere(ChatId chatId, MessageId message
     return deletion;
 }
 
+const UnloggedSent *TdAccountData::findUnloggedSent(ChatId chatId, MessageId messageId) const
+{
+    auto it = m_unloggedSent.find(ShownMessageKey(chatId, messageId));
+    return (it == m_unloggedSent.end()) ? nullptr : &it->second;
+}
+
 bool TdAccountData::extractUnloggedSent(ChatId chatId, MessageId messageId, UnloggedSent &sent)
 {
     auto it = m_unloggedSent.find(ShownMessageKey(chatId, messageId));

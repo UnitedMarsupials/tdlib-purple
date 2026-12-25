@@ -3260,12 +3260,10 @@ void PurpleTdClient::askDeleteMessage(ChatId chatId, MessageId messageId, bool f
                               cancelLabel, PURPLE_CALLBACK(+dismissed));
         return;
     }
-    // Ticked as the chat's setting has it, for whoever sent the message: us, if that is not known, as
-    // it is mostly our own that can be deleted
-    const td::td_api::chat *chat  = m_data.getChat(chatId);
-    const ShownMessage     *shown = m_data.findShownMessage(chatId, messageId);
+    // Ticked as the chat's setting has it, for whoever sent the message
+    const td::td_api::chat *chat = m_data.getChat(chatId);
     bool wipe = wipesDeletedMessages(m_data.purpleAccount, chat ? findChatBlistNode(m_data, *chat) : nullptr,
-                                     !shown || shown->outgoing);
+                                     !chat || isOwnMessage(m_data, *chat, messageId));
     PurpleRequestFields     *fields = purple_request_fields_new();
     PurpleRequestFieldGroup *group  = purple_request_field_group_new(nullptr);
     // TRANSLATOR: Message deletion dialog, check box: the message's text is overwritten with blanks in Pidgin's log too, once deleted.

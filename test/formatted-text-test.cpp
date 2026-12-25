@@ -400,22 +400,35 @@ TEST(LoggedLines, Senders)
     std::map<int64_t, bool> senders;
     time_t                  earliest = 0;
     // An older log may have the one not here, but not one later than all here
-    EXPECT_TRUE(findLoggedSenders(content, 1000, {4, 5, 7}, senders, earliest));
+    std::set<int64_t> ids{4, 5, 7};
+    EXPECT_TRUE(findLoggedSenders(content, 1000, ids, senders, earliest));
     EXPECT_EQ((std::map<int64_t, bool>{{5, true}, {7, false}}), senders);
+    EXPECT_EQ((std::set<int64_t>{4}), ids);
     EXPECT_EQ(1000, earliest);
     senders.clear();
-    EXPECT_FALSE(findLoggedSenders(content, 1000, {8}, senders, earliest));
+    ids = {8};
+    EXPECT_FALSE(findLoggedSenders(content, 1000, ids, senders, earliest));
     EXPECT_TRUE(senders.empty());
     // One logged late, sent before its log was begun, tells nothing of what older logs have
     const std::string late = logged("#A82F2F", "<!--tdlib-message 5 900-->");
-    EXPECT_TRUE(findLoggedSenders(late, 1000, {8}, senders, earliest));
-    EXPECT_FALSE(findLoggedSenders(late, 800, {8}, senders, earliest));
-    EXPECT_TRUE(findLoggedSenders(late, 1000, {4, 5}, senders, earliest));
+    EXPECT_TRUE(findLoggedSenders(late, 1000, ids, senders, earliest));
+    EXPECT_FALSE(findLoggedSenders(late, 800, ids, senders, earliest));
+    ids = {4, 5};
+    EXPECT_TRUE(findLoggedSenders(late, 1000, ids, senders, earliest));
     EXPECT_EQ((std::map<int64_t, bool>{{5, false}}), senders);
     EXPECT_EQ(900, earliest);
+    // Nor one logged again as edited, itself still looked for as it was
+    const std::string edited = logged("#A82F2F", "<!--tdlib-message 5 edited-->");
+    ids = {5, 8};
+    EXPECT_TRUE(findLoggedSenders(edited, 1000, ids, senders, earliest));
+    EXPECT_EQ((std::set<int64_t>{5, 8}), ids);
+    EXPECT_FALSE(findLoggedSenders(logged("#A82F2F", "<!--tdlib-message 4-->"), 1000, ids, senders, earliest));
+    EXPECT_FALSE(findLoggedSenders(logged("#A82F2F", "<!--tdlib-message 5-->"), 700, ids, senders, earliest));
+    EXPECT_EQ((std::set<int64_t>{8}), ids);
+    EXPECT_EQ(700, earliest);
     // Nor does one without ids, of notices alone, or of messages another front-end has logged
-    EXPECT_TRUE(findLoggedSenders(logged("#A82F2F", ""), 1000, {5}, senders, earliest));
-    EXPECT_TRUE(findLoggedSenders("<span style=\"font-size: smaller\">(11:43:00)</span><b> Ann left</b><br>\n", 1000, {5},
+    EXPECT_TRUE(findLoggedSenders(logged("#A82F2F", ""), 1000, ids, senders, earliest));
+    EXPECT_TRUE(findLoggedSenders("<span style=\"font-size: smaller\">(11:43:00)</span><b> Ann left</b><br>\n", 1000, ids,
                                   senders, earliest));
 }
 
