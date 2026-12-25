@@ -32,6 +32,7 @@ protected:
     {
         CommTest::SetUp();
         setMessageLinksEnabled(true);
+        setFilesTakenForThere(true);
     }
     void TearDown() override
     {
@@ -407,6 +408,32 @@ TEST_F(MessageLinkTest, OpenNotDownloaded)
 
     tgl.reply(makeFile(655360, "/path/video.mp4", true));
     prpl.verifyEvents(NotifyUriEvent("file:///path/video.mp4"));
+}
+
+// Moved or deleted since it was sent or downloaded, which TDLib does not know before it is asked to
+// download it: it is, rather than a path with nothing there opened
+TEST_F(MessageLinkTest, FileGone)
+{
+    setFilesTakenForThere(false);
+    loginWithOneContact();
+    tgl.update(make_object<updateNewMessage>(makeDocumentMessage(10000, "/path/video.mp4", true)));
+    tgl.verifyRequest(viewMessages(chatIds[0], {messageId}, nullptr, true));
+    prpl.verifyEvents(ServGotImEvent(
+        connection, purpleUserName(0),
+        "<a href=\"" + link() + "\">video.mp4 [video/mp4]</a>\ncaption",
+        PURPLE_MESSAGE_RECV, date
+    ));
+
+    tgprpl_open_message_link(link().c_str());
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeDocumentMessage(10000, "/path/video.mp4", true));
+    tgl.verifyRequest(downloadFile(fileId, 32, 0, 0, true));
+    prpl.verifyEvents(ConversationWriteEvent(
+        purpleUserName(0), purpleUserName(0), "Downloading video.mp4 [video/mp4]",
+        PURPLE_MESSAGE_SYSTEM, 0
+    ));
+    tgl.reply(makeFile(10000, "/elsewhere/video.mp4", true));
+    prpl.verifyEvents(NotifyUriEvent("file:///elsewhere/video.mp4"));
 }
 
 TEST_F(MessageLinkTest, MessageGone)

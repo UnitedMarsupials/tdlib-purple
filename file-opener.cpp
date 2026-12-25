@@ -14,6 +14,7 @@
 
 static std::string g_opener;
 static unsigned    g_openersEnded = 0;
+static bool        g_filesTakenForThere = false;
 
 unsigned getOpenersEnded()
 {
@@ -23,6 +24,16 @@ unsigned getOpenersEnded()
 void setFileOpener(const std::string &program)
 {
     g_opener = program;
+}
+
+bool isFileThere(const std::string &path)
+{
+    return g_filesTakenForThere || g_file_test(path.c_str(), G_FILE_TEST_EXISTS);
+}
+
+void setFilesTakenForThere(bool taken)
+{
+    g_filesTakenForThere = taken;
 }
 
 #ifndef _WIN32

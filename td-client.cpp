@@ -1638,6 +1638,14 @@ void PurpleTdClient::refreshOpenChats()
     }
 }
 
+// TDLib looks whether a file is still where it was only when asked to download it, which then gets it
+// anew: one we sent may have been moved or deleted since
+static bool isFileHere(const td::td_api::file &file)
+{
+    return file.local_ && file.local_->is_downloading_completed_ &&
+           isFileThere(file.local_->path_);
+}
+
 static std::string getDownloadingText()
 {
     // TRANSLATOR: Said next to a link to a file that was clicked, while it downloads.
@@ -3354,7 +3362,7 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
             // The original, where it is here already, if the picture cannot be had
             if (fileInfo.file) {
                 originalSize = getFileSize64(*fileInfo.file);
-                if (fileInfo.file->local_ && fileInfo.file->local_->is_downloading_completed_)
+                if (isFileHere(*fileInfo.file))
                     original = fileInfo.file->local_->path_;
                 else
                     originalId = fileInfo.file->id_;
@@ -3403,7 +3411,7 @@ void PurpleTdClient::fetchMessageFileResponse(ChatId chatId, const std::string &
         fetched(path, description, picture, error);
     };
 
-    if (fileInfo.file->local_ && fileInfo.file->local_->is_downloading_completed_) {
+    if (isFileHere(*fileInfo.file)) {
         fetched(fileInfo.file->local_->path_, fileInfo.description, picture, std::string());
         return;
     }
@@ -3985,7 +3993,7 @@ void PurpleTdClient::openPhotoFile(const td::td_api::file *photo, FileUse use, c
         finishOpeningUserPhoto(use, std::string(), _("They have no such picture now."), progress);
         return;
     }
-    if (photo->local_ && photo->local_->is_downloading_completed_) {
+    if (isFileHere(*photo)) {
         finishOpeningUserPhoto(use, photo->local_->path_, std::string(), progress);
         return;
     }

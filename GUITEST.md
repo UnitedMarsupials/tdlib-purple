@@ -944,6 +944,13 @@ it has been opened; then the links to two such videos, one right after the other
   at the end of the tab, and the log has none of this.
 * Edited from the phone while its video downloads, a caption has only its own words marked as
   changed.
+
+Send a video from this computer, move it elsewhere, and click its link.
+
+* It is downloaded, then opened, as one never downloaded here. No window of the desktop's comes up
+  saying that there is no such file.
+
+Since: the plugin took TDLib's word for the file being where it had been.
 * In "Get Info", the same after the links to a contact's pictures, and to files and videos. Closing
   the tab, or that window, meanwhile does no harm.
 * With the network cut while it downloads, it goes, and the tab says why the file could not be
