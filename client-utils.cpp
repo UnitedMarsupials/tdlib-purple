@@ -279,8 +279,9 @@ void setKeepsDeletedMessages(PurpleBlistNode *node, bool keep)
     purple_blist_node_set_string(node, DELETED_MESSAGES_SETTING, keep ? "keep" : "remove");
 }
 
-static const char WIPE_OWN_SETTING[]    = "tdlib-wipe-own-deleted";
-static const char WIPE_OTHERS_SETTING[] = "tdlib-wipe-others-deleted";
+static const char WIPE_OWN_SETTING[]       = "tdlib-wipe-own-deleted";
+static const char WIPE_OTHERS_SETTING[]    = "tdlib-wipe-others-deleted";
+static const char WIPE_ELSEWHERE_SETTING[] = "tdlib-wipe-deleted-elsewhere";
 
 bool wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own)
 {
@@ -290,6 +291,27 @@ bool wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool ow
     return own ? purple_account_get_bool(account, AccountOptions::WipeOwnDeleted, AccountOptions::WipeOwnDeletedDefault)
                : purple_account_get_bool(account, AccountOptions::WipeOthersDeleted,
                                          AccountOptions::WipeOthersDeletedDefault);
+}
+
+bool wipesDeletedElsewhere(PurpleAccount *account, PurpleBlistNode *node)
+{
+    bool wipe;
+    if (getNodeChoice(node, WIPE_ELSEWHERE_SETTING, "wipe", wipe))
+        return wipe;
+    return purple_account_get_bool(account, AccountOptions::WipeDeletedElsewhere,
+                                   AccountOptions::WipeDeletedElsewhereDefault);
+}
+
+void setWipesDeletedElsewhere(PurpleBlistNode *node, bool wipe)
+{
+    purple_blist_node_set_string(node, WIPE_ELSEWHERE_SETTING, wipe ? "wipe" : "keep");
+}
+
+bool wipesDeletedMessage(PurpleAccount *account, PurpleBlistNode *node, bool own, bool deletedHere)
+{
+    // Others' are never known to be deleted by us from elsewhere: their own setting is all there is
+    return wipesDeletedMessages(account, node, own) &&
+           (!own || deletedHere || wipesDeletedElsewhere(account, node));
 }
 
 void setWipesDeletedMessages(PurpleBlistNode *node, bool own, bool wipe)

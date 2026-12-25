@@ -4935,8 +4935,8 @@ static void wipeOlderMessages(TdAccountData &account, const td::td_api::chat &ch
 {
     enum { MAX_DELETED_BY_HAND = 100 }; // the most Telegram takes in a request
     PurpleBlistNode *node = findChatBlistNode(account, chat);
-    bool wipesOwn    = wipesDeletedMessages(account.purpleAccount, node, true);
-    bool wipesOthers = wipesDeletedMessages(account.purpleAccount, node, false);
+    bool wipesOwn    = wipesDeletedMessage(account.purpleAccount, node, true, false);
+    bool wipesOthers = wipesDeletedMessage(account.purpleAccount, node, false, false);
     if (ids.empty() || (deletedAtOnce > MAX_DELETED_BY_HAND) || (chat.message_auto_delete_time_ != 0) ||
         (!wipesOwn && !wipesOthers))
         return;
@@ -5079,7 +5079,8 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
             PurpleConversation *conv = findMessageConversation(account, *chat);
             PurpleBlistNode    *node = findChatBlistNode(account, *chat);
             // As chosen in the dialog deleting it from here, or else as set
-            bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessages(account.purpleAccount, node, message.outgoing)
+            bool wiping   = (wipe == WipeChoice::AsSet) ? wipesDeletedMessage(account.purpleAccount, node, message.outgoing,
+                                                                               message.deletedHere)
                                                         : (wipe == WipeChoice::Wipe);
             if (wiping) {
                 // Nor is it to be logged once its pictures come

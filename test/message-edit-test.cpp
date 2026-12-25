@@ -220,22 +220,36 @@ TEST_F(MessageEditTest, DeletedWipedFromLog)
     };
     PurpleTdClient *client = PurpleTdClient::findConnected(("+" + selfPhoneNumber).c_str());
     ASSERT_NE(nullptr, client);
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    PurpleBlistNode *node = PURPLE_BLIST_NODE(buddy);
 
     struct Case {
         bool        outgoing;
         WipeChoice  choice;
         bool        wiped;
+        bool        elsewhere = true; // the setting for ours not deleted from here
+        bool        here      = false;
+        const char *chat      = "";   // the chat's own choice of it
     };
     int64_t id = messageId;
     for (const Case &test: {Case{true, WipeChoice::AsSet, true}, Case{false, WipeChoice::AsSet, false},
-                            Case{true, WipeChoice::Keep, false}, Case{false, WipeChoice::Wipe, true}}) {
+                            Case{true, WipeChoice::Keep, false}, Case{false, WipeChoice::Wipe, true},
+                            Case{true, WipeChoice::AsSet, false, false, false},
+                            Case{true, WipeChoice::AsSet, true, false, true},
+                            Case{true, WipeChoice::Wipe, true, false, true},
+                            Case{true, WipeChoice::AsSet, true, false, false, "wipe"},
+                            Case{true, WipeChoice::AsSet, false, true, false, "keep"},
+                            Case{true, WipeChoice::AsSet, true, true, true, "keep"}}) {
+        purple_blist_node_set_string(node, "tdlib-wipe-deleted-elsewhere", test.chat);
+        purple_account_set_bool(account, "wipe-deleted-elsewhere", test.elsewhere);
         tgl.update(makeUpdateNewMessage(makeMessage(id, userIds[0], chatIds[0], test.outgoing, date,
                                                     makeTextMessage("secret"))));
         tgl.verifyRequest(viewMessages(chatIds[0], {id}, nullptr, true));
         std::string content = logged(id + 100, "another") + logged(id, "secret") + logged(id + 101, "one more");
         ASSERT_TRUE(g_file_set_contents(path, content.data(), content.size(), nullptr));
         setLogFile(path);
-        if (test.choice != WipeChoice::AsSet) {
+        if (test.here || (test.choice != WipeChoice::AsSet)) {
             client->deleteMessage(chatIdOf(chatIds[0]), messageIdOf(id), true, test.choice);
             tgl.verifyRequest(*makeDeleteMessages(chatIds[0], {id}, true));
             tgl.reply(make_object<ok>());
@@ -285,6 +299,14 @@ TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
     setLogFile(path);
     const std::string oursWiped = logged(1, true, "    ") + logged(2, false, "theirs") + logged(3, true, "kept");
     EXPECT_EQ(oursWiped, deleteThem({1, 2}));
+
+    // Deleted elsewhere, as they were, ours are kept if so set, and others' go by their own setting
+    purple_account_set_bool(account, "wipe-deleted-elsewhere", FALSE);
+    EXPECT_EQ(content, deleteThem({1, 2}));
+    purple_account_set_bool(account, "wipe-others-deleted", TRUE);
+    EXPECT_EQ(logged(1, true, "ours") + logged(2, false, "      ") + logged(3, true, "kept"), deleteThem({1, 2}));
+    purple_account_set_bool(account, "wipe-others-deleted", FALSE);
+    purple_account_set_bool(account, "wipe-deleted-elsewhere", TRUE);
 
     std::vector<std::int64_t> all;
     for (std::int64_t id = 1; id <= 101; id++)

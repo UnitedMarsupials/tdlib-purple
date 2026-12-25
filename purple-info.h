@@ -51,6 +51,8 @@ namespace AccountOptions {
     constexpr gboolean    StrikeOutDeletedDefault    = FALSE;
     constexpr const char *WipeOwnDeleted             = "wipe-own-deleted";
     constexpr gboolean    WipeOwnDeletedDefault      = TRUE;
+    constexpr const char *WipeDeletedElsewhere       = "wipe-deleted-elsewhere";
+    constexpr gboolean    WipeDeletedElsewhereDefault = TRUE;
     constexpr const char *WipeOthersDeleted          = "wipe-others-deleted";
     constexpr gboolean    WipeOthersDeletedDefault   = FALSE;
     constexpr const char *LogMedia                   = "log-media";
