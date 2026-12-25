@@ -13,7 +13,7 @@ whenever a failure is found that only the GUI showed.
 
 * Pidgin with the plugin installed, started with its debug output kept, in a file only you can
   read, in a directory only you can write to, such as your home:
-  `cd; rm -f pidgin-debug.log; (umask 077; pidgin -d > pidgin-debug.log 2>&1)`, the file removed
+  `cd && rm -f pidgin-debug.log && (umask 077; pidgin -d > pidgin-debug.log 2>&1)`, the file removed
   first, as one already there keeps its permissions. TDLib's own log goes there too, at the
   verbosity of Pidgin's debug window; its verbose mode gives TDLib's requests and updates. The
   log holds messages, names, phone numbers and, while signing in, the login code: take out what

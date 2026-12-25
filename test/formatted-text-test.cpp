@@ -661,6 +661,18 @@ TEST(LoggedLines, PastTabEnd)
     ASSERT_FALSE(lines[0].edited);
     ASSERT_TRUE(lines[3].edited);
 
+    // As its notice says also where logged before edits were marked; a reaction's notice does not
+    std::string old  = content;
+    std::string mark = "<!--tdlib-edit-->";
+    std::string end  = "<!--/tdlib-edit-->";
+    old.erase(old.find(mark), mark.size());
+    old.erase(old.find(end), end.size());
+    old += "<span style=\"font-size: smaller\">(22:06:00)</span><b> Me reacts to <a href=\"tdlib-message://%2B1/5/2097152\">Verse</a></b><br>\n";
+    lines = pickLoggedLines(parseLoggedLines(old, logStart), none, false, true, MessageId::fromString("1048576"), endDate);
+    ASSERT_EQ(6u, lines.size());
+    ASSERT_FALSE(lines[0].edited);
+    ASSERT_TRUE(lines[3].edited);
+
     // Ann's next message fetched, the tab to stop short at it: what came between it and the tab's
     // end too, not what follows it
     std::vector<object_ptr<message>> later;
