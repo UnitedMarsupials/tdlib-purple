@@ -56,8 +56,6 @@ if (NOT NoPkgConfig)
     pkg_check_modules(fmt REQUIRED fmt)
     if (NOT NoLottie)
         pkg_check_modules(rlottie REQUIRED rlottie)
-        # The files of animated stickers are gzipped
-        find_package(ZLIB REQUIRED)
     endif (NOT NoLottie)
     # Pidgin's headers only, for its types: its functions, and GTK's, are
     # looked up at run time, so the plugin still loads into other front-ends
@@ -76,6 +74,10 @@ elseif (NOT NoPidgin AND NOT DEFINED Pidgin_INCLUDE_DIRS)
     message(FATAL_ERROR "Without pkg-config, give Pidgin's headers (and GTK's) in -DPidgin_INCLUDE_DIRS, "
                         "or build without them: -DNoPidgin=True")
 endif (NOT NoPkgConfig)
+# The files of animated stickers are gzipped
+if (NOT NoLottie)
+    find_package(ZLIB REQUIRED)
+endif (NOT NoLottie)
 # Without pkg-config, libsoup is used only where its headers and libraries are given
 if (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
     message(STATUS "Without pkg-config, and with no -DSoup_INCLUDE_DIRS and -DSoup_LIBRARIES: live locations' "
