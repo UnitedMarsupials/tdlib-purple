@@ -40,6 +40,14 @@
 - **In Pidgin, a message whose caption was edited keeps its "edited" after its picture is fetched again.** An edit of a picture's caption may give it a new file, which the message is shown again with once fetched, over itself; that was taken for a message only now getting its picture, and lost its "edited", now the way to its versions too.
 - **A message that cannot be sent because of complaints about the account, or because it is frozen, says so in words, and where to turn: "Telegram limits this account's messages to people who do not have it in their contacts, usually after complaints of spam. Its @SpamBot says why, and until when.", or "This account is frozen: Telegram lets it read, but not send. Telegram's @SpamBot takes appeals."** Only Telegram's code for it, `PEER_FLOOD` or `FROZEN_METHOD_INVALID`, was shown.
 - **A message refused by Telegram after its buddy was deleted is said to have failed, in a notice, as "Failed to send message: …".** Its chat was gone by then, so the refusal had nowhere to be shown, and was dropped.
+- **A file that is really a program, sent as something else, is never opened from its link even where the system does not know the type it is said to be, as is usual on Windows.** It was only warned about then, and a second click opened it.
+- **The transfer of a file bigger than 2 GB shows its size and progress as they are.** They were kept in 32 bits, so past 2 GB they came out wrong; Telegram takes files of up to 4 GB.
+- **A file moved or deleted since it was sent or downloaded is downloaded again when its link is clicked.** The desktop's opener was given a path with nothing there.
+- **"and N more" under the names of those who gave a reaction counts everyone not named above it.** Someone whose name is not known here was neither named nor counted.
+- **In Pidgin, a message being sent is no longer mixed up with one being sent at the same time in another chat.** Until Telegram gives them their own numbers, messages in two chats can have the same one: when the first was sent, the other was renumbered with it, and its reactions, edits and votes no longer found it.
+- **In Pidgin, a word of an edited message with formatting in a part of it is no longer marked as removed and added where nothing changed in it.** It was taken for two words, and compared with the one it was.
+- **In Pidgin, words hidden as a spoiler stay hidden when their message is edited.** Edited out, or in, while the conversation was open, they were marked as removed or added, for all to read; so they were in the window of the message's versions.
+- **A message deleted, coming back struck out from an old log, has its "edited" there too.** Only edits logged as they have been since versions of messages can be seen were looked for.
 
 ## 0.9.8 (2026-12-14)
 

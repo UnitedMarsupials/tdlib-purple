@@ -548,6 +548,17 @@ TEST(MessageVersions, LatestEditOfSpoiler)
                                            "It was me", date).wordsBefore);
 }
 
+TEST(MessageVersions, SpoilerNotMarkedRemoved)
+{
+    MessageVersion sent, edited;
+    sent.html   = "<font color=\"#808080\" back=\"#808080\">secret</font>old";
+    edited.html = "<font color=\"#808080\" back=\"#808080\">secret</font>new";
+    edited.edit = true;
+    std::string page = formatMessageVersions({sent, edited}, "#r", "#a");
+    EXPECT_NE(std::string::npos, page.find("</b><br>" + sent.html + "<br>"));
+    EXPECT_NE(std::string::npos, page.find("</b><br>" + edited.html + "<br>"));
+}
+
 // A tab filled again shows edited messages as edited where they stand, so the log's notices of the
 // edits, for the log only, do not go in; those of messages it does not show, and other notices, do
 TEST(LoggedLines, EditsOfMessagesShown)
@@ -658,6 +669,18 @@ TEST(LoggedLines, PastTabEnd)
     ASSERT_EQ(std::string("<s>Next</s>"), lines[3].html.substr(lines[3].bodyStart));
     ASSERT_NE(std::string::npos, lines[4].html.find("Ann edits"));
     // Edited, as the notice of its edit says, to link to its versions
+    ASSERT_FALSE(lines[0].edited);
+    ASSERT_TRUE(lines[3].edited);
+
+    // As its notice says also where logged before edits were marked; a reaction's notice does not
+    std::string old  = content;
+    std::string mark = "<!--tdlib-edit-->";
+    std::string end  = "<!--/tdlib-edit-->";
+    old.erase(old.find(mark), mark.size());
+    old.erase(old.find(end), end.size());
+    old += "<span style=\"font-size: smaller\">(22:06:00)</span><b> Me reacts to <a href=\"tdlib-message://%2B1/5/2097152\">Verse</a></b><br>\n";
+    lines = pickLoggedLines(parseLoggedLines(old, logStart), none, false, true, MessageId::fromString("1048576"), endDate);
+    ASSERT_EQ(6u, lines.size());
     ASSERT_FALSE(lines[0].edited);
     ASSERT_TRUE(lines[3].edited);
 

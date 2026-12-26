@@ -2515,14 +2515,32 @@ static bool isSpace(char c)
 namespace {
 struct HtmlToken {
     std::string text;
-    bool        word;
+    int         word; // which one it is, or is a part of; negative for a tag or spaces
 };
 }
 
-// The text as words, and tags and spaces between them, all kept as they are; and its words
-// unescaped, to compare
+// Whether what is before and after the tag are two words, rather than one with formatting, a link or
+// a comment in it, as "<b>snow</b>fall"
+static bool isBetweenWords(const std::string &tag)
+{
+    if (tag.compare(0, strlen("<!--"), "<!--") == 0)
+        return false;
+    size_t start = (tag.compare(0, strlen("</"), "</") == 0) ? strlen("</") : strlen("<");
+    size_t end   = start;
+    while ((end < tag.size()) && g_ascii_isalnum(tag[end]))
+        end++;
+    std::string name = tag.substr(start, end - start);
+    for (const char *formatting: {"a", "b", "i", "u", "s", "em", "strong", "strike", "font", "span", "sub", "sup"})
+        if (g_ascii_strcasecmp(name.c_str(), formatting) == 0)
+            return false;
+    return true;
+}
+
+// The text as words, or parts of them, and tags and spaces between those, all kept as they are; and
+// its words, whole and unescaped, to compare
 static void splitHtml(const std::string &html, std::vector<HtmlToken> &tokens, std::vector<std::string> &words)
 {
+    bool within = false; // a word, which what follows a tag may go on with
     for (size_t i = 0; i < html.size();) {
         size_t end = i;
         if (html[i] == '<') {
@@ -2534,11 +2552,21 @@ static void splitHtml(const std::string &html, std::vector<HtmlToken> &tokens, s
         else
             while ((end < html.size()) && (html[end] != '<') && !isSpace(html[end]))
                 end++;
-        tokens.push_back({html.substr(i, end - i), (html[i] != '<') && !isSpace(html[i])});
-        if (tokens.back().word) {
-            char *word = purple_unescape_html(tokens.back().text.c_str());
-            words.push_back(word);
-            g_free(word);
+        std::string text = html.substr(i, end - i);
+        if (html[i] == '<') {
+            within = within && !isBetweenWords(text);
+            tokens.push_back({text, -1});
+        } else if (isSpace(html[i])) {
+            within = false;
+            tokens.push_back({text, -1});
+        } else {
+            if (!within)
+                words.emplace_back();
+            within     = true;
+            char *part = purple_unescape_html(text.c_str());
+            words.back() += part;
+            g_free(part);
+            tokens.push_back({text, int(words.size()) - 1});
         }
         i = end;
     }
@@ -2671,18 +2699,21 @@ std::string markChanges(const std::string &previous, const std::string &html,
     // Removed words go outside the formatting of the words around them: before the tags opening the
     // next word, after those closing the previous one
     size_t outside = 0;
-    for (size_t i = 0, word = 0; i < tokens.size(); i++) {
-        if (!tokens[i].word) {
-            result += tokens[i].text;
-            if ((tokens[i].text[0] != '<') || (tokens[i].text.compare(0, 2, "</") == 0))
+    int    last    = -1;
+    bool   spoiler = hasSpoiler(html);
+    for (const HtmlToken &token: tokens) {
+        if (token.word < 0) {
+            result += token.text;
+            if ((token.text[0] != '<') || (token.text.compare(0, 2, "</") == 0))
                 outside = result.size();
             continue;
         }
-        if (!removed[word].empty())
-            result.insert(outside, putBack(removed[word]) + ' ');
-        result += added[word] ? background(addedColor, tokens[i].text) : tokens[i].text;
+        // Not in the middle of a word
+        if ((token.word != last) && !removed[token.word].empty())
+            result.insert(outside, putBack(removed[token.word]) + ' ');
+        result += (added[token.word] && !spoiler) ? background(addedColor, token.text) : token.text;
         outside = result.size();
-        word++;
+        last    = token.word;
     }
     if ((newCount > 0) && !removed[newCount].empty())
         result.insert(outside, (isSpace(result[outside - 1]) ? "" : " ") + putBack(removed[newCount]));

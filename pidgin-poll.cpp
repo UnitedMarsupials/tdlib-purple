@@ -212,21 +212,16 @@ static void deletePollWidgets(gpointer data)
     delete poll;
 }
 
-void renamePollWidgets(PurpleAccount *account, MessageId oldId, MessageId newId)
+void renamePollWidgets(PurpleConversation *conv, MessageId oldId, MessageId newId)
 {
-    // Only the account's own: another's may have a message of the same id
-    std::vector<PollWidgets *> renamed;
-    for (auto it = g_shownPolls.begin(); it != g_shownPolls.end();) {
-        if ((it->first.second == oldId.value()) && (purple_conversation_get_account(it->first.first) == account)) {
-            renamed.push_back(it->second);
-            it = g_shownPolls.erase(it);
-        } else
-            ++it;
-    }
-    for (PollWidgets *poll: renamed) {
-        poll->messageId = newId;
-        g_shownPolls[{poll->conv, newId.value()}] = poll;
-    }
+    // Only the tab's own: a message being sent in another chat may have the same id
+    auto it = g_shownPolls.find({conv, oldId.value()});
+    if (it == g_shownPolls.end())
+        return;
+    PollWidgets *poll = it->second;
+    g_shownPolls.erase(it);
+    poll->messageId = newId;
+    g_shownPolls[{conv, newId.value()}] = poll;
 }
 
 // An answer by its own id, or by where it is if it has none, as one not yet given its id
@@ -438,7 +433,7 @@ void pidginPollLoad()
 {
 }
 
-void renamePollWidgets(PurpleAccount *, MessageId, MessageId)
+void renamePollWidgets(PurpleConversation *, MessageId, MessageId)
 {
 }
 

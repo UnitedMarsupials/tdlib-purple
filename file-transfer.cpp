@@ -284,8 +284,9 @@ static void inlineDownloadResponse(uint64_t requestId,
 
 static void startInlineDownloadProgress(DownloadRequest &request, TdAccountData &account)
 {
-    purple_debug_misc(config::pluginId, "Tracking download progress of file id %d: downloaded %d/%d\n",
-        (int)request.fileId, (int)request.downloadedSize, (int)request.fileSize);
+    purple_debug_misc(config::pluginId, "Tracking download progress of file id %d: downloaded %" G_GINT64_FORMAT
+                      "/%" G_GINT64_FORMAT "\n", (int)request.fileId, gint64(request.downloadedSize),
+                      gint64(request.fileSize));
 
     char *tempFileName = nullptr;
     int fd = g_file_open_tmp("tdlib_download_XXXXXX", &tempFileName, nullptr);
@@ -391,8 +392,9 @@ static void updateDownloadProgress(const td::td_api::file &file, PurpleXfer *xfe
     if (!downloadReq)
         return;
 
-    unsigned fileSize       = getFileSize(file);
-    int32_t  downloadedSize = std::max((td::td_api::int53)0, file.local_ ? file.local_->downloaded_size_ : (td::td_api::int53)0);
+    // Telegram takes files of up to 4 GB
+    int64_t fileSize       = std::max<int64_t>(0, getFileSize64(file));
+    int64_t downloadedSize = file.local_ ? std::max<int64_t>(0, file.local_->downloaded_size_) : 0;
 
     if (xfer) {
         purple_xfer_set_size(xfer, fileSize);

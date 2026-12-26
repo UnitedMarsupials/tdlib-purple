@@ -550,6 +550,14 @@ TEST_F(ReactionTest, GiversInTooltip)
     ASSERT_EQ(user + "\n" + self, tip);
     tgl.verifyNoRequests();
 
+    // One of the givers unknown here, with no name to show, is counted with the others
+    react({{"\U0001F44D", 3, false, {userIds[0], 987654}}});
+    prpl.discardEvents();
+    ASSERT_TRUE(client->getReactionTip(conv, MessageId::fromString("1"), "e\U0001F44D", tip));
+    ASSERT_EQ(user + "\nand 2 more", tip);
+    tgl.verifyRequest(getMessageAddedReactions(chatIds[0], messageId, make_object<reactionTypeEmoji>("\U0001F44D"), "",
+                                               100));
+
     // Channels name nobody, and the count says how many
     react({{"\U0001F44D", 40, false, {}}});
     ASSERT_FALSE(client->getReactionTip(conv, MessageId::fromString("1"), "e\U0001F44D", tip));

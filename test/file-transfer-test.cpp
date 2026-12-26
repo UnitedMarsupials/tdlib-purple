@@ -715,6 +715,13 @@ TEST_F(FileTransferTest, WebpSticker_NoLoader_Emoji)
     ));
 }
 
+static object_ptr<messageSticker> makeStickerContent(int32_t fileId, const std::string &path)
+{
+    auto content      = make_object<messageSticker>();
+    content->sticker_ = makeSticker(320, 200, "", makeFile(fileId, 10000, path));
+    return content;
+}
+
 // Converted only where it can be written over its stand-in, in Pidgin
 #if !defined(NoLottie) && !defined(NoPidgin)
 TEST_F(FileTransferTest, AnimatedStickerDecode)
@@ -747,13 +754,18 @@ TEST_F(FileTransferTest, DISABLED_AnimatedStickerDecode)
         make_object<viewMessages>(chatIds[0], std::vector<int64_t>(1, 1), nullptr, true),
         make_object<getMessage>(chatIds[0], 1)
     });
-}
 
-static object_ptr<messageSticker> makeStickerContent(int32_t fileId, const std::string &path)
-{
-    auto content      = make_object<messageSticker>();
-    content->sticker_ = makeSticker(320, 200, "", makeFile(fileId, 10000, path));
-    return content;
+    // Another of the same is shown converted at once, the conversion found by the sticker's own file
+    // from then on, as the log names it
+    forgetImageFiles();
+    ASSERT_EQ(0, findImageFile(TEST_SOURCE_DIR "/test.tgs"));
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        2, userIds[0], chatIds[0], false, date + 1, makeStickerContent(fileId, TEST_SOURCE_DIR "/test.tgs"))));
+    const int converted = findImageFile(TEST_SOURCE_DIR "/test.tgs");
+    EXPECT_NE(0, converted);
+    prpl.verifyEvents(ServGotImEvent(connection, purpleUserName(0), "\n<img id=\"" + std::to_string(converted) + "\">",
+                                     PurpleMessageFlags(PURPLE_MESSAGE_RECV | PURPLE_MESSAGE_IMAGES), date + 1));
+    tgl.verifyRequest(viewMessages(chatIds[0], {2}, nullptr, true));
 }
 
 // One's own, as sent from another device, is animated too
@@ -1102,6 +1114,58 @@ TEST_F(FileTransferTest, Document_DownloadProgress)
         make_object<localFile>("/path", true, true, false, true, 0, 10000, 10000),
         make_object<remoteFile>("beh", "bleh", false, true, 10000)
     )));
+}
+
+// Telegram takes files of up to 4 GB: the size and the progress of one past 2 GB are its own
+TEST_F(FileTransferTest, Document_DownloadProgress_Huge)
+{
+    const int32_t date   = 10001;
+    const int32_t fileId = 1234;
+    const int64_t size   = 3000000000;
+    if (sizeof(size_t) <= 4)
+        GTEST_SKIP() << "libpurple's sizes are of 32 bits here";
+    purple_account_set_string(account, "download-behaviour", "hyperlink");
+    loginWithOneContact();
+    auto makeProgress = [&](int64_t downloaded) {
+        auto update   = make_object<updateFile>();
+        update->file_ = makeFile(fileId, size);
+        update->file_->local_->path_                  = "/path";
+        update->file_->local_->is_downloading_active_ = true;
+        update->file_->local_->downloaded_size_       = downloaded;
+        return update;
+    };
+
+    // Small enough to be fetched unasked, as far as was said at first
+    tgl.update(make_object<updateNewMessage>(makeMessage(
+        1, userIds[0], chatIds[0], false, date,
+        makeMessageDocument("doc.file.name", "mime/type", makeFile(fileId, 10000), "")
+    )));
+    uint64_t downloadReqId = tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
+    tgl.update(makeProgress(2000));
+    tgl.runTimeouts();
+    std::string tempFileName;
+    prpl.verifyEvents(
+        XferAcceptedEvent(purpleUserName(0), &tempFileName),
+        XferStartEvent(&tempFileName),
+        NewConversationEvent(PURPLE_CONV_TYPE_IM, account, purpleUserName(0)),
+        ConversationWriteEvent(
+            purpleUserName(0), purpleUserName(0),
+            userFirstNames[0] + " " + userLastNames[0] + ": Downloading doc.file.name [mime/type]",
+            PURPLE_MESSAGE_SYSTEM, date
+        )
+    );
+    tgl.verifyRequest(viewMessages(chatIds[0], {1}, nullptr, true));
+
+    tgl.update(makeProgress(2500000000));
+    prpl.verifyEvents(XferProgressEvent(tempFileName, 2500000000));
+
+    tgl.reply(downloadReqId, makeFile(fileId, size, "/path"));
+    prpl.verifyEvents(
+        XferCompletedEvent(tempFileName, TRUE, size),
+        XferEndEvent(tempFileName),
+        ServGotImEvent(connection, purpleUserName(0), "<a href=\"file://file:///path\">doc.file.name [mime/type]</a>",
+                       PURPLE_MESSAGE_RECV, date)
+    );
 }
 
 TEST_F(FileTransferTest, Document_DownloadProgress_StuckAtStart_Cancel)

@@ -212,8 +212,8 @@ public:
     TgMessageInfo  message;
 
     int32_t        fileId;
-    int32_t        fileSize;
-    int32_t        downloadedSize;
+    int64_t        fileSize;
+    int64_t        downloadedSize;
     std::string    fileDescription;
     int            tempFd = -1;
     std::string    tempFileName;
@@ -221,7 +221,7 @@ public:
 
     // Could not pass object_ptr through variadic funciton :(
     DownloadRequest(uint64_t requestId, ChatId chatId, TgMessageInfo &message,
-                    int32_t fileId, int32_t fileSize, const std::string &fileDescription,
+                    int32_t fileId, int64_t fileSize, const std::string &fileDescription,
                     td::td_api::file *thumbnail)
     : PendingRequest(requestId), chatId(chatId), fileId(fileId),
       fileSize(fileSize), downloadedSize(0), fileDescription(fileDescription),

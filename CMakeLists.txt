@@ -74,6 +74,10 @@ elseif (NOT NoPidgin AND NOT DEFINED Pidgin_INCLUDE_DIRS)
     message(FATAL_ERROR "Without pkg-config, give Pidgin's headers (and GTK's) in -DPidgin_INCLUDE_DIRS, "
                         "or build without them: -DNoPidgin=True")
 endif (NOT NoPkgConfig)
+# The files of animated stickers are gzipped
+if (NOT NoLottie)
+    find_package(ZLIB REQUIRED)
+endif (NOT NoLottie)
 # Without pkg-config, libsoup is used only where its headers and libraries are given
 if (NoPkgConfig AND NOT NoLibsoup AND NOT DEFINED Soup_LIBRARIES)
     message(STATUS "Without pkg-config, and with no -DSoup_INCLUDE_DIRS and -DSoup_LIBRARIES: live locations' "
@@ -145,7 +149,7 @@ add_library(telegram-tdlib SHARED
 #target_compile_options(telegram-tdlib PRIVATE -Wmissing-declarations)
 
 include_directories(${Purple_INCLUDE_DIRS} ${GModule_INCLUDE_DIRS} ${GIO_INCLUDE_DIRS} ${CMAKE_BINARY_DIR} ${fmt_INCLUDE_DIRS} ${rlottie_INCLUDE_DIRS} ${Soup_INCLUDE_DIRS})
-target_link_libraries(telegram-tdlib PRIVATE Td::TdStatic ${Purple_LIBRARIES} ${fmt_LIBRARIES} ${rlottie_LIBRARIES} ${SQLCipher_LIBRARIES} ${Soup_LIBRARIES}
+target_link_libraries(telegram-tdlib PRIVATE Td::TdStatic ${Purple_LIBRARIES} ${fmt_LIBRARIES} ${rlottie_LIBRARIES} ${ZLIB_LIBRARIES} ${SQLCipher_LIBRARIES} ${Soup_LIBRARIES}
                       ${GModule_LIBRARIES} ${GIO_LIBRARIES})
 
 set(VERSION_SCRIPT_FLAG "-Wl,--version-script=${CMAKE_SOURCE_DIR}/ld_version_script")

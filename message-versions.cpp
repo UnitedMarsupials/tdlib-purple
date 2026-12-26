@@ -141,7 +141,9 @@ std::string formatMessageVersions(const std::vector<MessageVersion> &versions, c
             // The quote a reply was logged with is not removed: an edit's notice is without it
             const std::string &before = versions[i - 1].html;
             std::string        words  = getHtmlWords(before.substr(findOwnText(before)));
-            html += markChanges(getWordsBefore(version.html, words), version.html, removedColor, addedColor);
+            // Marked as removed, what was hidden as a spoiler would be there for all to read
+            html += hasSpoiler(before) ? version.html :
+                    markChanges(getWordsBefore(version.html, words), version.html, removedColor, addedColor);
         }
         html += "<br><br>";
     }

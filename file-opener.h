@@ -15,6 +15,11 @@ using OpenEnded = std::function<void(const std::string &reason)>;
 // front-end, as purple_notify_uri has it, and nothing is told back.
 void openLocalFile(PurpleConnection *gc, const std::string &path, OpenEnded ended);
 
+// Whether there is a file at the path
+bool isFileThere(const std::string &path);
+// Said of any path, or no more; for tests, whose files are but names
+void setFilesTakenForThere(bool taken);
+
 // Another program than xdg-open run as the opener, given the file's URI, even without Pidgin; for
 // tests. Empty for xdg-open again.
 void setFileOpener(const std::string &program);

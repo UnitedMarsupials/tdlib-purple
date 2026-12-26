@@ -13,7 +13,7 @@ whenever a failure is found that only the GUI showed.
 
 * Pidgin with the plugin installed, started with its debug output kept, in a file only you can
   read, in a directory only you can write to, such as your home:
-  `cd; rm -f pidgin-debug.log; (umask 077; pidgin -d > pidgin-debug.log 2>&1)`, the file removed
+  `cd && rm -f pidgin-debug.log && (umask 077; pidgin -d > pidgin-debug.log 2>&1)`, the file removed
   first, as one already there keeps its permissions. TDLib's own log goes there too, at the
   verbosity of Pidgin's debug window; its verbose mode gives TDLib's requests and updates. The
   log holds messages, names, phone numbers and, while signing in, the login code: take out what
@@ -454,6 +454,7 @@ The same, but only making a word bold, of a message with an edit in the log alre
 Edit a word out of a message of ours that has it as a spoiler, and open the tab again.
 
 * The message has its "edited"; the hidden word is not shown.
+* Nor is it when the word is edited out while the tab is open.
 
 In a private chat with standard file transfers, remove the caption of a document of ours; open the
 tab again.
@@ -944,6 +945,13 @@ it has been opened; then the links to two such videos, one right after the other
   at the end of the tab, and the log has none of this.
 * Edited from the phone while its video downloads, a caption has only its own words marked as
   changed.
+
+Send a video from this computer, move it elsewhere, and click its link.
+
+* It is downloaded, then opened, as one never downloaded here. No window of the desktop's comes up
+  saying that there is no such file.
+
+Since: the plugin took TDLib's word for the file being where it had been.
 * In "Get Info", the same after the links to a contact's pictures, and to files and videos. Closing
   the tab, or that window, meanwhile does no harm.
 * With the network cut while it downloads, it goes, and the tab says why the file could not be

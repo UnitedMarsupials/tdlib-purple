@@ -209,7 +209,8 @@ std::string markEditFollows();
 bool        takeEditMarkers(std::string &html, EditMarking *marking = nullptr);
 // The new version of an edited message's text, its words compared with those of the previous one
 // (plain text), as wdiff does: removed words put back where they were, on the one background
-// color, and added ones on the other
+// color, and added ones on the other, unless any of the new version is hidden as a spoiler, which the
+// color would show
 std::string markChanges(const std::string &previous, const std::string &html,
                         const std::string &removedColor, const std::string &addedColor);
 // The words of the HTML as markChanges takes them, between spaces: its tags, links' addresses

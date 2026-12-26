@@ -5375,17 +5375,19 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
             ids.insert(message->id_);
             dates.emplace(message->date_, isShownAsNotice(*message));
         }
-    // Those an edit's notice is of, which the log marks, linking to the message
+    // Those an edit's notice is of, which links to the message, marked in the log or, in an old one, not
     std::set<int64_t> edited;
     for (const LoggedLine &line: logged) {
-        size_t link = (!line.message && ((line.edit.start != std::string::npos) || line.edit.follows))
-                      ? line.html.find(JUMP_LINK_SCHEME) : std::string::npos;
+        size_t link = !line.message ? line.html.find(JUMP_LINK_SCHEME) : std::string::npos;
         size_t end  = (link != std::string::npos) ? line.html.find('"', link) : std::string::npos;
         std::string accountName;
         ChatId      chatId;
         MessageId   messageId;
-        if ((end != std::string::npos) &&
-            parseJumpLink(line.html.substr(link, end - link).c_str(), accountName, chatId, messageId))
+        if (end == std::string::npos)
+            continue;
+        const std::string address = line.html.substr(link, end - link);
+        if (parseJumpLink(address.c_str(), accountName, chatId, messageId) &&
+            (findMessageVersion(line, messageId, address).kind != VersionPart::Kind::None))
             edited.insert(messageId.value());
     }
     auto hasNear = [&dates](time_t when, bool notice) {
@@ -6080,8 +6082,11 @@ td::td_api::object_ptr<td::td_api::ReactionType> makeReactionType(const std::str
 static void fetchReactionGivers(TdAccountData &account, ChatId chatId, MessageId messageId, const std::string &typeKey)
 {
     enum { MAX_GIVERS = 100 };
-    auto request = td::td_api::make_object<td::td_api::getMessageAddedReactions>(
-        chatId.value(), messageId.value(), makeReactionType(typeKey), "", MAX_GIVERS);
+    auto request = td::td_api::make_object<td::td_api::getMessageAddedReactions>();
+    request->chat_id_       = chatId.value();
+    request->message_id_    = messageId.value();
+    request->reaction_type_ = makeReactionType(typeKey);
+    request->limit_         = MAX_GIVERS;
     account.transceiver.sendQuery(std::move(request),
         [&account, chatId, messageId, typeKey](uint64_t, td::td_api::object_ptr<td::td_api::Object> response) {
             ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
@@ -6128,12 +6133,15 @@ bool getReactionTip(TdAccountData &account, PurpleConversation *conv, MessageId 
         fetchReactionGivers(account, getId(*chat), messageId, typeKey);
     }
     tip.clear();
+    // Whoever has no name here is one of the others
+    int32_t more = givers.total;
     for (const std::string &sender: givers.senders) {
         std::string name = getReactionSenderName(account, sender);
-        if (!name.empty())
-            tip += (tip.empty() ? "" : "\n") + name;
+        if (name.empty())
+            continue;
+        tip += (tip.empty() ? "" : "\n") + name;
+        more--;
     }
-    int32_t more = givers.total - int32_t(givers.senders.size());
     if ((more > 0) && !tip.empty())
         // TRANSLATOR: Under the names of those who gave a reaction, in its tooltip, when not all are known. Argument is a number.
         tip += "\n" + formatMessage(_("and {} more"), more);
