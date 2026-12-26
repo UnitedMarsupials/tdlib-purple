@@ -1127,21 +1127,18 @@ TEST_F(FileTransferTest, Document_DownloadProgress_Huge)
     purple_account_set_string(account, "download-behaviour", "hyperlink");
     loginWithOneContact();
     auto makeProgress = [&](int64_t downloaded) {
-        return make_object<updateFile>(make_object<file>(
-            fileId, size, size,
-            make_object<localFile>("/path", true, true, true, false, 0, 0, downloaded),
-            make_object<remoteFile>("beh", "bleh", false, true, size)
-        ));
+        auto update   = make_object<updateFile>();
+        update->file_ = makeFile(fileId, size);
+        update->file_->local_->path_                  = "/path";
+        update->file_->local_->is_downloading_active_ = true;
+        update->file_->local_->downloaded_size_       = downloaded;
+        return update;
     };
 
     // Small enough to be fetched unasked, as far as was said at first
     tgl.update(make_object<updateNewMessage>(makeMessage(
         1, userIds[0], chatIds[0], false, date,
-        makeMessageDocument("doc.file.name", "mime/type", make_object<file>(
-            fileId, 10000, 10000,
-            make_object<localFile>("", true, true, false, false, 0, 0, 0),
-            make_object<remoteFile>("beh", "bleh", false, true, 10000)
-        ), "")
+        makeMessageDocument("doc.file.name", "mime/type", makeFile(fileId, 10000), "")
     )));
     uint64_t downloadReqId = tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
     tgl.update(makeProgress(2000));
@@ -1162,11 +1159,7 @@ TEST_F(FileTransferTest, Document_DownloadProgress_Huge)
     tgl.update(makeProgress(2500000000));
     prpl.verifyEvents(XferProgressEvent(tempFileName, 2500000000));
 
-    tgl.reply(downloadReqId, make_object<file>(
-        fileId, size, size,
-        make_object<localFile>("/path", true, true, false, true, 0, size, size),
-        make_object<remoteFile>("beh", "bleh", false, true, size)
-    ));
+    tgl.reply(downloadReqId, makeFile(fileId, size, "/path"));
     prpl.verifyEvents(
         XferCompletedEvent(tempFileName, TRUE, size),
         XferEndEvent(tempFileName),
