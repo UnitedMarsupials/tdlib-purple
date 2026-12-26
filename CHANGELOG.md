@@ -46,6 +46,7 @@
 - **"and N more" under the names of those who gave a reaction counts everyone not named above it.** Someone whose name is not known here was neither named nor counted.
 - **In Pidgin, a message being sent is no longer mixed up with one being sent at the same time in another chat.** Until Telegram gives them their own numbers, messages in two chats can have the same one: when the first was sent, the other was renumbered with it, and its reactions, edits and votes no longer found it.
 - **In Pidgin, a word of an edited message with formatting in a part of it is no longer marked as removed and added where nothing changed in it.** It was taken for two words, and compared with the one it was.
+- **In Pidgin, words hidden as a spoiler stay hidden when their message is edited.** Edited out, or in, while the conversation was open, they were marked as removed or added, for all to read; so they were in the window of the message's versions.
 - **A message deleted, coming back struck out from an old log, has its "edited" there too.** Only edits logged as they have been since versions of messages can be seen were looked for.
 
 ## 0.9.8 (2026-12-14)

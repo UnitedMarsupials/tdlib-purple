@@ -1187,6 +1187,9 @@ TEST(MarkChanges, Words)
               changes("rain today", "<b>snow</b>fall today"));
     ASSERT_EQ(std::string("<b>snow</b>fall <font back=\"red\">today</font> <font back=\"green\">again</font>"),
               changes("snowfall today", "<b>snow</b>fall again"));
+    // Hidden as a spoiler, words added are not marked, for the mark not to show them
+    ASSERT_EQ(std::string("<font back=\"red\">I</font> <font color=\"#808080\" back=\"#808080\">Bob</font> did"),
+              changes("I did", "<font color=\"#808080\" back=\"#808080\">Bob</font> did"));
     // ...but not with a line's end, or a picture, in it
     ASSERT_EQ(std::string("a b c"), getHtmlWords("a<br>b<img id=\"3\">c"));
     // Against the earlier version's HTML, a link compares by its text alone

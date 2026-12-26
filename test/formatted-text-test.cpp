@@ -548,6 +548,17 @@ TEST(MessageVersions, LatestEditOfSpoiler)
                                            "It was me", date).wordsBefore);
 }
 
+TEST(MessageVersions, SpoilerNotMarkedRemoved)
+{
+    MessageVersion sent, edited;
+    sent.html   = "<font color=\"#808080\" back=\"#808080\">secret</font>old";
+    edited.html = "<font color=\"#808080\" back=\"#808080\">secret</font>new";
+    edited.edit = true;
+    std::string page = formatMessageVersions({sent, edited}, "#r", "#a");
+    EXPECT_NE(std::string::npos, page.find("</b><br>" + sent.html + "<br>"));
+    EXPECT_NE(std::string::npos, page.find("</b><br>" + edited.html + "<br>"));
+}
+
 // A tab filled again shows edited messages as edited where they stand, so the log's notices of the
 // edits, for the log only, do not go in; those of messages it does not show, and other notices, do
 TEST(LoggedLines, EditsOfMessagesShown)

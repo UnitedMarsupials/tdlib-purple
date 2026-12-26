@@ -454,6 +454,7 @@ The same, but only making a word bold, of a message with an edit in the log alre
 Edit a word out of a message of ours that has it as a spoiler, and open the tab again.
 
 * The message has its "edited"; the hidden word is not shown.
+* Nor is it when the word is edited out while the tab is open.
 
 In a private chat with standard file transfers, remove the caption of a document of ours; open the
 tab again.

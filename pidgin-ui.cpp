@@ -221,6 +221,8 @@ using EntryImFilter = gboolean (*)(GtkEntry *, GdkEventKey *);
 static EntryImFilter p_gtk_entry_im_context_filter_keypress = nullptr;
 FRONT_END_FUNCTION(gtk_text_buffer_get_tag_table);
 FRONT_END_FUNCTION(gtk_text_tag_table_lookup);
+FRONT_END_FUNCTION(gtk_text_iter_has_tag);
+FRONT_END_FUNCTION(gtk_text_iter_forward_to_tag_toggle);
 FRONT_END_FUNCTION(gtk_text_buffer_create_tag);
 FRONT_END_FUNCTION(gtk_text_buffer_apply_tag);
 FRONT_END_FUNCTION(gtk_text_iter_get_tags);
@@ -474,6 +476,18 @@ static std::string formatEditedText(GtkIMHtml *imhtml, const EditedText &edited)
                        tintBackground(imhtml, 0, 0xC0C0, 0));
 }
 
+// Whether any of the text there is hidden as a spoiler, by the name Pidgin gives the tag of a background
+static bool hasSpoilerShown(GtkTextBuffer *buffer, const GtkTextIter &from, const GtkTextIter &to)
+{
+    if (!p_gtk_text_buffer_get_tag_table || !p_gtk_text_tag_table_lookup || !p_gtk_text_iter_has_tag ||
+        !p_gtk_text_iter_forward_to_tag_toggle)
+        return false;
+    GtkTextTag *tag = p_gtk_text_tag_table_lookup(p_gtk_text_buffer_get_tag_table(buffer), "BACKCOLOR #808080");
+    GtkTextIter iter = from;
+    return tag && (p_gtk_text_iter_has_tag(&iter, tag) ||
+                   (p_gtk_text_iter_forward_to_tag_toggle(&iter, tag) && (p_gtk_text_iter_compare(&iter, &to) < 0)));
+}
+
 // The new version of an edited message's text, the change from the previous one marked, unless
 // the earlier version was shown without. The previous one is what the tab shows, unless kept.
 static std::string markEditedText(GtkIMHtml *imhtml, const GtkTextIter &body, const GtkTextIter &end,
@@ -487,9 +501,12 @@ static std::string markEditedText(GtkIMHtml *imhtml, const GtkTextIter &body, co
     if (const EditedText *kept = getEditedText(buffer, messageId)) {
         // As the new version's words are taken, not with its links' addresses, as stripping the
         // markup would put them after their texts
-        edited->previous = getHtmlWords(kept->html);
+        // Hidden as a spoiler, they are not marked as removed, for all to read
+        edited->previous = getHtmlWords(hasSpoiler(kept->html) ? edited->html : kept->html);
         edited->marked   = kept->marked;
-    } else {
+    } else if (hasSpoilerShown(buffer, body, end))
+        edited->previous = getHtmlWords(edited->html);
+    else {
         // With its smileys as their text, which the buffer's own text leaves out, shown as pictures
         GtkTextIter from  = body;
         GtkTextIter to    = end;
@@ -843,6 +860,8 @@ void pidginUiLoad(PurplePlugin *plugin)
                  LOOK_UP(g_object_get_data) && LOOK_UP(g_object_set_data_full) &&
                  LOOK_UP(gtk_text_buffer_get_iter_at_offset) && LOOK_UP(gtk_text_iter_is_end);
     // Reactions are listed in their line's tooltip only with these
+    LOOK_UP(gtk_text_iter_has_tag);
+    LOOK_UP(gtk_text_iter_forward_to_tag_toggle);
     if (g_pidginUi && (!LOOK_UP(gtk_text_buffer_get_tag_table) || !LOOK_UP(gtk_text_tag_table_lookup) ||
                        !LOOK_UP(gtk_text_buffer_create_tag) || !LOOK_UP(gtk_text_buffer_apply_tag)))
         p_gtk_text_buffer_apply_tag = nullptr;

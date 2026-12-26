@@ -2700,6 +2700,7 @@ std::string markChanges(const std::string &previous, const std::string &html,
     // next word, after those closing the previous one
     size_t outside = 0;
     int    last    = -1;
+    bool   spoiler = hasSpoiler(html);
     for (const HtmlToken &token: tokens) {
         if (token.word < 0) {
             result += token.text;
@@ -2710,7 +2711,7 @@ std::string markChanges(const std::string &previous, const std::string &html,
         // Not in the middle of a word
         if ((token.word != last) && !removed[token.word].empty())
             result.insert(outside, putBack(removed[token.word]) + ' ');
-        result += added[token.word] ? background(addedColor, token.text) : token.text;
+        result += (added[token.word] && !spoiler) ? background(addedColor, token.text) : token.text;
         outside = result.size();
         last    = token.word;
     }
