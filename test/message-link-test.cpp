@@ -2149,6 +2149,13 @@ TEST_F(CheckedFileTest, ProgramOfUnknownTypeNeverOpened)
         EXPECT_FALSE(finding.disguised) << stated;
         EXPECT_EQ(0u, finding.note.find("a program (")) << stated;
     }
+
+    // A script, of whichever language the system tells it to be, is not taken for disguised
+    const std::string script("#!/usr/bin/env python3\nprint(1)\n");
+    writeFile("invoice.doc", script);
+    finding = inspectDownload(path, "application/x-no-such-document", script.size());
+    EXPECT_FALSE(finding.disguised);
+    EXPECT_EQ(0u, finding.note.find("a program ("));
 }
 
 TEST_F(CheckedFileTest, MatchingOpenedAndMarked)

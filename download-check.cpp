@@ -149,16 +149,14 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
     std::string detected     = getKnownType(detectedMime);
     std::string stated       = getKnownType(statedType);
     bool        program      = !detected.empty() && isProgram(detected);
+    std::string programMime  = findProgramStart(path);
     // Windows' GIO takes anything printable for text, a script too
-    if (!program) {
-        std::string programMime = findProgramStart(path);
-        if (!programMime.empty()) {
-            detectedMime = programMime;
-            program      = true;
-        }
+    if (!program && !programMime.empty()) {
+        detectedMime = programMime;
+        program      = true;
     }
     if (program) {
-        if (!isStatedOther(statedType, detectedMime == SCRIPT_TYPE))
+        if (!isStatedOther(statedType, programMime == SCRIPT_TYPE))
             // TRANSLATOR: Note on a file downloaded, next to its link. Argument is a MIME type, such as application/x-executable.
             notes.push_back(formatMessage(_("a program ({}): do not open programs from strangers"), detectedMime));
         else {
