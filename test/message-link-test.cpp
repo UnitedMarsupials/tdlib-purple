@@ -1020,6 +1020,31 @@ TEST_F(MessageLinkTest, MessageButtons)
                                              "\"Pay\" works only in Telegram's own apps.",
                                              PURPLE_MESSAGE_NO_LOG, 0));
 
+    // A file here is not for a bot to open, by a button's address or by its answer
+    client->buttonClicked(chat, message, "button 0 1");
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    {
+        auto changed = makeButtonsMessage();
+        static_cast<replyMarkupInlineKeyboard &>(*changed->reply_markup_).rows_[0][1]->type_ =
+            make_object<inlineKeyboardButtonTypeUrl>("file:///etc/passwd");
+        tgl.reply(std::move(changed));
+    }
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                                             "The address \"Site\" leads to is not safe to open.",
+                                             PURPLE_MESSAGE_NO_LOG, 0));
+    client->buttonClicked(chat, message, "button 0 0");
+    tgl.verifyRequest(getMessage(chatIds[0], messageId));
+    tgl.reply(makeButtonsMessage());
+    tgl.verifyRequest(getCallbackQueryAnswer(chatIds[0], messageId, make_object<callbackQueryPayloadData>("yes")));
+    {
+        auto answer = make_object<callbackQueryAnswer>();
+        answer->url_ = "file:///etc/passwd";
+        tgl.reply(std::move(answer));
+    }
+    prpl.verifyEvents(ConversationWriteEvent(purpleUserName(0), purpleUserName(0),
+                                             "The address \"Yes\" leads to is not safe to open.",
+                                             PURPLE_MESSAGE_NO_LOG, 0));
+
     // Gone since the line was drawn: nothing done
     client->buttonClicked(chat, message, "button 2 0");
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
@@ -1033,6 +1058,21 @@ TEST_F(MessageLinkTest, MessageButtons)
     edited->message_id_ = messageId;
     tgl.update(std::move(edited));
     prpl.verifyNoEvents();
+}
+
+// Addresses that are of a safe kind, and read as they are
+TEST(LinkAllowed, SchemesAndCharacters)
+{
+    EXPECT_TRUE(isLinkAllowed("https://example.com/"));
+    EXPECT_TRUE(isLinkAllowed("tg://resolve?domain=example"));
+    EXPECT_TRUE(isLinkAllowed("https://uk.wikipedia.org/wiki/\xd0\x9a\xd0\xb8\xd1\x97\xd0\xb2"));
+    EXPECT_FALSE(isLinkAllowed(""));
+    EXPECT_FALSE(isLinkAllowed("example.com"));
+    EXPECT_FALSE(isLinkAllowed("file:///etc/passwd"));
+    EXPECT_FALSE(isLinkAllowed("https://example.com/\n"));
+    EXPECT_FALSE(isLinkAllowed("https://example.com/\xe2\x80\xaegpj.exe"));
+    EXPECT_FALSE(isLinkAllowed("https://example.com/\xe2\x81\xa6x"));
+    EXPECT_FALSE(isLinkAllowed("https://example.com/\xff"));
 }
 
 TEST_F(MessageLinkTest, CopyMessageLink)

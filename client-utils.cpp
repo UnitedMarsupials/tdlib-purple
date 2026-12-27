@@ -2119,8 +2119,22 @@ static std::string makeLink(const char *scheme, PurpleAccount *account, ChatId c
     return result;
 }
 
-bool isLinkSchemeAllowed(const std::string &url)
+// Control characters, and the invisible ones that change the direction of the text around them: an
+// address with these can be made to look like another
+static bool isMisleadingCharacter(gunichar c)
 {
+    return g_unichar_iscntrl(c) || (c == 0x061c) || (c == 0x200e) || (c == 0x200f) ||
+           ((c >= 0x202a) && (c <= 0x202e)) || ((c >= 0x2066) && (c <= 0x2069));
+}
+
+bool isLinkAllowed(const std::string &url)
+{
+    if (!g_utf8_validate(url.c_str(), url.size(), nullptr))
+        return false;
+    for (const char *p = url.c_str(); *p; p = g_utf8_next_char(p))
+        if (isMisleadingCharacter(g_utf8_get_char(p)))
+            return false;
+
     gchar *scheme  = g_uri_parse_scheme(url.c_str());
     bool   allowed = false;
     if (scheme) {

@@ -135,8 +135,8 @@ constexpr const char *ROUTE_VARIANT = "route";
 // ...and opening it in the desktop's program for GPS tracks
 constexpr const char *GPX_VARIANT = "gpx";
 // Whether a link a sender gave may be clicked: to the web, to Telegram, or to write or call;
-// not to a file, nor to a scheme of the plugin's own
-bool        isLinkSchemeAllowed(const std::string &url);
+// not to a file, nor to a scheme of the plugin's own, nor one that would not read as it is
+bool        isLinkAllowed(const std::string &url);
 bool        messageLinksEnabled();
 void        setMessageLinksEnabled(bool enabled);
 // A variant, if given, names one of the sizes a photo or video comes in

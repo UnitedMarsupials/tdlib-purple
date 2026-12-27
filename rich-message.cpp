@@ -23,7 +23,7 @@ static std::string wrap(const char *open, const td::td_api::RichText *text, cons
 static std::string linkTo(const std::string &url, const std::string &shown)
 {
     std::string text = shown.empty() ? escapeForDisplay(url) : shown;
-    return isLinkSchemeAllowed(url) ? "<a href=\"" + escapeForDisplay(url) + "\">" + text + "</a>" : text;
+    return isLinkAllowed(url) ? "<a href=\"" + escapeForDisplay(url) + "\">" + text + "</a>" : text;
 }
 
 static std::string linkTo(const std::string &url, const td::td_api::RichText *text)

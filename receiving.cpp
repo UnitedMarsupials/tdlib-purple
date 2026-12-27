@@ -768,7 +768,7 @@ static bool getEntityMarkup(const td::td_api::TextEntityType &type, TextMarkup &
     case td::td_api::textEntityTypeTextUrl::ID: {
         // A link to where it may not go is shown as its text alone
         const std::string &url = static_cast<const td::td_api::textEntityTypeTextUrl &>(type).url_;
-        if (isLinkSchemeAllowed(url)) {
+        if (isLinkAllowed(url)) {
             markup.open  = "<a href=\"" + escapeForDisplay(url) + "\">";
             markup.close = "</a>";
         }
@@ -2655,6 +2655,8 @@ static std::vector<ShownReaction> formatButtons(const td::td_api::ReplyMarkup *m
                 url = static_cast<const td::td_api::inlineKeyboardButtonTypeUrl &>(*button->type_).url_;
             else if (button->type_->get_id() == td::td_api::inlineKeyboardButtonTypeLoginUrl::ID)
                 url = static_cast<const td::td_api::inlineKeyboardButtonTypeLoginUrl &>(*button->type_).url_;
+            if (!isLinkAllowed(url))
+                url.clear(); // not opened when clicked, so not marked as a link
             const char *color = "#3465a4";
 #if TDLIB_API_BUTTON_STYLE
             if (button->style_) {

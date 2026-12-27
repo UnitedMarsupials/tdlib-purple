@@ -477,6 +477,7 @@ private:
     void reportMenuError(ChatId chatId, const std::string &failure, const TdObjectPtr &object);
     void reportMenuError(ChatId chatId, const std::string &notice);
     void pressButton(ChatId chatId, MessageId messageId, const td::td_api::inlineKeyboardButton &button);
+    void openButtonLink(ChatId chatId, const std::string &button, const std::string &url);
     void showButtonNotice(ChatId chatId, const std::string &notice);
     void reportReactionError(ChatId chatId, const std::string &emoji, const TdObjectPtr &object);
     static void paidReactionEntered(void *data, const char *starCount);
