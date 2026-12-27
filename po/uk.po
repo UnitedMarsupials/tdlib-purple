@@ -2490,6 +2490,11 @@ msgstr "Не вдалося відкрити {0}: {1}"
 msgid "the file"
 msgstr "файл"
 
+#. TRANSLATOR: In-chat notice, after a message's button was clicked whose address is a file or otherwise suspicious. Argument is the button's text.
+#: ../td-client.cpp:4330
+msgid "The address \"{}\" leads to is not safe to open."
+msgstr "Адресу, на яку веде «{}», відкривати небезпечно."
+
 #. TRANSLATOR: In-chat error message, after a message's button was clicked; the reason follows.
 #: ../td-client.cpp:4284
 msgid "Cannot open the chat"

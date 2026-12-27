@@ -4323,16 +4323,25 @@ void PurpleTdClient::showButtonNotice(ChatId chatId, const std::string &notice)
         showChatNotification(m_data, *chat, escapeForDisplay(notice).c_str(), PURPLE_MESSAGE_NO_LOG);
 }
 
+// The address is the bot's word: a file here, say, is not for it to open
+void PurpleTdClient::openButtonLink(ChatId chatId, const std::string &button, const std::string &url)
+{
+    if (isLinkAllowed(url))
+        purple_notify_uri(purple_account_get_connection(m_account), url.c_str());
+    else
+        // TRANSLATOR: In-chat notice, after a message's button was clicked whose address is a file or otherwise suspicious. Argument is the button's text.
+        showButtonNotice(chatId, formatMessage(_("The address \"{}\" leads to is not safe to open."), button));
+}
+
 void PurpleTdClient::pressButton(ChatId chatId, MessageId messageId, const td::td_api::inlineKeyboardButton &button)
 {
-    PurpleConnection *gc = purple_account_get_connection(m_account);
     switch (button.type_->get_id()) {
     case td::td_api::inlineKeyboardButtonTypeUrl::ID:
-        purple_notify_uri(gc, static_cast<const td::td_api::inlineKeyboardButtonTypeUrl &>(*button.type_).url_.c_str());
+        openButtonLink(chatId, button.text_, static_cast<const td::td_api::inlineKeyboardButtonTypeUrl &>(*button.type_).url_);
         break;
     case td::td_api::inlineKeyboardButtonTypeLoginUrl::ID:
         // Without logging in to the site, which only Telegram's apps do
-        purple_notify_uri(gc, static_cast<const td::td_api::inlineKeyboardButtonTypeLoginUrl &>(*button.type_).url_.c_str());
+        openButtonLink(chatId, button.text_, static_cast<const td::td_api::inlineKeyboardButtonTypeLoginUrl &>(*button.type_).url_);
         break;
     case td::td_api::inlineKeyboardButtonTypeCopyText::ID:
         if (!copyTextToClipboard(static_cast<const td::td_api::inlineKeyboardButtonTypeCopyText &>(*button.type_).text_))
@@ -4361,7 +4370,7 @@ void PurpleTdClient::pressButton(ChatId chatId, MessageId messageId, const td::t
         auto payload = td::td_api::make_object<td::td_api::callbackQueryPayloadData>();
         payload->data_ = static_cast<const td::td_api::inlineKeyboardButtonTypeCallback &>(*button.type_).data_;
         request->payload_ = std::move(payload);
-        m_transceiver.sendQuery(std::move(request), [this, chatId](uint64_t, TdObjectPtr object) {
+        m_transceiver.sendQuery(std::move(request), [this, chatId, text = button.text_](uint64_t, TdObjectPtr object) {
             if (!object || (object->get_id() != td::td_api::callbackQueryAnswer::ID)) {
                 // TRANSLATOR: In-chat error message, after a message's button was clicked; the reason follows.
                 reportMenuError(chatId, _("The bot did not answer"), object);
@@ -4370,7 +4379,7 @@ void PurpleTdClient::pressButton(ChatId chatId, MessageId messageId, const td::t
             const auto       &answer = static_cast<const td::td_api::callbackQueryAnswer &>(*object);
             PurpleConnection *gc     = purple_account_get_connection(m_account);
             if (!answer.url_.empty())
-                purple_notify_uri(gc, answer.url_.c_str());
+                openButtonLink(chatId, text, answer.url_);
             if (answer.show_alert_ && !answer.text_.empty())
                 purple_notify_info(gc, config::pluginName, answer.text_.c_str(), nullptr);
             else
