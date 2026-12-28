@@ -5444,9 +5444,6 @@ std::vector<LoggedLine> pickLoggedLines(std::vector<LoggedLine> logged,
                    (line.message || !line.closing || (line.html.find(JUMP_LINK_SCHEME) != std::string::npos));
         if (keep)
             lines.push_back(std::move(line));
-        else
-            for (int id: line.imageIds)
-                purple_imgstore_unref_by_id(id);
     }
     return lines;
 }
@@ -5509,11 +5506,17 @@ std::vector<MessageVersion> getMessageVersions(TdAccountData &account, ChatId ch
     const ShownMessage *shown = account.findShownMessage(chatId, messageId);
     time_t              since = (shown && (shown->timestamp > BEFORE_SENT)) ? shown->timestamp - BEFORE_SENT : 0;
     std::string         link  = getJumpLinkAddress(account.purpleAccount, chatId, messageId);
-    return pickMessageVersions(readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
-                                               purple_conversation_get_name(conv), since),
-                               [messageId, &link](const LoggedLine &line) {
-                                   return findMessageVersion(line, messageId, link);
-                               });
+    auto                find  = [messageId, &link](const LoggedLine &line) {
+        return findMessageVersion(line, messageId, link);
+    };
+    std::vector<LoggedLine> lines = readLoggedLines(account.purpleAccount, purple_conversation_get_type(conv),
+                                                    purple_conversation_get_name(conv), since);
+    lines.erase(std::remove_if(lines.begin(), lines.end(), [&find](const LoggedLine &line) {
+                    return find(line).kind == VersionPart::Kind::None;
+                }), lines.end());
+    for (LoggedLine &line: lines)
+        loadLoggedPictures(line);
+    return pickMessageVersions(std::move(lines), find);
 }
 
 std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
@@ -5561,11 +5564,8 @@ std::map<int64_t, LatestEdit> takeEdits(std::vector<LoggedLine> &logged,
         bool marked = line.edit.follows || (line.edit.start != std::string::npos);
         bool captionRemoved = (part.kind == VersionPart::Kind::CaptionEdit) && (part.start == part.end) &&
                               captionless.count(id.value());
-        if (!line.message && (part.kind != VersionPart::Kind::None) && !captionRemoved &&
-            (known || (marked && isInTab(id))))
-            for (int imageId: line.imageIds)
-                purple_imgstore_unref_by_id(imageId);
-        else
+        if (line.message || (part.kind == VersionPart::Kind::None) || captionRemoved ||
+            (!known && !(marked && isInTab(id))))
             left.push_back(std::move(line));
     }
     logged = std::move(left);
@@ -5598,7 +5598,11 @@ static std::vector<LoggedLine> getLoggedLines(TdAccountData &account, const td::
     std::string link = getJumpLinkAddress(account.purpleAccount, getId(chat), MessageId());
     edits = takeEdits(logged, messages, link.substr(0, link.rfind('/') + 1),
                       [conv](MessageId id) { return canReplaceMessage(conv, id); });
-    return pickLoggedLines(std::move(logged), messages, stopsShort, keepDeleted, after, afterDate);
+    std::vector<LoggedLine> lines = pickLoggedLines(std::move(logged), messages, stopsShort, keepDeleted, after,
+                                                    afterDate);
+    for (LoggedLine &line: lines)
+        loadLoggedPictures(line);
+    return lines;
 }
 
 // A message a tab is filled with, queued, with what its latest edit changed

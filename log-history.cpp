@@ -590,6 +590,13 @@ bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *nam
                                      account) > 0;
 }
 
+void loadLoggedPictures(LoggedLine &line)
+{
+    if (!line.directory.empty())
+        loadLoggedImages(line, line.directory);
+    loadHiddenImages(line);
+}
+
 std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversationType type, const char *name,
                                         time_t since)
 {
@@ -606,8 +613,7 @@ std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversati
         for (LoggedLine &line: parseLoggedLines(text ? text : "", log->time))
             if (line.when >= since) {
                 if (directory)
-                    loadLoggedImages(line, directory);
-                loadHiddenImages(line);
+                    line.directory = directory;
                 lines.push_back(std::move(line));
             }
         g_free(directory);

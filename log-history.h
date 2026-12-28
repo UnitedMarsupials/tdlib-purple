@@ -26,7 +26,8 @@ struct LoggedLine {
     MessageId        messageId;       // which message it is, if the log says
     bool             edited = false;  // a message logged as edited already, its earlier versions not logged
     size_t           bodyStart = 0;   // where the message's own text starts in html, past its header
-    std::vector<int> imageIds;        // pictures of the image store it shows, to unreference once shown
+    std::string      directory;       // of its log, where the pictures the log keeps are
+    std::vector<int> imageIds;        // pictures of the image store it shows, once loaded, to unreference then
     bool             wiped = false;   // a message overwritten with blanks, as it was deleted
     bool             closing = false; // the last of a log Pidgin has closed, as the account signed off
     EditMarking      edit;            // an edit's notice, as the log marks it
@@ -37,10 +38,13 @@ struct LoggedLine {
 // the log-only kind leaving what they enclose.
 std::vector<LoggedLine> parseLoggedLines(const std::string &content, time_t logStart);
 
-// The lines of the conversation's logs from since on, oldest first; pictures, which the log keeps
-// beside it as files, go into the image store. Only of logs in HTML.
+// The lines of the conversation's logs from since on, oldest first, their pictures not loaded. Only
+// of logs in HTML.
 std::vector<LoggedLine> readLoggedLines(PurpleAccount *account, PurpleConversationType type, const char *name,
                                         time_t since);
+// Puts the line's pictures into the image store: those the log keeps beside it as files, and those left
+// to TDLib's cache. Only for a line to be shown: a channel's log may have hundreds, slow to read.
+void loadLoggedPictures(LoggedLine &line);
 // Whether the conversation has been logged at all
 bool hasLog(PurpleAccount *account, PurpleConversationType type, const char *name);
 
