@@ -42,7 +42,8 @@ enum class PollAction {
     DeleteOption, // of that id
 };
 
-using PollActionHandler = void (*)(PurpleConversation *conv, MessageId messageId, PollAction action,
+// False if it cannot be passed on to Telegram, as with the account disconnected
+using PollActionHandler = bool (*)(PurpleConversation *conv, MessageId messageId, PollAction action,
                                    const std::vector<int> &indices, const std::string &text);
 
 void pidginPollLoad();
@@ -53,6 +54,8 @@ bool canShowPolls();
 bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &shown);
 // Its message deleted, but kept in the tab: its answers can be read still, and not voted for
 void disablePoll(PurpleConversation *conv, MessageId messageId);
+// The polls in the tab that are not of deleted messages. They outlive the account's connection.
+std::vector<MessageId> getPollsInTab(PurpleConversation *conv);
 // A poll of ours sent, and known by its new id from then on: the tab's widgets for it, and what was
 // ticked or typed in them, with it
 void renamePollWidgets(PurpleConversation *conv, MessageId oldId, MessageId newId);

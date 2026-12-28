@@ -1203,6 +1203,12 @@ in the group's menu.
   were.
 * A vote Telegram refuses, as in the quiz voted in from the phone first, says why in the tab, and
   the poll shows the vote Telegram has; the answer can be clicked again.
+* With the account disabled in Pidgin's Accounts window, a click on an answer opens a window saying
+  that the account is not connected, and the button of the vote given before, or none, is chosen
+  again. Voted from the phone meanwhile, and the account enabled again, the poll in the tab, open
+  all along, shows that vote and the counts, and can be voted in, the counts changing with each
+  vote. The same for a poll in a private chat, as one forwarded to Saved Messages, whose tab, unlike
+  a group's, is not filled again.
 * The log viewer has each poll as text: the question, its answers as they stood, ● before the one
   chosen.
 * A poll of yours deleted for everyone, "Wipe it from the log too" unticked, is struck out, its

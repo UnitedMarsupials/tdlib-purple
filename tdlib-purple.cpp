@@ -1770,12 +1770,17 @@ static void reactionClicked(PurpleConversation *conv, MessageId messageId, const
 }
 
 // Something done with a poll in a tab
-static void pollActionDone(PurpleConversation *conv, MessageId messageId, PollAction action,
+static bool pollActionDone(PurpleConversation *conv, MessageId messageId, PollAction action,
                            const std::vector<int> &indices, const std::string &text)
 {
     PurpleTdClient *tdClient = getTdClient(conv);
-    if (tdClient)
-        tdClient->pollAction(conv, messageId, action, indices, text);
+    if (tdClient && tdClient->pollAction(conv, messageId, action, indices, text))
+        return true;
+    // In a window: libpurple writes nothing into a group's tab while its account is connecting again
+    std::string accountName = purple_account_get_username(purple_conversation_get_account(conv));
+    purple_notify_error(nullptr, config::pluginName, formatMessage(_("Account {} is not connected."), accountName).c_str(),
+                        nullptr);
+    return false;
 }
 
 // The menu of a tab's text, opened on a message

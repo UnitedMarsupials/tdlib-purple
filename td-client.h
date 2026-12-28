@@ -70,8 +70,9 @@ public:
     // for, as from the message's menu
     void reactionClicked(PurpleConversation *conv, MessageId messageId, const std::string &key);
     // Something done with a poll shown in the conversation: a vote, taking it back, stopping the
-    // poll, adding an answer or removing one; what Telegram refuses is said in the conversation
-    void pollAction(PurpleConversation *conv, MessageId messageId, PollAction action,
+    // poll, adding an answer or removing one; what Telegram refuses is said in the conversation.
+    // False if the chat is not known yet, as while connecting.
+    bool pollAction(PurpleConversation *conv, MessageId messageId, PollAction action,
                     const std::vector<int> &indices, const std::string &text);
     void buttonClicked(ChatId chatId, MessageId messageId, const std::string &key);
     bool hasUnreadReactions(PurpleBuddy *buddy);

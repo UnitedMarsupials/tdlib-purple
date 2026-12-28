@@ -93,6 +93,10 @@ struct PollWidgets {
     // An answer added, and the answers there were then, until the poll comes back with it
     std::string              submitted;
     std::vector<std::string> textsThen;
+    // The radio button of the vote given, or the hidden one if none is
+    GtkWidget               *choice   = nullptr;
+    bool                     restored = false; // to it, just now
+    bool                     deleted  = false; // its message
 };
 
 // Which answer a widget is for
@@ -104,18 +108,23 @@ struct OptionWidget {
 
 } // namespace
 
-static void act(PollWidgets *poll, PollAction action, const std::vector<int> &indices = {},
+static bool act(PollWidgets *poll, PollAction action, const std::vector<int> &indices = {},
                 const std::string &text = std::string())
 {
-    if (g_actionHandler)
-        g_actionHandler(poll->conv, poll->messageId, action, indices, text);
+    return g_actionHandler &&
+           g_actionHandler(poll->conv, poll->messageId, action, indices, text);
 }
 
 static void radioToggled(GtkToggleButton *button, gpointer data)
 {
     OptionWidget *option = static_cast<OptionWidget *>(data);
-    if (p_gtk_toggle_button_get_active(button))
-        act(option->poll, PollAction::Vote, {option->index});
+    PollWidgets  *poll   = option->poll;
+    if (!p_gtk_toggle_button_get_active(button) || poll->restored || act(poll, PollAction::Vote, {option->index}))
+        return;
+    // Not voted: left chosen, it would look so, and could not be clicked again
+    poll->restored = true;
+    p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(poll->choice), TRUE);
+    poll->restored = false;
 }
 
 static bool isTicked(PollWidgets *poll, size_t i)
@@ -332,10 +341,13 @@ static GtkWidget *makeOptionRow(const ShownPollOption &option, const ShownPoll &
             p_gtk_widget_set_no_show_all(group, TRUE);
             p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(group), TRUE);
             pack(row, group);
+            poll->choice = group;
         }
         choice = p_gtk_radio_button_new_with_label_from_widget(reinterpret_cast<GtkRadioButton *>(group),
                                                                option.text.c_str());
         p_gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton *>(choice), option.chosen);
+        if (option.chosen)
+            poll->choice = choice;
         // Voted by choosing, as it is chosen, not as it was set chosen just now
         if (shown.canVote)
             connect(choice, "toggled", G_CALLBACK(radioToggled), new OptionWidget{poll, option.index, option.id},
@@ -423,8 +435,19 @@ bool showPoll(PurpleConversation *conv, MessageId messageId, const ShownPoll &sh
 void disablePoll(PurpleConversation *conv, MessageId messageId)
 {
     auto it = g_shownPolls.find({conv, messageId.value()});
-    if (it != g_shownPolls.end())
-        p_gtk_widget_set_sensitive(it->second->box, FALSE);
+    if (it == g_shownPolls.end())
+        return;
+    p_gtk_widget_set_sensitive(it->second->box, FALSE);
+    it->second->deleted = true;
+}
+
+std::vector<MessageId> getPollsInTab(PurpleConversation *conv)
+{
+    std::vector<MessageId> result;
+    for (const auto &shown: g_shownPolls)
+        if ((shown.first.first == conv) && !shown.second->deleted)
+            result.push_back(shown.second->messageId);
+    return result;
 }
 
 #else
@@ -449,6 +472,11 @@ bool showPoll(PurpleConversation *, MessageId, const ShownPoll &)
 
 void disablePoll(PurpleConversation *, MessageId)
 {
+}
+
+std::vector<MessageId> getPollsInTab(PurpleConversation *)
+{
+    return {};
 }
 
 #endif
