@@ -5151,6 +5151,11 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         DeletionHere  here         = account.extractDeletionHere(chatId, messageId);
         ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
         if (!shownMessage) {
+            // A poll in a tab left open since an earlier connection is known all the same
+            PurpleConversation *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+            forgetPoll(account, chatId, messageId);
+            if (conv)
+                disablePoll(conv, messageId);
             notShown.emplace(messageId.value(), here);
             continue;
         }
