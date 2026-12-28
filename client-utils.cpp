@@ -2378,19 +2378,22 @@ void setLogMarkersEnabled(bool enabled)
     g_logMarkersEnabled = enabled;
 }
 
-static const char LOG_MARKER_EDITED[] = "edited";
+static const char LOG_MARKER_OWN[]    = " own";
+static const char LOG_MARKER_EDITED[] = " edited"; // the last, if there
 
-std::string makeLogMarker(MessageId messageId, time_t sentAt, bool edited)
+std::string makeLogMarker(MessageId messageId, time_t sentAt, bool edited, bool own)
 {
     std::string marker = LOG_MARKER_START + std::to_string(messageId.value());
     if (sentAt)
         marker += " " + std::to_string(sentAt);
+    if (own)
+        marker += LOG_MARKER_OWN;
     if (edited)
-        marker += std::string(" ") + LOG_MARKER_EDITED;
+        marker += LOG_MARKER_EDITED;
     return marker + LOG_MARKER_END;
 }
 
-bool takeLogMarker(std::string &html, MessageId *messageId, time_t *sentAt, bool *edited)
+bool takeLogMarker(std::string &html, MessageId *messageId, time_t *sentAt, bool *edited, bool *own)
 {
     size_t start = html.find(LOG_MARKER_START);
     size_t end   = (start == std::string::npos) ? std::string::npos : html.find(LOG_MARKER_END, start);
@@ -2403,10 +2406,10 @@ bool takeLogMarker(std::string &html, MessageId *messageId, time_t *sentAt, bool
         *messageId = MessageId::fromString(numbers.substr(0, space).c_str());
     if (sentAt)
         *sentAt = (space == std::string::npos) ? 0 : strtoll(numbers.c_str() + space + 1, nullptr, 10);
-    if (edited) {
-        size_t last = numbers.rfind(' ');
-        *edited = (last != std::string::npos) && (numbers.compare(last + 1, std::string::npos, LOG_MARKER_EDITED) == 0);
-    }
+    if (edited)
+        *edited = g_str_has_suffix(numbers.c_str(), LOG_MARKER_EDITED);
+    if (own)
+        *own = (numbers.find(LOG_MARKER_OWN) != std::string::npos);
     html.erase(start, end + sizeof(LOG_MARKER_END) - 1 - start);
     return true;
 }

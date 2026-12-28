@@ -331,10 +331,14 @@ bool blankLoggedMessage(std::string &content, MessageId messageId, const std::st
 }
 
 bool findLoggedSenders(const std::string &content, time_t logStart, std::set<int64_t> &ids,
-                       std::map<int64_t, bool> &senders, time_t &earliest)
+                       std::map<int64_t, bool> &senders, time_t &earliest, const std::string &ownName)
 {
-    // libpurple's own, of a message sent
+    // libpurple's own, of a message sent; in a group, ours are logged as received, but for an account
+    // named there as Pidgin names it
     static const char SENT_START[] = "<span style=\"color: #16569E\">";
+    gchar            *escaped      = g_markup_escape_text(ownName.c_str(), -1);
+    const std::string ownStart     = std::string(TIME_END) + " <b>" + escaped + ":</b></span> ";
+    g_free(escaped);
     int64_t           latest = 0;
     std::set<int64_t> found;
     for (const auto &span: findLoggedLines(content)) {
@@ -342,7 +346,8 @@ bool findLoggedSenders(const std::string &content, time_t logStart, std::set<int
         MessageId   id;
         time_t      sentAt = 0;
         bool        edited = false;
-        if (!takeLogMarker(line, &id, &sentAt, &edited))
+        bool        own    = false;
+        if (!takeLogMarker(line, &id, &sentAt, &edited, &own))
             continue;
         // One logged late, once its picture came, or again, as edited, may be in a log begun after logs
         // of later messages
@@ -350,7 +355,9 @@ bool findLoggedSenders(const std::string &content, time_t logStart, std::set<int
         if (!late && !edited)
             latest = std::max(latest, id.value());
         if (ids.count(id.value())) {
-            senders.emplace(id.value(), line.compare(0, sizeof(SENT_START) - 1, SENT_START) == 0);
+            own = own || (line.compare(0, sizeof(SENT_START) - 1, SENT_START) == 0) ||
+                  (!ownName.empty() && (line.compare(findTimeEnd(line), ownStart.size(), ownStart) == 0));
+            senders.emplace(id.value(), own);
             time_t since = late ? sentAt : logStart;
             earliest = earliest ? std::min(earliest, since) : since;
             if (!edited)
@@ -365,7 +372,7 @@ bool findLoggedSenders(const std::string &content, time_t logStart, std::set<int
 }
 
 std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversationType type, const char *name,
-                                          std::set<int64_t> ids, time_t &earliest)
+                                          std::set<int64_t> ids, time_t &earliest, const std::string &ownName)
 {
     // October 28, 2026: no log last written before then says which message is which
     const time_t            IDS_LOGGED_SINCE = 1793145600;
@@ -382,7 +389,7 @@ std::map<int64_t, bool> findLoggedSenders(PurpleAccount *account, PurpleConversa
             break;
         if (log->logger && log->logger->id && !strcmp(log->logger->id, "html") && data && data->path) {
             if (g_file_get_contents(data->path, &text, nullptr, nullptr))
-                older = findLoggedSenders(text, log->time, ids, senders, earliest);
+                older = findLoggedSenders(text, log->time, ids, senders, earliest, ownName);
             else
                 purple_debug_warning(config::pluginId, "Cannot look for deleted messages in a log of %s\n", name);
         }
