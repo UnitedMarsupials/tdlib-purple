@@ -942,6 +942,45 @@ TEST_F(MessageEditTest, NoticesLinkToMessage)
     setJumpLinksEnabled(false);
 }
 
+// A tab filled anew is written a few messages at a time, those come meanwhile after them; closed
+// before all are, only those are left
+TEST_F(MessageEditTest, QueueTakenInPortions)
+{
+    PendingMessageQueue queue;
+    const ChatId        chatId = ChatId::fromString("100");
+    queue.setChatNotReady(chatId);
+    auto add = [&](int64_t id, bool redrawn) {
+        IncomingMessage queued;
+        queued.message             = make_object<message>();
+        queued.message->id_        = id;
+        queued.message->chat_id_   = chatId.value();
+        queued.messageInfo.redrawn = redrawn;
+        queue.addReadyMessage(std::move(queued), PendingMessageQueue::Append);
+    };
+    for (int64_t id: {1, 2, 3, 4, 5})
+        add(id, true);
+
+    std::vector<IncomingMessage> taken;
+    queue.takeReadyMessages(chatId, 2, taken);
+    ASSERT_EQ(2u, taken.size());
+    EXPECT_EQ(1, taken[0].message->id_);
+    EXPECT_EQ(2, taken[1].message->id_);
+    EXPECT_FALSE(queue.isChatReady(chatId));
+
+    add(6, false);
+    queue.takeReadyMessages(chatId, 2, taken);
+    ASSERT_EQ(2u, taken.size());
+    EXPECT_EQ(3, taken[0].message->id_);
+
+    queue.takeRedrawnMessages(chatId, taken);
+    ASSERT_EQ(1u, taken.size());
+    EXPECT_EQ(5, taken[0].message->id_);
+    queue.setChatReady(chatId, taken);
+    ASSERT_EQ(1u, taken.size());
+    EXPECT_EQ(6, taken[0].message->id_);
+    EXPECT_TRUE(queue.isChatReady(chatId));
+}
+
 // A line's pictures are read only once it is known to be shown
 TEST_F(MessageEditTest, LoggedPicturesLoadedWhenAsked)
 {

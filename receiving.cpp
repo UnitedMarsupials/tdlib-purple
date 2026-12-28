@@ -5343,6 +5343,11 @@ static unsigned getWindowLines(PurpleConversation *conv)
 // short of the rest, which are shown as it is scrolled down to its end, so many at a time. Pidgin
 // takes the longer the more its tab holds, for each message written.
 enum { WINDOW_MESSAGES = 200, LATER_BATCH = 50 };
+// Of those, written before Pidgin goes on with whatever else it has to do, and what it is given for
+// that: pictures take it long to read
+enum { PORTION_MESSAGES = 5, PORTION_PAUSE_MS = 10 };
+// Set for a conversation while its messages are being written
+static const char FILLING_KEY[] = "tdlib-filling";
 
 namespace {
 // What a tab is filled anew for: from the earliest message, or opening it, from the first unread;
@@ -5363,8 +5368,15 @@ struct Redraw {
     unsigned                                                beyond = 0; // found so far
     bool                                                    start  = false; // the chat's first message got
     unsigned                                                limit;
+    bool                                                    scrolled = false; // to the message wanted
     // Newest first, as TDLib gives them
     std::vector<td::td_api::object_ptr<td::td_api::message>> messages;
+};
+
+struct NextPortion {
+    TdAccountData          &account;
+    std::weak_ptr<int>      alive; // the account's data
+    std::shared_ptr<Redraw> redraw;
 };
 }
 
@@ -5659,14 +5671,101 @@ static void queueLoggedLine(TdAccountData &account, ChatId chatId, LoggedLine &l
         purple_imgstore_unref_by_id(id);
 }
 
+// The message a tab filled anew is scrolled to, if any
+static MessageId getScrolledTo(const Redraw &redraw)
+{
+    if ((redraw.mode == RedrawMode::Filling) || (redraw.mode == RedrawMode::Newest))
+        return MessageId();
+    return (redraw.mode == RedrawMode::Opening) ? redraw.firstUnread : redraw.earliest;
+}
+
+// All of the messages written: those that came meanwhile follow
+static void redrawDone(TdAccountData &account, Redraw &redraw)
+{
+    PurpleConversation *conv        = findMessageConversation(account, redraw.chatId);
+    unsigned            windowLines = conv ? getWindowLines(conv) : 0;
+    if (conv)
+        purple_conversation_set_data(conv, FILLING_KEY, nullptr);
+    std::vector<IncomingMessage> readyMessages;
+    account.pendingMessages.setChatReady(redraw.chatId, readyMessages);
+    showMessages(readyMessages, account);
+    showPendingNewest(account, redraw.chatId);
+    // Kept to what Pidgin will not trim: the message scrolled to and what follows, as much as fits,
+    // or the latest
+    MessageId scrolledTo = getScrolledTo(redraw);
+    bool trimmedTop = false;
+    if (conv && windowLines && scrolledTo.valid() && trimTab(conv, windowLines, false, scrolledTo))
+        setTabEnd(conv, findLastMessage(conv));
+    else if (conv && windowLines)
+        trimmedTop = trimTab(conv, windowLines, true);
+    // Its first message shown, scrolling up looks for none before it, nor refills the tab with less
+    if (redraw.start && !trimmedTop)
+        account.historyComplete.insert(redraw.chatId.value());
+    // Opened: at the first unread, if any. Gone further back: what was at the top stays there,
+    // unless all of it was in view, the end then staying in view too, as Pidgin keeps it.
+    if (redraw.mode == RedrawMode::Opening) {
+        if (conv && !redraw.scrolled)
+            scrollToMessageLater(conv, redraw.firstUnread);
+    } else if (redraw.extra) {
+        if (!redraw.beyond)
+            account.historyComplete.insert(redraw.chatId.value());
+        if (conv && !redraw.scrolled)
+            scrollToMessageLater(conv, (redraw.mode == RedrawMode::Filling) ? MessageId() : redraw.earliest);
+    }
+}
+
+static void showPortion(TdAccountData &account, std::shared_ptr<Redraw> redraw);
+
+static gboolean showNextPortion(gpointer data)
+{
+    std::unique_ptr<NextPortion> next(static_cast<NextPortion *>(data));
+    if (!next->alive.expired())
+        showPortion(next->account, next->redraw);
+    return G_SOURCE_REMOVE;
+}
+
+// The next few messages, and the rest after what else Pidgin has to do. The chat is busy till then.
+static void showPortion(TdAccountData &account, std::shared_ptr<Redraw> redraw)
+{
+    PurpleConversation          *conv = findMessageConversation(account, redraw->chatId);
+    std::vector<IncomingMessage> messages;
+    if (!conv || !purple_conversation_get_data(conv, FILLING_KEY)) {
+        // Closed meanwhile, and maybe opened again, to be filled as any other
+        account.pendingMessages.takeRedrawnMessages(redraw->chatId, messages);
+        for (const IncomingMessage &message: messages)
+            for (int id: message.loggedImageIds)
+                purple_imgstore_unref_by_id(id);
+        account.pendingMessages.setChatReady(redraw->chatId, messages);
+        showMessages(messages, account);
+        if (conv)
+            startRedraw(account, redraw->chatId, MessageId::invalid, RedrawMode::Opening, EARLIER_BATCH);
+        return;
+    }
+    account.pendingMessages.takeReadyMessages(redraw->chatId, PORTION_MESSAGES, messages);
+    showMessages(messages, account);
+    if (messages.size() < PORTION_MESSAGES) {
+        redrawDone(account, *redraw);
+        return;
+    }
+    // Before the rest, which then goes on below, out of the way
+    MessageId scrolledTo = getScrolledTo(*redraw);
+    if (!redraw->scrolled && scrolledTo.valid() && findMessageMarks(conv, scrolledTo).start) {
+        redraw->scrolled = true;
+        scrollToMessageLater(conv, scrolledTo);
+    }
+    // Of the priority the tab is scrolled with, below drawing it
+    g_timeout_add_full(G_PRIORITY_LOW, PORTION_PAUSE_MS, showNextPortion,
+                       new NextPortion{account, account.lifetime, redraw}, nullptr);
+}
+
 // Empties the tab and has the messages shown in it, oldest first, ahead of any that came meanwhile;
 // with them, by their times, what of Pidgin's log of the conversation TDLib does not have
-static void redrawShow(TdAccountData &account, Redraw &redraw)
+static void redrawShow(TdAccountData &account, std::shared_ptr<Redraw> shared)
 {
+    Redraw                 &redraw = *shared;
     const td::td_api::chat *chat = account.getChat(redraw.chatId);
     PurpleConversation     *conv = findMessageConversation(account, redraw.chatId);
     stopProgress(conv);
-    unsigned windowLines = conv ? getWindowLines(conv) : 0;
     // The earliest of them only, the rest shown later, if there are too many to write at once: also
     // where Pidgin keeps all lines, as long as a tab's can be counted, as it can then stop short
     bool stopsShort = redraw.latest.valid();
@@ -5706,34 +5805,11 @@ static void redrawShow(TdAccountData &account, Redraw &redraw)
             }
         queueLinesSince(0);
     }
-    std::vector<IncomingMessage> readyMessages;
-    account.pendingMessages.setChatReady(redraw.chatId, readyMessages);
-    showMessages(readyMessages, account);
-    showPendingNewest(account, redraw.chatId);
-    // Kept to what Pidgin will not trim: the message scrolled to and what follows, as much as fits,
-    // or the latest
-    MessageId scrolledTo = ((redraw.mode == RedrawMode::Filling) || (redraw.mode == RedrawMode::Newest))
-                           ? MessageId()
-                           : (redraw.mode == RedrawMode::Opening) ? redraw.firstUnread : redraw.earliest;
-    bool trimmedTop = false;
-    if (conv && windowLines && scrolledTo.valid() && trimTab(conv, windowLines, false, scrolledTo))
-        setTabEnd(conv, findLastMessage(conv));
-    else if (conv && windowLines)
-        trimmedTop = trimTab(conv, windowLines, true);
-    // Its first message shown, scrolling up looks for none before it, nor refills the tab with less
-    if (redraw.start && !trimmedTop)
-        account.historyComplete.insert(redraw.chatId.value());
-    // Opened: at the first unread, if any. Gone further back: what was at the top stays there,
-    // unless all of it was in view, the end then staying in view too, as Pidgin keeps it.
-    if (redraw.mode == RedrawMode::Opening) {
-        if (conv)
-            scrollToMessageLater(conv, redraw.firstUnread);
-    } else if (redraw.extra) {
-        if (!redraw.beyond)
-            account.historyComplete.insert(redraw.chatId.value());
-        if (conv)
-            scrollToMessageLater(conv, (redraw.mode == RedrawMode::Filling) ? MessageId() : redraw.earliest);
-    }
+    if (conv && (redraw.messages.size() > PORTION_MESSAGES)) {
+        purple_conversation_set_data(conv, FILLING_KEY, conv);
+        showPortion(account, shared);
+    } else
+        redrawDone(account, redraw);
 }
 
 static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redraw,
@@ -5779,7 +5855,7 @@ static void redrawResponse(TdAccountData &account, std::shared_ptr<Redraw> redra
                 std::weak_ptr<int> alive = account.lifetime;
                 runAfterDrawing([&account, alive, redraw]() {
                     if (!alive.expired())
-                        redrawShow(account, *redraw);
+                        redrawShow(account, redraw);
                 });
                 return;
             }

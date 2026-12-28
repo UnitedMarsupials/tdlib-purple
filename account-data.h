@@ -349,6 +349,11 @@ public:
     void             setChatNotReady(ChatId chatId);
     void             setChatReady(ChatId chatId, std::vector<IncomingMessage> &readyMessages);
     bool             isChatReady(ChatId chatId);
+    // The first of the chat's messages, as many as are ready, up to so many; the chat, if not ready,
+    // stays so, what comes meanwhile queued after the rest
+    void             takeReadyMessages(ChatId chatId, size_t limit, std::vector<IncomingMessage> &readyMessages);
+    // Those that are to be shown only as a tab is filled anew, ready or not
+    void             takeRedrawnMessages(ChatId chatId, std::vector<IncomingMessage> &redrawn);
     // Whether any of the chat's messages wait to be shown, as for what goes with them
     bool             hasWaitingMessages(ChatId chatId);
 private:
