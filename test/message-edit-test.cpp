@@ -942,6 +942,36 @@ TEST_F(MessageEditTest, NoticesLinkToMessage)
     setJumpLinksEnabled(false);
 }
 
+// A line's pictures are read only once it is known to be shown
+TEST_F(MessageEditTest, LoggedPicturesLoadedWhenAsked)
+{
+    gchar *dir = g_dir_make_tmp("logged-pictures-XXXXXX", nullptr);
+    ASSERT_NE(nullptr, dir);
+    std::string picture = std::string(dir) + "/photo.jpg";
+    ASSERT_TRUE(g_file_set_contents(picture.c_str(), "JPEG", -1, nullptr));
+    gchar *uri = g_filename_to_uri(picture.c_str(), nullptr, nullptr);
+    setLogContent("<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(10:00:00)</span> <b>Ann:</b>"
+                  "</span> \n<!--tdlib-img 7 " + std::string(uri) + "-->\nFrost<!--tdlib-message 1048576--><br>\n",
+                  1793000000);
+    g_free(uri);
+
+    std::vector<LoggedLine> lines = readLoggedLines(account, PURPLE_CONV_TYPE_IM, "Ann", 0);
+    setLogContent("", 0);
+    ASSERT_EQ(1u, lines.size());
+    EXPECT_TRUE(lines[0].imageIds.empty());
+    EXPECT_NE(std::string::npos, lines[0].html.find("<!--tdlib-img 7")) << lines[0].html;
+
+    loadLoggedPictures(lines[0]);
+    ASSERT_EQ(1u, lines[0].imageIds.size());
+    EXPECT_NE(std::string::npos, lines[0].html.find("<img id=\"" + std::to_string(lines[0].imageIds[0]) + "\">"))
+        << lines[0].html;
+    EXPECT_EQ(std::string::npos, lines[0].html.find("tdlib-img")) << lines[0].html;
+
+    g_unlink(picture.c_str());
+    g_rmdir(dir);
+    g_free(dir);
+}
+
 // The window of a message's versions, as clicking "edited" after it in Pidgin's tab opens it: from
 // the log, the message as sent, then the edit, its change marked
 TEST_F(MessageEditTest, VersionsFromLog)
@@ -1036,6 +1066,10 @@ TEST_F(MessageEditTest, VersionsWithPictureLeftToCache)
         "<span style=\"font-size: smaller\">(" + messageTime(editDate) + ")</span><b> Ann edited the message "
         "from <a href=\"" + link + "\">" + messageTime(date) + "</a>: <!--tdlib-edit caption-->Snow"
         "<!--/tdlib-edit--></b><br>\n";
+    // Another message's, which the window has no use for
+    log += "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(" + messageTime(editDate) +
+        ")</span> <b>Ann:</b></span> \n<!--tdlib-img 8 " + std::string(uri) + "-->\nIce<!--tdlib-message " +
+        std::to_string(messageId + 1) + "--><br>\n";
     g_free(uri);
     setLogContent(log, date - 100);
 
@@ -1043,7 +1077,9 @@ TEST_F(MessageEditTest, VersionsWithPictureLeftToCache)
     ASSERT_NE(nullptr, client);
     ChatId    chatId = ChatId::fromString(std::to_string(chatIds[0]).c_str());
     MessageId shown  = MessageId::fromString(std::to_string(messageId).c_str());
+    int       before = purple_imgstore_add_with_id(g_strdup("x"), 1, "x");
     ASSERT_TRUE(client->showMessageVersions(chatId, shown));
+    EXPECT_EQ(before + 2, purple_imgstore_add_with_id(g_strdup("x"), 1, "x")); // only its own between them
     std::string   key    = "versions/+" + selfPhoneNumber + "/" + std::to_string(chatIds[0]) + "/" +
                            std::to_string(messageId);
     InfoWindowRef window = findInfoWindow(key);
