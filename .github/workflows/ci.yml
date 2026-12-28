@@ -350,7 +350,7 @@ jobs:
 
       - name: Boot ${{ matrix.name }}
         id: boot
-        uses: cross-platform-actions/action@v1.8.0
+        uses: cross-platform-actions/action@v1.9.0
         with:
           operating_system: ${{ matrix.os }}
           version: ${{ matrix.version }}
