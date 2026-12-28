@@ -503,7 +503,7 @@ With "Wipe mine also when deleted on another device" on, as it is unless changed
 restart Pidgin, and, with the chat's tab closed, delete the first from the phone; then
 pick "Keep mine in the log if deleted on another device" in the chat's menu, and delete the second so.
 
-* The first is blank in the log, the second still there. The menu has "Wipe mine also when deleted on
+* The first is blank in the log, the second still there; in a group as in a private chat. The menu has "Wipe mine also when deleted on
   another device" instead now.
 
 Pick "Keep my deleted messages in the log" there, and open the menu again.

@@ -179,12 +179,13 @@ std::string makeEditNote(PurpleAccount *account, ChatId chatId, MessageId messag
 bool        logMarkersEnabled();
 void        setLogMarkersEnabled(bool enabled);
 // With the time the message was sent at, where it is logged later than that; and whether it had
-// been edited already, as one fetched after its edits, which then are not in the log
-std::string makeLogMarker(MessageId messageId, time_t sentAt = 0, bool edited = false);
+// been edited already, as one fetched after its edits, which then are not in the log; and whether it
+// is ours, said in a group's log, where libpurple gives our messages the colour of those received
+std::string makeLogMarker(MessageId messageId, time_t sentAt = 0, bool edited = false, bool own = false);
 // Takes the marker out of a message's markup, telling which message it is, if it has one, when it
-// was sent, if it says (or 0), and whether it had been edited
+// was sent, if it says (or 0), whether it had been edited, and whether it says that it is ours
 bool        takeLogMarker(std::string &html, MessageId *messageId = nullptr, time_t *sentAt = nullptr,
-                          bool *edited = nullptr);
+                          bool *edited = nullptr, bool *own = nullptr);
 // Markup for the log only, which Pidgin's tab leaves out
 std::string makeLogOnly(const std::string &html);
 // Takes what is for the log only out of a message's markup; false if there was none

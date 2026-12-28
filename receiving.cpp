@@ -1304,7 +1304,8 @@ void showMessageText(TdAccountData &account, const td::td_api::chat &chat, const
     // tab of Pidgin's may be filled from the log later
     std::string marked;
     if (text && loggedId.valid() && sent && logMarkersEnabled()) {
-        marked = text + makeLogMarker(loggedId, 0, message.edited);
+        bool group = !account.getUserByPrivateChat(chat) && !getSecretChatId(chat).valid();
+        marked = text + makeLogMarker(loggedId, 0, message.edited, group && message.outgoing);
         text   = marked.c_str();
     }
 
@@ -1414,7 +1415,9 @@ static void writeLog(TdAccountData &account, const UnloggedSent &sent, ChatId ch
     const td::td_api::chat *chat   = account.getChat(chatId);
     std::string             marked = ((chat && !logsMedia(account.purpleAccount, findChatBlistNode(account, *chat)))
                                           ? hideImagesFromLog(sent.text) : sent.text) +
-                                     makeLogMarker(newId, sent.timestamp);
+                                     makeLogMarker(newId, sent.timestamp, false,
+                                                   (sent.conversationType == PURPLE_CONV_TYPE_CHAT) &&
+                                                   (sent.flags & PURPLE_MESSAGE_SEND));
     PurpleMessageFlags      flags  = (PurpleMessageFlags)sent.flags;
     const char             *self   = !sent.who.empty() ? sent.who.c_str()
                                                            : purple_account_get_name_for_display(account.purpleAccount);
@@ -4938,6 +4941,25 @@ static bool isToBeWiped(PurpleAccount *account, PurpleBlistNode *node, bool own,
                                             : (here.wipe == WipeChoice::Wipe);
 }
 
+// Our name in a group's log, telling our messages there; empty in a private chat's, which needs none, or
+// if someone else known has the same: they are "Name #1" then, or we are, whoever became known first, which
+// may have been the other way when the log was written
+static std::string getOwnLoggedName(TdAccountData &account, PurpleConversationType type)
+{
+    const char *name = purple_account_get_name_for_display(account.purpleAccount);
+    if ((type != PURPLE_CONV_TYPE_CHAT) || !name)
+        return std::string();
+    for (const std::string &known: {std::string(name), std::string(name) + " #1"}) {
+        std::vector<const td::td_api::user *> users;
+        account.getUsersByDisplayName(known.c_str(), users);
+        if (std::any_of(users.begin(), users.end(), [&account](const td::td_api::user *user) {
+                return user && (user->id_ != account.options.myUserId);
+            }))
+            return std::string();
+    }
+    return name;
+}
+
 bool isOwnMessage(TdAccountData &account, const td::td_api::chat &chat, MessageId messageId)
 {
     if (const ShownMessage *shown = account.findShownMessage(getId(chat), messageId))
@@ -4948,7 +4970,8 @@ bool isOwnMessage(TdAccountData &account, const td::td_api::chat &chat, MessageI
     std::string            name;
     getChatConversationName(account, chat, type, name);
     time_t earliest = 0;
-    auto   senders  = findLoggedSenders(account.purpleAccount, type, name.c_str(), {messageId.value()}, earliest);
+    auto   senders  = findLoggedSenders(account.purpleAccount, type, name.c_str(), {messageId.value()}, earliest,
+                                      getOwnLoggedName(account, type));
     return senders.empty() || senders.begin()->second;
 }
 
@@ -4974,7 +4997,8 @@ static void wipeOlderMessages(TdAccountData &account, const td::td_api::chat &ch
     std::string            name;
     getChatConversationName(account, chat, type, name);
     time_t                  earliest = 0;
-    std::map<int64_t, bool> senders  = findLoggedSenders(account.purpleAccount, type, name.c_str(), ids, earliest);
+    std::map<int64_t, bool> senders  = findLoggedSenders(account.purpleAccount, type, name.c_str(), ids, earliest,
+                                                                 getOwnLoggedName(account, type));
     for (int64_t id: ids) {
         const DeletionHere &here      = deleted.at(id);
         MessageId           messageId = MessageId::fromString(std::to_string(id).c_str());

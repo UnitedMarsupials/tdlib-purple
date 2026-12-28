@@ -110,6 +110,26 @@ TEST(LogMarker, RoundTrip)
     html = "Meow" + makeLogMarker(MessageId::fromString("35577135104"));
     ASSERT_TRUE(takeLogMarker(html, &id, &sentAt));
     ASSERT_EQ(0, sentAt);
+
+    // Ours, in a group, with the rest or without
+    bool edited = true, own = true;
+    html = "Meow" + makeLogMarker(MessageId::fromString("7"), 0, false, true);
+    ASSERT_EQ(std::string("Meow<!--tdlib-message 7 own-->"), html);
+    ASSERT_TRUE(takeLogMarker(html, &id, &sentAt, &edited, &own));
+    ASSERT_EQ(7, id.value());
+    ASSERT_EQ(0, sentAt);
+    ASSERT_FALSE(edited);
+    ASSERT_TRUE(own);
+    html = "Meow" + makeLogMarker(MessageId::fromString("7"), 1793000000, true, true);
+    ASSERT_EQ(std::string("Meow<!--tdlib-message 7 1793000000 own edited-->"), html);
+    ASSERT_TRUE(takeLogMarker(html, &id, &sentAt, &edited, &own));
+    ASSERT_EQ(1793000000, sentAt);
+    ASSERT_TRUE(edited);
+    ASSERT_TRUE(own);
+    html = "Meow" + makeLogMarker(MessageId::fromString("7"), 0, true);
+    ASSERT_TRUE(takeLogMarker(html, &id, &sentAt, &edited, &own));
+    ASSERT_TRUE(edited);
+    ASSERT_FALSE(own);
 }
 
 TEST(LogOnly, Taken)

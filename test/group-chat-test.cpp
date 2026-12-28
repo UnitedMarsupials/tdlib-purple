@@ -1949,6 +1949,67 @@ TEST_F(GroupChatTest, NotLoggedAsPidginQuits)
     prpl.discardEvents();
 }
 
+// Our messages, which libpurple logs in a group as it does those received, are told from others' in the log
+// by their marker, or, logged before it said so, by our name, unless someone else known has it: deleted
+// on another device, ours are wiped
+TEST_F(GroupChatTest, OlderOwnDeletedWipedFromLog)
+{
+    loginWithBasicGroup();
+    const std::string self   = purple_account_get_name_for_display(account);
+    auto              logged = [](const std::string &name, const std::string &text, const std::string &marker) {
+        return "<span style=\"color: #A82F2F\"><span style=\"font-size: smaller\">(11:39:12)</span> <b>" + name +
+               ":</b></span> " + text + "<!--tdlib-message " + marker + "--><br>\n";
+    };
+    const std::string theirs  = logged("Ann", self + ":", "3");
+    const std::string content = logged("Once Me", "new", "1 own") + logged(self, "old", "2") + theirs;
+    gchar *path = g_build_filename(purple_user_dir(), "wiped-group.html", nullptr);
+    setLogContent("", 1797400000);
+    setLogFile(path);
+    auto deleteThem = [this, path, &content]() {
+        g_file_set_contents(path, content.data(), content.size(), nullptr);
+        auto deleted           = make_object<updateDeleteMessages>();
+        deleted->chat_id_      = groupChatId;
+        deleted->message_ids_  = {1, 2, 3};
+        deleted->is_permanent_ = true;
+        tgl.update(std::move(deleted));
+        prpl.verifyNoEvents();
+        gchar *data = nullptr;
+        gsize  size = 0;
+        g_file_get_contents(path, &data, &size, nullptr);
+        std::string left(data ? data : "", size);
+        g_free(data);
+        return left;
+    };
+    EXPECT_EQ(logged("Once Me", "   ", "1 own") + logged(self, "   ", "2") + theirs, deleteThem());
+
+    tgl.update(make_object<updateUser>(makeUser(userIds[0], selfFirstName, selfLastName, "", nullptr)));
+    prpl.discardEvents();
+    EXPECT_EQ(logged("Once Me", "   ", "1 own") + logged(self, "old", "2") + theirs, deleteThem());
+    setLogFile("");
+    remove(path);
+    g_free(path);
+}
+
+// ...as the marker says from the first
+TEST_F(GroupChatTest, OwnMarkedInLog)
+{
+    setLogMarkersEnabled(true);
+    loginWithBasicGroup();
+    tgl.update(make_object<updateNewMessage>(makeMessage(6, userIds[0], groupChatId, false, 12346, makeTextMessage("Theirs"))));
+    tgl.verifyRequest(viewMessages(groupChatId, {6}, nullptr, true));
+    prpl.verifyEvents(ServGotJoinedChatEvent(connection, 1, groupChatPurpleName, groupChatTitle),
+                      ServGotChatEvent(connection, 1, "someone", "Theirs<!--tdlib-message 6-->", PURPLE_MESSAGE_RECV, 12346));
+    // From the phone, sent already
+    object_ptr<message> ours = makeMessage(7, selfId, groupChatId, true, 12347, makeTextMessage("Mine"));
+    ours->sending_state_ = nullptr;
+    tgl.update(make_object<updateNewMessage>(std::move(ours)));
+    tgl.verifyRequest(viewMessages(groupChatId, {7}, nullptr, true));
+    prpl.verifyEvents(ConversationWriteEvent(groupChatPurpleName, selfFirstName + " " + selfLastName,
+                                             "Mine<!--tdlib-message 7 own-->",
+                                             (PurpleMessageFlags)(PURPLE_MESSAGE_SEND | PURPLE_MESSAGE_REMOTE_SEND),
+                                             12347));
+}
+
 // A live location's points not logged yet are, in its open chat, before that
 TEST_F(GroupChatTest, LiveRouteLoggedAsPidginQuits)
 {
