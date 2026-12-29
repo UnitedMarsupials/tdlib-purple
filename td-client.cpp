@@ -4396,14 +4396,14 @@ void PurpleTdClient::pressButton(ChatId chatId, MessageId messageId, const td::t
 }
 
 // Whether it is ours is asked of TDLib, as the line may not be up to date with it
-void PurpleTdClient::pollAction(PurpleConversation *conv, [[maybe_unused]] MessageId messageId,
+bool PurpleTdClient::pollAction(PurpleConversation *conv, [[maybe_unused]] MessageId messageId,
                                 [[maybe_unused]] PollAction action, [[maybe_unused]] const std::vector<int> &indices,
                                 [[maybe_unused]] const std::string &text)
 {
 #if TDLIB_API_POLL_MEDIA
     const td::td_api::chat *chat = findConversationChat(m_data, conv);
     if (!chat)
-        return;
+        return false;
     ChatId                                   chatId = getId(*chat);
     td::td_api::object_ptr<td::td_api::Function> request;
     switch (action) {
@@ -4458,6 +4458,7 @@ void PurpleTdClient::pollAction(PurpleConversation *conv, [[maybe_unused]] Messa
         fetchShownPolls(chatId);
     });
 #endif
+    return true;
 }
 
 void PurpleTdClient::reactionClicked(PurpleConversation *conv, MessageId messageId, const std::string &key)

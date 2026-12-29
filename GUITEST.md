@@ -1203,9 +1203,19 @@ in the group's menu.
   were.
 * A vote Telegram refuses, as in the quiz voted in from the phone first, says why in the tab, and
   the poll shows the vote Telegram has; the answer can be clicked again.
+* With the account disabled in Pidgin's Accounts window, a click on an answer opens a window saying
+  that the account is not connected, and the button of the vote given before, or none, is chosen
+  again; the log has "Poll N not changed: not connected". Voted from the phone meanwhile, and the
+  account enabled again, the poll in the tab, open all along, shows that vote and the counts, and can
+  be voted in, the counts changing with each vote. The same for a poll in a private chat, as one
+  forwarded to Saved Messages, whose tab, unlike a group's, is not filled again; deleted from the
+  phone after that, it is greyed out.
 * The log viewer has each poll as text: the question, its answers as they stood, ● before the one
   chosen.
 * A poll of yours deleted for everyone, "Wipe it from the log too" unticked, is struck out, its
   answers under it greyed out, none to be chosen. Another, deleted with that ticked, says
   "(deleted)", and has no answers under it. A vote for a copy of it forwarded elsewhere, as to
   Saved Messages, changes neither, and no line tells of it.
+
+Since: a vote given while the account was disabled was dropped, its answer staying chosen, and the
+polls in a private chat's tab no longer changed once it was enabled again.

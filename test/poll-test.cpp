@@ -468,7 +468,7 @@ TEST_F(PollVoteTest, Actions)
     ASSERT_NE(nullptr, conv);
     MessageId id = MessageId::fromString(std::to_string(messageId).c_str());
 
-    client->pollAction(conv, id, PollAction::Vote, {0, 1}, "");
+    EXPECT_TRUE(client->pollAction(conv, id, PollAction::Vote, {0, 1}, ""));
     tgl.verifyRequest(setPollAnswer(chatIds[0], messageId, {0, 1}));
     tgl.reply(make_object<ok>());
 
@@ -492,6 +492,20 @@ TEST_F(PollVoteTest, Actions)
     std::vector<object_ptr<message>> messages;
     messages.push_back(makeMessage(messageId, userIds[0], chatIds[0], false, date, makePollContent(false, false)));
     tgl.reply(make_object<td::td_api::messages>(1, std::move(messages)));
+    tgl.verifyNoRequests();
+    prpl.verifyNoEvents();
+}
+
+// As in a tab left open, while its account is connecting again: the caller puts the choice back
+TEST_F(PollVoteTest, ChatNotKnown)
+{
+    loginWithOneContact();
+    PurpleTdClient     *client = getClient();
+    PurpleConversation *conv   = purple_conversation_new(PURPLE_CONV_TYPE_IM, account, purpleUserName(1).c_str());
+    ASSERT_NE(nullptr, client);
+    prpl.discardEvents();
+
+    EXPECT_FALSE(client->pollAction(conv, MessageId::fromString("1"), PollAction::Vote, {0}, ""));
     tgl.verifyNoRequests();
     prpl.verifyNoEvents();
 }

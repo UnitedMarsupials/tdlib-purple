@@ -3068,13 +3068,24 @@ void pollSent(TdAccountData &account, MessageId oldId, const td::td_api::message
         }
 }
 
-std::vector<MessageId> getShownPollMessages(const TdAccountData &account, ChatId chatId)
+// Those of a tab left open while the account was disconnected are known by the tab alone
+std::vector<MessageId> getShownPollMessages(TdAccountData &account, ChatId chatId)
 {
-    std::vector<MessageId> result;
+    PurpleConversation    *conv   = findMessageConversation(account, chatId);
+    std::vector<MessageId> result = conv ? getPollsInTab(conv) : std::vector<MessageId>();
     for (const auto &shown: account.shownPolls)
-        if (shown.second.chatId == chatId)
+        if ((shown.second.chatId == chatId) &&
+            (std::find(result.begin(), result.end(), shown.second.messageId) == result.end()))
             result.push_back(shown.second.messageId);
     return result;
+}
+
+static bool isPollRemembered(const TdAccountData &account, ChatId chatId, MessageId messageId)
+{
+    return std::any_of(account.shownPolls.begin(), account.shownPolls.end(),
+                       [chatId, messageId](const std::pair<const int64_t, TdAccountData::ShownPollMessage> &shown) {
+                           return (shown.second.chatId == chatId) && (shown.second.messageId == messageId);
+                       });
 }
 
 void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &messages)
@@ -3087,8 +3098,16 @@ void pollMessagesFetched(TdAccountData &account, const td::td_api::messages &mes
         if (message->sending_state_ &&
             !account.isConfirmedSent(chatId, account.getSentMessageId(chatId, getId(*message))))
             continue;
-        updatePollMessage(account, chatId, getId(*message),
-                          static_cast<const td::td_api::messagePoll &>(*message->content_));
+        const auto &content   = static_cast<const td::td_api::messagePoll &>(*message->content_);
+        MessageId   messageId = getId(*message);
+        if (content.poll_ && !isPollRemembered(account, chatId, messageId)) {
+            PurpleConversation    *conv  = findMessageConversation(account, chatId);
+            std::vector<MessageId> inTab = conv ? getPollsInTab(conv) : std::vector<MessageId>();
+            if (std::find(inTab.begin(), inTab.end(), messageId) != inTab.end())
+                rememberPoll(account, chatId, messageId, *content.poll_, message->is_outgoing_,
+                             content.can_add_option_);
+        }
+        updatePollMessage(account, chatId, messageId, content);
     }
 }
 #else
@@ -3104,7 +3123,7 @@ void pollSent(TdAccountData &, MessageId, const td::td_api::message &)
 {
 }
 
-std::vector<MessageId> getShownPollMessages(const TdAccountData &, ChatId)
+std::vector<MessageId> getShownPollMessages(TdAccountData &, ChatId)
 {
     return {};
 }
@@ -4819,12 +4838,9 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
     time_t now  = time(nullptr);
     if (live)
         recordLivePoint(account, chatId, messageId, location, now);
-    // A message not shown in this session is in no conversation window to be corrected
-    ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
-    if (!shownMessage)
-        return;
 #if TDLIB_API_POLL_MEDIA
-    // A poll's question and answers cannot be edited: what changes is its votes
+    // A poll's question and answers cannot be edited: what changes is its votes. One in a tab left
+    // open since an earlier connection was not shown in this one, but is known all the same.
     if (content->get_id() == td::td_api::messagePoll::ID) {
         // Not shown yet, as waiting for what it replies to: shown as it is by then
         IncomingMessage *pending = account.pendingMessages.findPendingMessage(chatId, messageId);
@@ -4835,6 +4851,10 @@ void updateMessageContent(TdAccountData &account, ChatId chatId, MessageId messa
         return;
     }
 #endif
+    // A message not shown in this session is in no conversation window to be corrected
+    ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
+    if (!shownMessage)
+        return;
 
     ShownMessage editedMessage;
     getShownContent(*content, editedMessage);
@@ -5131,6 +5151,11 @@ void deleteMessages(TdAccountData &account, const td::td_api::updateDeleteMessag
         DeletionHere  here         = account.extractDeletionHere(chatId, messageId);
         ShownMessage *shownMessage = account.findShownMessage(chatId, messageId);
         if (!shownMessage) {
+            // A poll in a tab left open since an earlier connection is known all the same
+            PurpleConversation *conv = chat ? findMessageConversation(account, *chat) : nullptr;
+            forgetPoll(account, chatId, messageId);
+            if (conv)
+                disablePoll(conv, messageId);
             notShown.emplace(messageId.value(), here);
             continue;
         }
