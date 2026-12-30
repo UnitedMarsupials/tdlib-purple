@@ -2306,9 +2306,9 @@ TEST_F(MessageLinkTest, ReplacedWhileFetched)
 TEST_F(MessageLinkTest, PictureWhole)
 {
     // A start, a quantization table, a frame, and a scan with a zero after a 0xFF of its own, a restart
-    // marker and then the end
+    // marker after one more 0xFF, and then the end
     const std::string jpeg("\xFF\xD8" "\xFF\xDB\x00\x03\x01" "\xFF\xFF\xC0\x00\x04\x08\x00"
-                           "\xFF\xDA\x00\x03\x01" "\x12\xFF\x00\x34\xFF\xD0\x56" "\xFF\xD9", 28);
+                           "\xFF\xDA\x00\x03\x01" "\x12\xFF\x00\x34\xFF\xFF\xD0\x56" "\xFF\xD9", 29);
     EXPECT_TRUE(isWholePicture(jpeg));
     EXPECT_TRUE(isWholePicture(jpeg + "more"));
     for (size_t length = 0; length < jpeg.size(); length++)
@@ -2324,6 +2324,13 @@ TEST_F(MessageLinkTest, PictureWhole)
     g_free(data);
     EXPECT_TRUE(isWholePicture(webp));
     EXPECT_FALSE(isWholePicture(webp.substr(0, size / 2)));
+    EXPECT_FALSE(isWholePicture(webp.substr(0, size - 1)));
+    // Only said to be one; with no picture in it; and with a part longer than the whole
+    EXPECT_FALSE(isWholePicture(std::string("RIFF\0\0\0\0WEBP<html></html>", 25)));
+    EXPECT_FALSE(isWholePicture(std::string("RIFF\4\0\0\0WEBP", 12)));
+    EXPECT_FALSE(isWholePicture(std::string("RIFF\xE\0\0\0WEBPEXIF\2\0\0\0ab", 22)));
+    EXPECT_FALSE(isWholePicture(std::string("RIFF\xE\0\0\0WEBPVP8 \4\0\0\0ab", 22)));
+    EXPECT_TRUE(isWholePicture(std::string("RIFF\xE\0\0\0WEBPVP8 \2\0\0\0ab", 22)));
     EXPECT_FALSE(isWholePicture("<html><body>Not found</body></html>"));
 }
 

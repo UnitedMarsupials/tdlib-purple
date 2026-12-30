@@ -1622,8 +1622,15 @@ bool decodesPicture(const std::string &content)
     static bool found = LOOK_UP(gdk_pixbuf_loader_new) && LOOK_UP(gdk_pixbuf_loader_write) &&
                         LOOK_UP(gdk_pixbuf_loader_close) && LOOK_UP(gdk_pixbuf_loader_get_pixbuf) &&
                         LOOK_UP(g_object_unref);
-    if (!g_pidginUi || !found)
+    if (!g_pidginUi)
         return true;
+    if (!found) {
+        static bool told = false;
+        if (!told)
+            purple_debug_warning(config::pluginId, "GdkPixbuf's loader is missing, pictures are not decoded to check them\n");
+        told = true;
+        return true;
+    }
     GdkPixbufLoader *loader  = p_gdk_pixbuf_loader_new();
     bool             written = p_gdk_pixbuf_loader_write(loader, reinterpret_cast<const guchar *>(content.data()),
                                                          content.size(), nullptr);

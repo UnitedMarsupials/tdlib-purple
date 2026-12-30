@@ -208,23 +208,43 @@ static bool isWholeJpeg(const std::string &content)
         if (marker != SCAN)
             continue;
         scan = true;
-        // One that is data, not a marker, is followed by a zero
-        while ((at + 1 < size) && ((byteAt(at) != 0xFF) || (byteAt(at + 1) == 0) ||
+        // One that is data, not a marker, is followed by a zero, and one that only precedes a marker by
+        // another
+        while ((at + 1 < size) && ((byteAt(at) != 0xFF) || (byteAt(at + 1) == 0) || (byteAt(at + 1) == 0xFF) ||
                                    ((byteAt(at + 1) >= FIRST_RESTART) && (byteAt(at + 1) <= LAST_RESTART))))
             at++;
     }
     return false;
 }
 
+// Each part's name, of four letters, and length, least significant byte first, then as many bytes, and
+// one more if that is odd: "RIFF", having "WEBP" and the others, of which one has the picture
 static bool isWholeWebp(const std::string &content)
 {
-    enum { HEADER = 8 }; // "RIFF" and the length of the rest, least significant byte first
-    if ((content.size() < HEADER + 4) || content.compare(0, 4, "RIFF") || content.compare(HEADER, 4, "WEBP"))
+    enum { NAME = 4, HEADER = 8 };
+    auto getLength = [&content](size_t at) {
+        uint64_t length = 0;
+        for (size_t byte = at + HEADER; byte-- > at + NAME;)
+            length = length * 256 + static_cast<unsigned char>(content[byte]);
+        return length;
+    };
+    if ((content.size() < HEADER + NAME) || content.compare(0, NAME, "RIFF") ||
+        content.compare(HEADER, NAME, "WEBP"))
         return false;
-    uint64_t length = 0;
-    for (size_t at = HEADER; at-- > 4;)
-        length = length * 256 + static_cast<unsigned char>(content[at]);
-    return length <= content.size() - HEADER;
+    uint64_t end     = HEADER + getLength(0);
+    bool     picture = false;
+    if (end > content.size())
+        return false;
+    uint64_t at = HEADER + NAME;
+    while (at + HEADER <= end) {
+        std::string name   = content.substr(at, NAME);
+        uint64_t    length = getLength(at);
+        // Encoded with loss, without, or animated
+        if (length && ((name == "VP8 ") || (name == "VP8L") || (name == "ANMF")))
+            picture = true;
+        at += HEADER + length + length % 2;
+    }
+    return picture && (at == end);
 }
 
 bool isWholePicture(const std::string &content)
