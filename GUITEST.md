@@ -593,13 +593,20 @@ Open a chat, a channel best, with more than 200 messages unread and at least
   at most 200 messages; the debug log says it is "short of the newest".
 * It took seconds, not minutes, and Pidgin answered meanwhile: another tab can
   be gone to, and typed in, while messages are still being added below the
-  first unread, which stays where it was scrolled to.
+  first unread, which stays where it was scrolled to. The line at the end
+  counts down those left, and is gone with the last.
 
 Close the tab, open it again, and close it at once, while it is being filled;
 then open it once more.
 
 * Pidgin goes on running, and the tab is filled as at first, no message in it
   twice.
+
+Do it once more, but disable the account while the tab is being filled, and
+then with the tab closed first.
+
+* The messages left are written, and no line says any longer that they are
+  being shown; the tab closed does not open again.
 
 Close it, and pick "Fill the tab at once, with fewer messages" in the chat's
 menu in the buddy list. Open it again.

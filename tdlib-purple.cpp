@@ -513,7 +513,10 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
-    }
+    } else if (PURPLE_BLIST_NODE_IS_BUDDY(node) &&
+               purpleBuddyNameToSecretChatId(purple_buddy_get_name(PURPLE_BUDDY(node))).valid())
+        // Its tab is filled as any other
+        menu = g_list_append(menu, makeFillAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
 
     return menu;
 }

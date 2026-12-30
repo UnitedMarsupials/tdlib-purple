@@ -971,14 +971,67 @@ TEST_F(MessageEditTest, QueueTakenInPortions)
     queue.takeReadyMessages(chatId, 2, taken);
     ASSERT_EQ(2u, taken.size());
     EXPECT_EQ(3, taken[0].message->id_);
+    EXPECT_EQ(1u, queue.countRedrawnMessages(chatId));
 
     queue.takeRedrawnMessages(chatId, taken);
     ASSERT_EQ(1u, taken.size());
     EXPECT_EQ(5, taken[0].message->id_);
+    EXPECT_EQ(0u, queue.countRedrawnMessages(chatId));
     queue.setChatReady(chatId, taken);
     ASSERT_EQ(1u, taken.size());
     EXPECT_EQ(6, taken[0].message->id_);
     EXPECT_TRUE(queue.isChatReady(chatId));
+}
+
+// One that waits, as for the message it replies to, holds those after it, and the tab is not taken
+// for filled till it comes
+TEST_F(MessageEditTest, QueueWaitsForMessage)
+{
+    PendingMessageQueue queue;
+    const ChatId        chatId = ChatId::fromString("100");
+    queue.setChatNotReady(chatId);
+    for (int64_t id: {1, 2, 3}) {
+        IncomingMessage queued;
+        queued.message             = make_object<message>();
+        queued.message->id_        = id;
+        queued.message->chat_id_   = chatId.value();
+        queued.messageInfo.redrawn = true;
+        if (id == 2)
+            queue.addPendingMessage(std::move(queued), PendingMessageQueue::Append);
+        else
+            queue.addReadyMessage(std::move(queued), PendingMessageQueue::Append);
+    }
+
+    std::vector<IncomingMessage> taken;
+    queue.takeReadyMessages(chatId, 5, taken);
+    ASSERT_EQ(1u, taken.size());
+    EXPECT_EQ(2u, queue.countRedrawnMessages(chatId));
+    queue.takeReadyMessages(chatId, 5, taken);
+    EXPECT_TRUE(taken.empty());
+
+    queue.setMessageReady(chatId, messageIdOf(2), taken);
+    EXPECT_TRUE(taken.empty());
+    queue.takeReadyMessages(chatId, 5, taken);
+    ASSERT_EQ(2u, taken.size());
+    EXPECT_EQ(2, taken[0].message->id_);
+    EXPECT_EQ(0u, queue.countRedrawnMessages(chatId));
+}
+
+// Disconnected, what was still to fill a tab is dropped if it is closed, not to open it again
+TEST_F(MessageEditTest, ClosedTabNotFilledAtDisconnect)
+{
+    TestTransceiver              backend;
+    TdTransceiver                transceiver(nullptr, nullptr, &backend);
+    TdAccountData                data(account, transceiver);
+    std::vector<IncomingMessage> left(2);
+    for (IncomingMessage &queued: left) {
+        queued.message           = makeMessage(messageId, userIds[0], chatIds[0], true, date, makeTextMessage("text"));
+        queued.message->chat_id_ = chatIds[0];
+    }
+    left[0].messageInfo.redrawn = true;
+    endFilling(left, data);
+    EXPECT_FALSE(left[0].message);
+    EXPECT_TRUE(left[1].message);
 }
 
 // As the account has it, a few at a time unless changed, but for a conversation that chose otherwise

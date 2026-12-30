@@ -3540,7 +3540,7 @@ void showMessages(std::vector<IncomingMessage>& messages, TdAccountData &account
         if (!chat)
             continue;
         // Lines of Pidgin's log too are shown only as the tab is filled anew
-        if (readyMessage.messageInfo.redrawn || !readyMessage.loggedHtml.empty())
+        if (isRedrawn(readyMessage))
             redrawnChats.insert(getId(*chat));
         else if (!readyMessage.message->is_outgoing_)
             newsChats.insert(getId(*chat));
@@ -5346,6 +5346,8 @@ enum { WINDOW_MESSAGES = 200, AT_ONCE_MESSAGES = 60, LATER_BATCH = 50 };
 // In portions, unless set otherwise: written before Pidgin goes on with whatever else it has to do,
 // and what it is given for that; pictures take it long to read
 enum { PORTION_MESSAGES = 5, PORTION_PAUSE_MS = 10 };
+// Before the next is looked for again, where it waits for something, as for what it replies to
+enum { WAITING_PAUSE_MS = 100 };
 // Set for a conversation while its messages are being written
 static const char FILLING_KEY[] = "tdlib-filling";
 
@@ -5684,6 +5686,7 @@ static void redrawDone(TdAccountData &account, Redraw &redraw)
 {
     PurpleConversation *conv        = findMessageConversation(account, redraw.chatId);
     unsigned            windowLines = conv ? getWindowLines(conv) : 0;
+    stopProgress(conv);
     if (conv)
         purple_conversation_set_data(conv, FILLING_KEY, nullptr);
     std::vector<IncomingMessage> readyMessages;
@@ -5703,15 +5706,22 @@ static void redrawDone(TdAccountData &account, Redraw &redraw)
         account.historyComplete.insert(redraw.chatId.value());
     // Opened: at the first unread, if any. Gone further back: what was at the top stays there,
     // unless all of it was in view, the end then staying in view too, as Pidgin keeps it.
+    bool scrolling = conv && (!redraw.scrolled || followsEnd(conv));
     if (redraw.mode == RedrawMode::Opening) {
-        if (conv && !redraw.scrolled)
+        if (scrolling)
             scrollToMessageLater(conv, redraw.firstUnread);
     } else if (redraw.extra) {
         if (!redraw.beyond)
             account.historyComplete.insert(redraw.chatId.value());
-        if (conv && !redraw.scrolled)
+        if (scrolling)
             scrollToMessageLater(conv, (redraw.mode == RedrawMode::Filling) ? MessageId() : redraw.earliest);
     }
+}
+
+static void unrefLoggedImages(const IncomingMessage &message)
+{
+    for (int id: message.loggedImageIds)
+        purple_imgstore_unref_by_id(id);
 }
 
 static void showPortion(TdAccountData &account, std::shared_ptr<Redraw> redraw);
@@ -5733,8 +5743,7 @@ static void showPortion(TdAccountData &account, std::shared_ptr<Redraw> redraw)
         // Closed meanwhile, and maybe opened again, to be filled as any other
         account.pendingMessages.takeRedrawnMessages(redraw->chatId, messages);
         for (const IncomingMessage &message: messages)
-            for (int id: message.loggedImageIds)
-                purple_imgstore_unref_by_id(id);
+            unrefLoggedImages(message);
         account.pendingMessages.setChatReady(redraw->chatId, messages);
         showMessages(messages, account);
         if (conv)
@@ -5742,20 +5751,48 @@ static void showPortion(TdAccountData &account, std::shared_ptr<Redraw> redraw)
         return;
     }
     account.pendingMessages.takeReadyMessages(redraw->chatId, PORTION_MESSAGES, messages);
-    showMessages(messages, account);
-    if (messages.size() < PORTION_MESSAGES) {
+    if (!messages.empty()) {
+        // At the end of what is written, with how many are left
+        stopProgress(conv);
+        showMessages(messages, account);
+    }
+    size_t left = account.pendingMessages.countRedrawnMessages(redraw->chatId);
+    if (!left) {
         redrawDone(account, *redraw);
         return;
     }
-    // Before the rest, which then goes on below, out of the way
+    startProgress(conv, escapeForDisplay(formatMessage(_("Showing {} messages"), left)), false);
+    // Before the rest, which then goes on below, out of the way: again, if what is there by now was
+    // too little for it to be at the top, and so the tab still follows its end
     MessageId scrolledTo = getScrolledTo(*redraw);
-    if (!redraw->scrolled && scrolledTo.valid() && findMessageMarks(conv, scrolledTo).start) {
+    if (!messages.empty() && scrolledTo.valid() && findMessageMarks(conv, scrolledTo).start &&
+        (!redraw->scrolled || followsEnd(conv)))
+    {
         redraw->scrolled = true;
-        scrollToMessageLater(conv, scrolledTo);
+        scrollToMessageLater(conv, scrolledTo, true);
     }
     // Of the priority the tab is scrolled with, below drawing it
-    g_timeout_add_full(G_PRIORITY_LOW, PORTION_PAUSE_MS, showNextPortion,
+    g_timeout_add_full(G_PRIORITY_LOW, messages.empty() ? WAITING_PAUSE_MS : PORTION_PAUSE_MS, showNextPortion,
                        new NextPortion{account, account.lifetime, redraw}, nullptr);
+}
+
+void endFilling(std::vector<IncomingMessage> &messages, TdAccountData &account)
+{
+    for (IncomingMessage &message: messages)
+        if (message.message && isRedrawn(message) &&
+            !findMessageConversation(account, getChatId(*message.message)))
+        {
+            unrefLoggedImages(message);
+            message.message.reset();
+        }
+    // Those only being fetched yet, too
+    for (GList *item = purple_get_conversations(); item; item = item->next) {
+        PurpleConversation *conv = static_cast<PurpleConversation *>(item->data);
+        if (purple_conversation_get_account(conv) == account.purpleAccount) {
+            stopProgress(conv);
+            purple_conversation_set_data(conv, FILLING_KEY, nullptr);
+        }
+    }
 }
 
 // Empties the tab and has the messages shown in it, oldest first, ahead of any that came meanwhile;
