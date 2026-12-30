@@ -52,6 +52,9 @@ int makeShrunkPicture(const std::string &data, int size);
 // A JPEG of the picture, for a file sent, at most the size either way and as small as Telegram
 // takes, into the file named; false, and nothing made, without Pidgin's GdkPixbuf
 bool canMakeJpegThumbnail();
+// Whether GdkPixbuf, which shows pictures in Pidgin, decodes this one with no error; true where it is not
+// there to ask
+bool decodesPicture(const std::string &content);
 bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::string &jpeg, int &width, int &height);
 // The map in the file with a pin at its middle, put into the image store and written nowhere, as
 // nothing would delete it with TDLib's; its id there, or 0 without Pidgin, or if it cannot be read

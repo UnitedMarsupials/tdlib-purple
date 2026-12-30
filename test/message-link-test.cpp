@@ -2302,6 +2302,51 @@ TEST_F(MessageLinkTest, ReplacedWhileFetched)
     tgl.verifyRequest(getMessage(chatIds[0], messageId));
 }
 
+// A picture is told by its content, and that all of it is there
+TEST_F(MessageLinkTest, PictureWhole)
+{
+    // A start, a quantization table, a frame, and a scan with a zero after a 0xFF of its own, a restart
+    // marker and then the end
+    const std::string jpeg("\xFF\xD8" "\xFF\xDB\x00\x03\x01" "\xFF\xFF\xC0\x00\x04\x08\x00"
+                           "\xFF\xDA\x00\x03\x01" "\x12\xFF\x00\x34\xFF\xD0\x56" "\xFF\xD9", 28);
+    EXPECT_TRUE(isWholePicture(jpeg));
+    EXPECT_TRUE(isWholePicture(jpeg + "more"));
+    for (size_t length = 0; length < jpeg.size(); length++)
+        EXPECT_FALSE(isWholePicture(jpeg.substr(0, length))) << length;
+    // The end right after the start, and a part said to be shorter than its own length
+    EXPECT_FALSE(isWholePicture(std::string("\xFF\xD8\xFF\xD9", 4)));
+    EXPECT_FALSE(isWholePicture(std::string("\xFF\xD8\xFF\xDB\x00\x01\xFF\xD9", 8)));
+
+    gchar *data = nullptr;
+    gsize  size = 0;
+    ASSERT_TRUE(g_file_get_contents((std::string(TEST_SOURCE_DIR) + "/test.webp").c_str(), &data, &size, nullptr));
+    const std::string webp(data, size);
+    g_free(data);
+    EXPECT_TRUE(isWholePicture(webp));
+    EXPECT_FALSE(isWholePicture(webp.substr(0, size / 2)));
+    EXPECT_FALSE(isWholePicture("<html><body>Not found</body></html>"));
+}
+
+// A contact's picture that is none is not given to Pidgin, and one that comes later is
+TEST_F(MessageLinkTest, ProfilePhotoNotPicture)
+{
+    const std::string iconPath = std::string(TEST_SOURCE_DIR) + "/test.webp";
+    loginWithOneContact();
+    auto update = standardUpdateUser(0);
+    update->user_->profile_photo_ = makeProfilePhoto(700, ::makeFile(41, 1000, __FILE__), ::makeFile(42, 100000));
+    tgl.update(std::move(update));
+    prpl.verifyNoEvents();
+
+    update = standardUpdateUser(0);
+    update->user_->profile_photo_ = makeProfilePhoto(701, ::makeFile(43, 1000, iconPath), ::makeFile(44, 100000));
+    tgl.update(std::move(update));
+    gchar *data = nullptr;
+    gsize  size = 0;
+    ASSERT_TRUE(g_file_get_contents(iconPath.c_str(), &data, &size, nullptr));
+    prpl.verifyEvents(SetUserPhotoEvent(account, purpleUserName(0), data, size));
+    g_free(data);
+}
+
 // A contact's information shows their picture, small, linked to it at its full size, and links to
 // their earlier ones; each is fetched when clicked, unless TDLib has it
 TEST_F(MessageLinkTest, ProfilePhotos)

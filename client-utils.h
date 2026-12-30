@@ -27,6 +27,8 @@ std::string         getDisplayedError(const td::td_api::object_ptr<td::td_api::O
 PurpleRequestField *addStringField(PurpleRequestFieldGroup *group, const char *id, const char *label,
                                    const char *value = nullptr, bool masked = false);
 // A photo's file, for libpurple to keep as a buddy's or chat's icon; null if it cannot be read, logged
+// The file of a contact's or a group's picture, as it is; null if it cannot be read, or is no picture, or
+// only a part of one
 gchar *readPhoto(const std::string &path, const std::string &whose, gsize &size);
 // Why a name is not of one user, as getUsersByPurpleName found: none, or several
 std::string getUserLookupError(const std::vector<const td::td_api::user *> &users, const std::string &name);

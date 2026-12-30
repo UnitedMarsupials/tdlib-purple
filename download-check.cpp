@@ -175,6 +175,63 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
     return result;
 }
 
+// From marker to marker, over the length each part gives, or, of what is encoded, to the next marker in
+// it, up to the end's
+static bool isWholeJpeg(const std::string &content)
+{
+    enum { START = 0xD8, END = 0xD9, SCAN = 0xDA, TEMPORARY = 0x01, FIRST_RESTART = 0xD0, LAST_RESTART = 0xD7 };
+    auto   byteAt = [&content](size_t at) { return static_cast<unsigned char>(content[at]); };
+    size_t size   = content.size();
+    bool   scan   = false; // had one
+    if ((size < 3) || (byteAt(0) != 0xFF) || (byteAt(1) != START))
+        return false;
+    for (size_t at = 2; at + 1 < size;) {
+        if (byteAt(at) != 0xFF)
+            return false;
+        unsigned char marker = byteAt(at + 1);
+        // Any number of them may precede a marker
+        if (marker == 0xFF) {
+            at++;
+            continue;
+        }
+        if (marker == END)
+            return scan;
+        at += 2;
+        if ((marker == TEMPORARY) || ((marker >= FIRST_RESTART) && (marker <= LAST_RESTART)))
+            continue;
+        if (at + 2 > size)
+            return false;
+        size_t length = byteAt(at) * 256U + byteAt(at + 1);
+        if (length < 2)
+            return false;
+        at += length;
+        if (marker != SCAN)
+            continue;
+        scan = true;
+        // One that is data, not a marker, is followed by a zero
+        while ((at + 1 < size) && ((byteAt(at) != 0xFF) || (byteAt(at + 1) == 0) ||
+                                   ((byteAt(at + 1) >= FIRST_RESTART) && (byteAt(at + 1) <= LAST_RESTART))))
+            at++;
+    }
+    return false;
+}
+
+static bool isWholeWebp(const std::string &content)
+{
+    enum { HEADER = 8 }; // "RIFF" and the length of the rest, least significant byte first
+    if ((content.size() < HEADER + 4) || content.compare(0, 4, "RIFF") || content.compare(HEADER, 4, "WEBP"))
+        return false;
+    uint64_t length = 0;
+    for (size_t at = HEADER; at-- > 4;)
+        length = length * 256 + static_cast<unsigned char>(content[at]);
+    return length <= content.size() - HEADER;
+}
+
+bool isWholePicture(const std::string &content)
+{
+    return isWholeJpeg(content) || isWholeWebp(content);
+}
+
 std::string checkFileName(const std::string &name, const std::string &statedType)
 {
     std::string stated    = getKnownType(statedType);
