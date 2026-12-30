@@ -46,6 +46,10 @@ bool                keepsDeletedMessages(PurpleAccount *account, PurpleBlistNode
 // to TDLib's cache: as the conversation's entry says, or else as the account does
 bool                logsMedia(PurpleAccount *account, PurpleBlistNode *node);
 void                setLogsMedia(PurpleBlistNode *node, bool keep);
+// Whether the conversation's tab is filled a few messages at a time, or with fewer all at once:
+// chosen the same way
+bool                fillsInPortions(PurpleAccount *account, PurpleBlistNode *node);
+void                setFillsInPortions(PurpleBlistNode *node, bool portions);
 // A message's pictures as comments that name them, by their ids in the image store and the files
 // in TDLib's cache they were read from, which Pidgin's log saves no copies of; and back, for the
 // tab, which it is written into after it is logged

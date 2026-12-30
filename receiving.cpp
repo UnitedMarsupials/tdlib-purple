@@ -5339,12 +5339,12 @@ static unsigned getWindowLines(PurpleConversation *conv)
     return ((limit != std::numeric_limits<unsigned>::max()) && countTabLines(conv)) ? limit / 2 : 0;
 }
 
-// Written into a tab at once, at most, the earliest of the messages found; the tab then stops
-// short of the rest, which are shown as it is scrolled down to its end, so many at a time. Pidgin
-// takes the longer the more its tab holds, for each message written.
-enum { WINDOW_MESSAGES = 200, LATER_BATCH = 50 };
-// Of those, written before Pidgin goes on with whatever else it has to do, and what it is given for
-// that: pictures take it long to read
+// Written into a tab filled anew, at most, the earliest of the messages found: fewer, if all at once.
+// The tab then stops short of the rest, which are shown as it is scrolled down to its end, so many
+// at a time. Pidgin takes the longer the more its tab holds, for each message written.
+enum { WINDOW_MESSAGES = 200, AT_ONCE_MESSAGES = 60, LATER_BATCH = 50 };
+// In portions, unless set otherwise: written before Pidgin goes on with whatever else it has to do,
+// and what it is given for that; pictures take it long to read
 enum { PORTION_MESSAGES = 5, PORTION_PAUSE_MS = 10 };
 // Set for a conversation while its messages are being written
 static const char FILLING_KEY[] = "tdlib-filling";
@@ -5769,8 +5769,11 @@ static void redrawShow(TdAccountData &account, std::shared_ptr<Redraw> shared)
     // The earliest of them only, the rest shown later, if there are too many to write at once: also
     // where Pidgin keeps all lines, as long as a tab's can be counted, as it can then stop short
     bool stopsShort = redraw.latest.valid();
-    if (conv && countTabLines(conv) && (redraw.messages.size() > WINDOW_MESSAGES)) {
-        redraw.messages.erase(redraw.messages.begin(), redraw.messages.end() - WINDOW_MESSAGES);
+    bool inPortions = !chat || fillsInPortions(account.purpleAccount, findChatBlistNode(account, *chat));
+    // One that is filled up as it fits stays at its end: that is not to be cut off
+    size_t most = (inPortions || (redraw.mode == RedrawMode::Filling)) ? WINDOW_MESSAGES : AT_ONCE_MESSAGES;
+    if (conv && countTabLines(conv) && (redraw.messages.size() > most)) {
+        redraw.messages.erase(redraw.messages.begin(), redraw.messages.end() - most);
         stopsShort = true;
     }
     if (conv) {
@@ -5805,7 +5808,7 @@ static void redrawShow(TdAccountData &account, std::shared_ptr<Redraw> shared)
             }
         queueLinesSince(0);
     }
-    if (conv && (redraw.messages.size() > PORTION_MESSAGES)) {
+    if (conv && inPortions && (redraw.messages.size() > PORTION_MESSAGES)) {
         purple_conversation_set_data(conv, FILLING_KEY, conv);
         showPortion(account, shared);
     } else

@@ -274,6 +274,23 @@ static PurpleMenuAction *makeLogMediaAction(PurpleBlistNode *node, PurpleAccount
                                   PURPLE_CALLBACK(toggleLogMedia), nullptr, nullptr);
 }
 
+static void toggleFillInPortions(PurpleBlistNode *node, gpointer)
+{
+    PurpleAccount *account = getBlistNodeAccount(node);
+    setFillsInPortions(node, !fillsInPortions(account, node));
+}
+
+static PurpleMenuAction *makeFillAction(PurpleBlistNode *node, PurpleAccount *account)
+{
+    // What picking it does, there being no check items here
+    return purple_menu_action_new(fillsInPortions(account, node) ?
+                                  // TRANSLATOR: Contact and conversation menu item, while the conversation's tab, when opened, is filled a few messages at a time, up to 200, Pidgin answering meanwhile. It has up to 60 written at once from the next time on, which is over sooner, but Pidgin stands still for it.
+                                  _("Fill the tab at once, with fewer messages") :
+                                  // TRANSLATOR: Contact and conversation menu item, while the conversation's tab, when opened, has up to 60 messages written at once. It has up to 200 written a few at a time from the next time on, Pidgin answering meanwhile.
+                                  _("Fill the tab a few messages at a time"),
+                                  PURPLE_CALLBACK(toggleFillInPortions), nullptr, nullptr);
+}
+
 static PurpleMenuAction *makeDeletedMessagesAction(PurpleBlistNode *node, PurpleAccount *account)
 {
     // What picking it does, there being no check items here
@@ -473,6 +490,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, makeWipeOthersAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_chat_get_account(chat)));
+        menu = g_list_append(menu, makeFillAction(node, purple_chat_get_account(chat)));
         addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
@@ -491,6 +509,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
         menu = g_list_append(menu, makeWipeOthersAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        menu = g_list_append(menu, makeFillAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         addPollAction(menu, node);
         addInfoAction(menu, node);
         addReportAction(menu, node);
@@ -2361,6 +2380,11 @@ static void tgprpl_init (PurplePlugin *)
     // TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.
     opt = purple_account_option_bool_new(_("Wipe others' deleted messages from the log"),
                                          AccountOptions::WipeOthersDeleted, AccountOptions::WipeOthersDeletedDefault);
+    addOption(opt);
+
+    // TRANSLATOR: Account settings, key (boolean). Of a conversation's tab as it is opened, in Pidgin: on, it answers while the messages come; off, it stands still till all are there, but they are fewer.
+    opt = purple_account_option_bool_new(_("Fill a tab a few messages at a time, up to 200, not up to 60 at once (each conversation can override this)"),
+                                         AccountOptions::FillInPortions, AccountOptions::FillInPortionsDefault);
     addOption(opt);
 
     // TRANSLATOR: Account settings, key (boolean)

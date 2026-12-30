@@ -57,6 +57,8 @@ namespace AccountOptions {
     constexpr gboolean    WipeOthersDeletedDefault   = FALSE;
     constexpr const char *LogMedia                   = "log-media";
     constexpr gboolean    LogMediaDefault            = FALSE;
+    constexpr const char *FillInPortions             = "fill-in-portions";
+    constexpr gboolean    FillInPortionsDefault      = TRUE;
     constexpr const char *ShowUnjoinedChats          = "show-unjoined-chats";
     constexpr gboolean    ShowUnjoinedChatsDefault   = FALSE;
     constexpr const char *FoldCustomEmoji            = "fold-custom-emoji";

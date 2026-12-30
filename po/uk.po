@@ -3064,6 +3064,14 @@ msgstr "Не зберігати зображення в журналі"
 msgid "Keep pictures in the log"
 msgstr "Зберігати зображення в журналі"
 
+#. TRANSLATOR: Contact and conversation menu item, while the conversation's tab, when opened, is filled a few messages at a time, up to 200, Pidgin answering meanwhile. It has up to 60 written at once from the next time on, which is over sooner, but Pidgin stands still for it.
+msgid "Fill the tab at once, with fewer messages"
+msgstr "Заповнювати вкладку за один раз, з меншою кількістю повідомлень"
+
+#. TRANSLATOR: Contact and conversation menu item, while the conversation's tab, when opened, has up to 60 messages written at once. It has up to 200 written a few at a time from the next time on, Pidgin answering meanwhile.
+msgid "Fill the tab a few messages at a time"
+msgstr "Заповнювати вкладку по кілька повідомлень"
+
 #. TRANSLATOR: Contact and conversation menu item, while deleted messages stay in the conversation window, struck out. It has them removed from now on.
 #: ../tdlib-purple.cpp:282
 msgid "Remove deleted messages"
@@ -3441,6 +3449,14 @@ msgstr "Усе одно показувати повідомлення, що са
 #: ../tdlib-purple.cpp:2321
 msgid "Strike out deleted messages in Pidgin, rather than remove them"
 msgstr "Перекреслювати видалені повідомлення в Pidgin, а не прибирати їх"
+
+#. TRANSLATOR: Account settings, key (boolean). Of a conversation's tab as it is opened, in Pidgin: on, it answers while the messages come; off, it stands still till all are there, but they are fewer.
+msgid ""
+"Fill a tab a few messages at a time, up to 200, not up to 60 at once (each "
+"conversation can override this)"
+msgstr ""
+"Заповнювати вкладку по кілька повідомлень, до 200, а не до 60 за один раз "
+"(кожна розмова може змінити це)"
 
 #. TRANSLATOR: Account settings, key (boolean)
 #: ../tdlib-purple.cpp:2336

@@ -981,6 +981,41 @@ TEST_F(MessageEditTest, QueueTakenInPortions)
     EXPECT_TRUE(queue.isChatReady(chatId));
 }
 
+// As the account has it, a few at a time unless changed, but for a conversation that chose otherwise
+TEST_F(MessageEditTest, FillingChosenPerConversation)
+{
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    PurpleBlistNode *node = PURPLE_BLIST_NODE(buddy);
+
+    EXPECT_TRUE(fillsInPortions(account, node));
+    purple_account_set_bool(account, "fill-in-portions", FALSE);
+    EXPECT_FALSE(fillsInPortions(account, node));
+    EXPECT_FALSE(fillsInPortions(account, nullptr));
+
+    auto pick = [this, node](const char *label) {
+        GList *actions = pluginInfo().blist_node_menu(node);
+        bool   found   = false;
+        for (GList *entry = actions; entry; entry = entry->next) {
+            auto *action = static_cast<PurpleMenuAction *>(entry->data);
+            if (action && !g_strcmp0(action->label, label)) {
+                found = true;
+                reinterpret_cast<void (*)(PurpleBlistNode *, gpointer)>(action->callback)(node, action->data);
+            }
+        }
+        g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+        return found;
+    };
+    EXPECT_TRUE(pick("Fill the tab a few messages at a time"));
+    EXPECT_STREQ("portions", purple_blist_node_get_string(node, "tdlib-fill-tab"));
+    EXPECT_TRUE(fillsInPortions(account, node));
+    purple_account_set_bool(account, "fill-in-portions", TRUE);
+    EXPECT_TRUE(pick("Fill the tab at once, with fewer messages"));
+    EXPECT_FALSE(fillsInPortions(account, node));
+    EXPECT_TRUE(fillsInPortions(account, nullptr));
+}
+
 // A line's pictures are read only once it is known to be shown
 TEST_F(MessageEditTest, LoggedPicturesLoadedWhenAsked)
 {
