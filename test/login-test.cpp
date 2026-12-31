@@ -570,8 +570,8 @@ TEST_F(LoginTest, IncomingGroupChatMessageAtLoginWhileChatListStillNull)
         },
         make_object<users>(), make_object<chats>(),
         {
+            // Its entry stays, and the conversation has its title from that
             std::make_unique<ServGotJoinedChatEvent>(connection, purpleChatId, groupChatPurpleName, groupChatTitle),
-            std::make_unique<ConvSetTitleEvent>(groupChatPurpleName, groupChatTitle),
             std::make_unique<ServGotChatEvent>(connection, purpleChatId, purpleUserName(0),
                              "text", PURPLE_MESSAGE_RECV, date)
         },
