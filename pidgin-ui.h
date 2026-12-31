@@ -297,6 +297,16 @@ struct MenuItem {
     bool                   copiesFile = false; // the message's, which a link to it has on top already
 };
 
+// Whether Pidgin's own menus show plugins' items given such data as check items, with a tooltip; they
+// have no such items by themselves
+struct CheckItem {
+    bool        checked;
+    std::string tooltip;
+};
+bool             showsCheckItems();
+const CheckItem *getCheckItem(bool checked, const char *tooltip);
+const CheckItem *findCheckItem(gconstpointer data);
+
 // Asked for the items of ours in the menu of a window's tabs, as it opens on the conversation's tab
 using TabMenuHandler = std::vector<MenuItem> (*)(PurpleConversation *conv);
 void setTabMenuHandler(TabMenuHandler handler);

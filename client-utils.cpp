@@ -6,6 +6,7 @@
 #include "config.h"
 #include "format.h"
 #include "receiving.h"
+#include "pidgin-ui.h"
 #include "file-transfer.h"
 #include <gmodule.h>
 #include <string.h>
@@ -254,6 +255,13 @@ PurpleBlistNode *findChatBlistNode(const TdAccountData &account, const td::td_ap
     return purpleChat ? PURPLE_BLIST_NODE(purpleChat) : nullptr;
 }
 
+PurpleMenuAction *makeCheckAction(const char *label, bool checked, const char *tooltip, PurpleCallback callback)
+{
+    std::string marked = showsCheckItems() ? label : std::string(checked ? "[x] " : "[ ] ") + label;
+    return purple_menu_action_new(marked.c_str(), callback,
+                                  const_cast<CheckItem *>(getCheckItem(checked, tooltip)), nullptr);
+}
+
 static const char DELETED_MESSAGES_SETTING[] = "tdlib-deleted-messages";
 
 // What a buddy or chat chose for itself, if it did: whether its setting is the value saying yes
@@ -285,6 +293,9 @@ static const char WIPE_ELSEWHERE_SETTING[] = "tdlib-wipe-deleted-elsewhere";
 
 bool wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own)
 {
+    // Kept in the tab, struck out, they are kept in the log it is filled from as well
+    if (keepsDeletedMessages(account, node))
+        return false;
     bool wipe;
     if (getNodeChoice(node, own ? WIPE_OWN_SETTING : WIPE_OTHERS_SETTING, "wipe", wipe))
         return wipe;

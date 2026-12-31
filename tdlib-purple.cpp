@@ -248,13 +248,14 @@ static void toggleDownloadMedia(PurpleBlistNode *node, gpointer)
 
 static PurpleMenuAction *makeDownloadMediaAction(PurpleBlistNode *node, PurpleAccount *account)
 {
-    // What picking it does, there being no check items here
-    return purple_menu_action_new(downloadsMedia(account, node) ?
-                                  // TRANSLATOR: Contact and conversation menu item, while pictures in the conversation are downloaded as they come. It has them shown as blurred stand-ins instead, downloaded only when asked for.
-                                  _("Stop downloading media automatically") :
-                                  // TRANSLATOR: Contact and conversation menu item, while pictures in the conversation are shown as blurred stand-ins. It has them downloaded as they come, those on screen at once.
-                                  _("Download media automatically"),
-                                  PURPLE_CALLBACK(toggleDownloadMedia), nullptr, nullptr);
+    bool download = downloadsMedia(account, node);
+    // TRANSLATOR: Account settings, key (boolean), and contact and conversation menu item, with a check box. Unticked, pictures in the conversation are shown as blurred stand-ins, downloaded only when asked for.
+    return makeCheckAction(_("Download media automatically"), download, download ?
+        // TRANSLATOR: Tooltip of that menu item while its box is checked.
+        _("Uncheck to see blurred stand-ins, and download only the pictures you ask for") :
+        // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+        _("Check to download pictures as they come"),
+        PURPLE_CALLBACK(toggleDownloadMedia));
 }
 
 static void toggleLogMedia(PurpleBlistNode *node, gpointer)
@@ -265,13 +266,14 @@ static void toggleLogMedia(PurpleBlistNode *node, gpointer)
 
 static PurpleMenuAction *makeLogMediaAction(PurpleBlistNode *node, PurpleAccount *account)
 {
-    // What picking it does, there being no check items here
-    return purple_menu_action_new(logsMedia(account, node) ?
-                                  // TRANSLATOR: Contact and conversation menu item, while pictures shown are copied beside Pidgin's log. It has them left to Telegram's cache from now on, the log naming them only.
-                                  _("Leave pictures out of the log") :
-                                  // TRANSLATOR: Contact and conversation menu item, while pictures are left out of Pidgin's log. It has them copied beside the log from now on, kept should Telegram's cache let go of them.
-                                  _("Keep pictures in the log"),
-                                  PURPLE_CALLBACK(toggleLogMedia), nullptr, nullptr);
+    bool keep = logsMedia(account, node);
+    // TRANSLATOR: Account settings, key (boolean), and contact and conversation menu item, with a check box. Pictures shown are copied beside Pidgin's log, kept should Telegram's cache let go of them; unticked, the log names them only.
+    return makeCheckAction(_("Keep pictures in the log"), keep, keep ?
+        // TRANSLATOR: Tooltip of that menu item while its box is checked.
+        _("Uncheck to leave pictures to Telegram's cache, the log only naming them") :
+        // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+        _("Check to copy pictures beside the log, to stay there even if Telegram's cache lets go of them"),
+        PURPLE_CALLBACK(toggleLogMedia));
 }
 
 static void toggleFillInPortions(PurpleBlistNode *node, gpointer)
@@ -282,24 +284,14 @@ static void toggleFillInPortions(PurpleBlistNode *node, gpointer)
 
 static PurpleMenuAction *makeFillAction(PurpleBlistNode *node, PurpleAccount *account)
 {
-    // What picking it does, there being no check items here
-    return purple_menu_action_new(fillsInPortions(account, node) ?
-                                  // TRANSLATOR: Contact and conversation menu item, while the conversation's tab, when opened, is filled a few messages at a time, up to 200, Pidgin answering meanwhile. It has up to 60 written at once from the next time on, which is over sooner, but Pidgin stands still for it.
-                                  _("Fill the tab at once, with fewer messages") :
-                                  // TRANSLATOR: Contact and conversation menu item, while the conversation's tab, when opened, has up to 60 messages written at once. It has up to 200 written a few at a time from the next time on, Pidgin answering meanwhile.
-                                  _("Fill the tab a few messages at a time"),
-                                  PURPLE_CALLBACK(toggleFillInPortions), nullptr, nullptr);
-}
-
-static PurpleMenuAction *makeDeletedMessagesAction(PurpleBlistNode *node, PurpleAccount *account)
-{
-    // What picking it does, there being no check items here
-    return purple_menu_action_new(keepsDeletedMessages(account, node) ?
-                                  // TRANSLATOR: Contact and conversation menu item, while deleted messages stay in the conversation window, struck out. It has them removed from now on.
-                                  _("Remove deleted messages") :
-                                  // TRANSLATOR: Contact and conversation menu item, while deleted messages are removed from the conversation window. It has them stay, struck out, from now on.
-                                  _("Keep deleted messages, struck out"),
-                                  PURPLE_CALLBACK(toggleDeletedMessages), nullptr, nullptr);
+    bool portions = fillsInPortions(account, node);
+    // TRANSLATOR: Contact and conversation menu item, with a check box. The conversation's tab, when opened, has up to 200 messages written a few at a time, Pidgin answering meanwhile; unticked, up to 60 at once, which is over sooner, but Pidgin stands still for it.
+    return makeCheckAction(_("Fill the tab a few messages at a time"), portions, portions ?
+        // TRANSLATOR: Tooltip of that menu item while its box is checked.
+        _("Uncheck to write up to 60 messages at once: over sooner, but Pidgin stands still for it") :
+        // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+        _("Check to write up to 200 messages, a few at a time, Pidgin answering meanwhile"),
+        PURPLE_CALLBACK(toggleFillInPortions));
 }
 
 static void toggleWipeOwn(PurpleBlistNode *node, gpointer)
@@ -317,38 +309,46 @@ static void toggleWipeOthers(PurpleBlistNode *node, gpointer)
     setWipesDeletedMessages(node, false, !wipesDeletedMessages(getBlistNodeAccount(node), node, false));
 }
 
-static PurpleMenuAction *makeWipeOwnAction(PurpleBlistNode *node, PurpleAccount *account)
+// What becomes of messages deleted: where they are removed, whether from the log as well, and, for our
+// own, whether so if deleted elsewhere. Where they are kept, there is nothing to choose of the log.
+static GList *addDeletedMessagesActions(GList *menu, PurpleBlistNode *node, PurpleAccount *account)
 {
-    return purple_menu_action_new(wipesDeletedMessages(account, node, true) ?
-                                  // TRANSLATOR: Contact and conversation menu item, while our messages deleted in the conversation are overwritten with blanks in Pidgin's log. It has them kept there from now on.
-                                  _("Keep my deleted messages in the log") :
-                                  // TRANSLATOR: Contact and conversation menu item, while our messages deleted in the conversation stay in Pidgin's log. It has them overwritten with blanks there from now on.
-                                  _("Wipe my deleted messages from the log"),
-                                  PURPLE_CALLBACK(toggleWipeOwn), nullptr, nullptr);
-}
-
-// For our messages, wiped or not, and, where they are, whether so if deleted elsewhere
-static GList *addWipeOwnActions(GList *menu, PurpleBlistNode *node, PurpleAccount *account)
-{
-    menu = g_list_append(menu, makeWipeOwnAction(node, account));
-    if (!wipesDeletedMessages(account, node, true))
+    bool remove = !keepsDeletedMessages(account, node);
+    // TRANSLATOR: Contact and conversation menu item, with a check box. Deleted messages are removed from the conversation window; not checked, they stay there, struck out, and in Pidgin's log.
+    menu = g_list_append(menu, makeCheckAction(_("Remove deleted messages"), remove, remove ?
+        // TRANSLATOR: Tooltip of that menu item while its box is checked.
+        _("Uncheck to cross out deleted messages, instead of removing them from the tab") :
+        // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+        _("Check to have deleted messages really removed from the tab"),
+        PURPLE_CALLBACK(toggleDeletedMessages)));
+    if (!remove)
         return menu;
-    return g_list_append(menu, purple_menu_action_new(wipesDeletedElsewhere(account, node) ?
-                                  // TRANSLATOR: Contact and conversation menu item, while our messages deleted on another device are overwritten with blanks in Pidgin's log, as those deleted in Pidgin are. It has them kept there from now on.
-                                  _("Keep mine in the log if deleted on another device") :
-                                  // TRANSLATOR: Account settings, key (boolean), and contact and conversation menu item, picked to turn it on. Follows "Wipe my deleted messages from the log": off, only those deleted in Pidgin are, not those deleted on the phone, say.
-                                  _("Wipe mine also when deleted on another device"),
-                                  PURPLE_CALLBACK(toggleWipeElsewhere), nullptr, nullptr));
-}
-
-static PurpleMenuAction *makeWipeOthersAction(PurpleBlistNode *node, PurpleAccount *account)
-{
-    return purple_menu_action_new(wipesDeletedMessages(account, node, false) ?
-                                  // TRANSLATOR: Contact and conversation menu item, while others' messages deleted in the conversation are overwritten with blanks in Pidgin's log. It has them kept there from now on.
-                                  _("Keep others' deleted messages in the log") :
-                                  // TRANSLATOR: Contact and conversation menu item, while others' messages deleted in the conversation stay in Pidgin's log. It has them overwritten with blanks there from now on.
-                                  _("Wipe others' deleted messages from the log"),
-                                  PURPLE_CALLBACK(toggleWipeOthers), nullptr, nullptr);
+    bool wipeOwn = wipesDeletedMessages(account, node, true);
+    // TRANSLATOR: Contact and conversation menu item, with a check box, shown while "Remove deleted messages" is checked. Their text is overwritten with blanks in Pidgin's log.
+    menu = g_list_append(menu, makeCheckAction(_("Wipe my deleted messages from the log"), wipeOwn, wipeOwn ?
+        // TRANSLATOR: Tooltip of that menu item while its box is checked.
+        _("Uncheck to keep the text of your deleted messages in Pidgin's log") :
+        // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+        _("Check to have the text of your deleted messages blanked in Pidgin's log"),
+        PURPLE_CALLBACK(toggleWipeOwn)));
+    if (wipeOwn) {
+        bool elsewhere = wipesDeletedElsewhere(account, node);
+        // TRANSLATOR: Account settings, key (boolean), and contact and conversation menu item, with a check box. Follows "Wipe my deleted messages from the log": off, only those deleted in Pidgin are, not those deleted on the phone, say.
+        menu = g_list_append(menu, makeCheckAction(_("Wipe mine also when deleted on another device"), elsewhere, elsewhere ?
+            // TRANSLATOR: Tooltip of that menu item while its box is checked.
+            _("Uncheck to blank only those you delete in Pidgin, not those you delete on the phone") :
+            // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+            _("Check to blank those you delete on the phone as well"),
+            PURPLE_CALLBACK(toggleWipeElsewhere)));
+    }
+    bool wipeOthers = wipesDeletedMessages(account, node, false);
+    // TRANSLATOR: Contact and conversation menu item, with a check box, shown while "Remove deleted messages" is checked. Their text is overwritten with blanks in Pidgin's log.
+    return g_list_append(menu, makeCheckAction(_("Wipe others' deleted messages from the log"), wipeOthers, wipeOthers ?
+        // TRANSLATOR: Tooltip of that menu item while its box is checked.
+        _("Uncheck to keep the text of others' deleted messages in Pidgin's log") :
+        // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+        _("Check to have the text of others' deleted messages blanked in Pidgin's log"),
+        PURPLE_CALLBACK(toggleWipeOthers)));
 }
 
 // A chat names its members, and the senders of its messages, by user id, idNNN, so that two of one
@@ -485,9 +485,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
                                         nullptr, nullptr);
         menu = g_list_append(menu, action);
 
-        menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_chat_get_account(chat)));
-        menu = addWipeOwnActions(menu, node, purple_chat_get_account(chat));
-        menu = g_list_append(menu, makeWipeOthersAction(node, purple_chat_get_account(chat)));
+        menu = addDeletedMessagesActions(menu, node, purple_chat_get_account(chat));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_chat_get_account(chat)));
         menu = g_list_append(menu, makeFillAction(node, purple_chat_get_account(chat)));
@@ -504,9 +502,7 @@ static GList* tgprpl_blist_node_menu (PurpleBlistNode *node)
                                         nullptr, nullptr);
         menu = g_list_append(menu, action);
 
-        menu = g_list_append(menu, makeDeletedMessagesAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
-        menu = addWipeOwnActions(menu, node, purple_buddy_get_account(PURPLE_BUDDY(node)));
-        menu = g_list_append(menu, makeWipeOthersAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
+        menu = addDeletedMessagesActions(menu, node, purple_buddy_get_account(PURPLE_BUDDY(node)));
         menu = g_list_append(menu, makeDownloadMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeLogMediaAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
         menu = g_list_append(menu, makeFillAction(node, purple_buddy_get_account(PURPLE_BUDDY(node))));
@@ -1724,6 +1720,11 @@ static void addNodeMenuItems(std::vector<MenuItem> &items, GList *menu, PurpleCo
         MenuItem                 item;
         std::vector<std::string> path = labels;
         item.label = action->label;
+        if (const CheckItem *state = showsCheckItems() ? findCheckItem(action->data) : nullptr) {
+            item.checkable = true;
+            item.checked   = state->checked;
+            item.tooltip   = state->tooltip;
+        }
         path.push_back(item.label);
         if (action->children)
             addNodeMenuItems(item.submenu, action->children, conv, path);
@@ -2371,7 +2372,7 @@ static void tgprpl_init (PurplePlugin *)
     addOption(opt);
 
     // TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.
-    opt = purple_account_option_bool_new(_("Wipe my deleted messages from the log"),
+    opt = purple_account_option_bool_new(_("Wipe my deleted messages from the log, unless they are struck out"),
                                          AccountOptions::WipeOwnDeleted, AccountOptions::WipeOwnDeletedDefault);
     addOption(opt);
 
@@ -2381,7 +2382,7 @@ static void tgprpl_init (PurplePlugin *)
     addOption(opt);
 
     // TRANSLATOR: Account settings, key (boolean). Their text is overwritten with blanks in Pidgin's log once Telegram says they are deleted.
-    opt = purple_account_option_bool_new(_("Wipe others' deleted messages from the log"),
+    opt = purple_account_option_bool_new(_("Wipe others' deleted messages from the log, unless they are struck out"),
                                          AccountOptions::WipeOthersDeleted, AccountOptions::WipeOthersDeletedDefault);
     addOption(opt);
 

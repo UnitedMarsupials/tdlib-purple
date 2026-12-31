@@ -206,6 +206,11 @@ static void soundsPicked(PurpleBlistNode *node, gpointer data)
     }
 }
 
+static void soundsToggled(PurpleBlistNode *node, gpointer)
+{
+    soundsPicked(node, GINT_TO_POINTER(purple_blist_node_get_bool(node, "gtk-mute-sound") ? SOUNDS_ON : SOUNDS_OFF));
+}
+
 // In a group's menu: its sounds turned off or on, as Pidgin's own switch does, and once so, handed
 // back to Telegram's setting
 static void extendedMenu(PurpleBlistNode *node, GList **menu, gpointer)
@@ -213,14 +218,13 @@ static void extendedMenu(PurpleBlistNode *node, GList **menu, gpointer)
     if (!PURPLE_BLIST_NODE_IS_CHAT(node) || !isOurs(purple_chat_get_account(PURPLE_CHAT(node))))
         return;
     bool muted = purple_blist_node_get_bool(node, "gtk-mute-sound");
-    if (muted)
-        // TRANSLATOR: Group menu item, turning on Pidgin's sounds for its messages, which are off
-        *menu = g_list_append(*menu, purple_menu_action_new(_("Sounds on"), PURPLE_CALLBACK(soundsPicked),
-                                                            GINT_TO_POINTER(SOUNDS_ON), nullptr));
-    else
-        // TRANSLATOR: Group menu item, turning off Pidgin's sounds for its messages
-        *menu = g_list_append(*menu, purple_menu_action_new(_("Sounds off"), PURPLE_CALLBACK(soundsPicked),
-                                                            GINT_TO_POINTER(SOUNDS_OFF), nullptr));
+    // TRANSLATOR: Group menu item, with a check box: Pidgin plays its sounds for the group's messages
+    *menu = g_list_append(*menu, makeCheckAction(_("Sounds"), !muted, !muted ?
+        // TRANSLATOR: Tooltip of that menu item while its box is checked.
+        _("Uncheck to have no sounds from Pidgin for this group's messages") :
+        // TRANSLATOR: Tooltip of that menu item while its box is not checked.
+        _("Check to have Pidgin's sounds for this group's messages"),
+        PURPLE_CALLBACK(soundsToggled)));
     // Also when the switch was just turned, with no message since
     if (isSetInPidgin(node, nullptr, muted))
         // TRANSLATOR: Group menu item: Pidgin's sounds for its messages off or on again as the group is muted or not in Telegram's apps
