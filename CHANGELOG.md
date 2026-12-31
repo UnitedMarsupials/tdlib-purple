@@ -23,6 +23,7 @@
 
 ### Fixes
 
+- **A contact's or a group's picture is checked before it is given to Pidgin: that it is a picture, JPEG as Telegram's are, WebP or PNG, that all of it is there, and, in Pidgin, that it can be decoded.** Whatever the file held was passed on, and kept in Pidgin's own folder of icons. One that fails the check is not used, the picture shown before staying, and the debug log says so; the others are passed on as they came, not converted.
 - **A tab opened again with nothing unread in it is no longer marked as having something new.** Where a message replied to an older one that had to be fetched, those after it were shown a moment later than the rest, after the tab's mark had been cleared, and Pidgin took them for new.
 - **In Pidgin, the menu of the tabs opened from the keyboard, by Shift+F10 or the Menu key, has the items of the conversation in front.** It had those of the tab last right-clicked, and picking one, leaving a group included, acted on that conversation.
 - **Our own message in a group, deleted on another device, is wiped from Pidgin's log as set, also if it was sent before Pidgin was started.** Its text stayed there: libpurple logs our messages in a group in the colour of those received, and they were taken for someone else's. The log says now which are ours; those already there are told by our name, unless someone else known has the same.

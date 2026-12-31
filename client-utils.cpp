@@ -1,6 +1,8 @@
 #include "client-utils.h"
 #include <dlfcn.h>
 #include "custom-emoji.h"
+#include "download-check.h"
+#include "pidgin-ui.h"
 #include "purple-info.h"
 #include "buildopt.h"
 #include "config.h"
@@ -162,8 +164,16 @@ gchar *readPhoto(const std::string &path, const std::string &whose, gsize &size)
 {
     gchar  *data  = nullptr;
     GError *error = nullptr;
-    if (g_file_get_contents(path.c_str(), &data, &size, &error))
-        return data;
+    if (g_file_get_contents(path.c_str(), &data, &size, &error)) {
+        // As it is, if it is one: whatever it may be is not Pidgin's to find out, nor to keep
+        std::string content(data, size);
+        if (isWholePicture(content) && decodesPicture(content))
+            return data;
+        purple_debug_warning(config::pluginId, "Photo %s for %s is not a whole picture, not used\n", path.c_str(),
+                             whose.c_str());
+        g_free(data);
+        return nullptr;
+    }
     purple_debug_warning(config::pluginId, "Failed to load photo %s for %s: %s\n", path.c_str(), whose.c_str(),
                          error->message);
     g_error_free(error);

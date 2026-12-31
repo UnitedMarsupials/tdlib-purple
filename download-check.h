@@ -23,6 +23,10 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
 // is downloaded; empty if it fits, or either tells nothing
 std::string checkFileName(const std::string &name, const std::string &statedType);
 
+// Whether it is a picture of a kind contacts' pictures may come as, JPEG, WebP or PNG, by its content,
+// and all of it is there, to its end: what decodes pictures may take a part of one for the whole
+bool isWholePicture(const std::string &content);
+
 // The file marked as come from elsewhere, as the system has such marks: freedesktop.org's attributes
 // where there are extended attributes of the user's (the BSDs and Linux), the origin given as a link
 // to the sender, if they have a public one; the quarantine on macOS; the Mark of the Web on Windows.
