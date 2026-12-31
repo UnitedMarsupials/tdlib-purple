@@ -62,7 +62,7 @@ TEST_F(SecretChatTest, FillingChosen)
     ASSERT_NE(nullptr, buddy);
     GList *actions = pluginInfo().blist_node_menu(&buddy->node);
     ASSERT_NE(nullptr, actions);
-    nodeMenuAction(&buddy->node, actions, "Fill the tab at once, with fewer messages");
+    nodeMenuAction(&buddy->node, actions, "[x] Fill the tab a few messages at a time");
     g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
     EXPECT_STREQ("at-once", purple_blist_node_get_string(&buddy->node, "tdlib-fill-tab"));
 }

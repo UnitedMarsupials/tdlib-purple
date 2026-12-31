@@ -71,9 +71,15 @@ void                forgetImageFiles();
 // and its file, if the comment names one
 bool                findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end,
                                     std::string &path);
+// A menu item turning something on and off, under one name: a check item in Pidgin's menus, elsewhere
+// with "[x]" or "[ ]" before its name. The tooltip, Pidgin's only, says what picking it would do, as it
+// is now. What the callback is given beside the entry says nothing to it.
+PurpleMenuAction   *makeCheckAction(const char *label, bool checked, const char *tooltip,
+                                    PurpleCallback callback);
 void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
 // Whether our own, or others', messages are wiped from Pidgin's log once deleted: as chosen for the
-// chat's entry in the contact list, if it was, otherwise as the account has it
+// chat's entry in the contact list, if it was, otherwise as the account has it; never where deleted
+// messages are kept, struck out
 bool                wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own);
 void                setWipesDeletedMessages(PurpleBlistNode *node, bool own, bool wipe);
 // Whether ours are so if deleted elsewhere than from here too, as on the phone: chosen the same way

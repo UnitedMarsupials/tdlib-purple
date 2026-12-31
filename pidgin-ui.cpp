@@ -10,9 +10,31 @@
 #include "purple-info.h"
 #include "translate.h"
 #include <algorithm>
+#include <list>
 #include <map>
 #include <set>
 #include <string>
+
+// Each kept from its first use on, a menu's item having but its address; there are two for every such
+// item of a menu, as it is and as it is not
+static std::list<CheckItem> g_checkItems;
+
+const CheckItem *getCheckItem(bool checked, const char *tooltip)
+{
+    for (const CheckItem &item: g_checkItems)
+        if ((item.checked == checked) && (item.tooltip == tooltip))
+            return &item;
+    g_checkItems.push_back({checked, tooltip});
+    return &g_checkItems.back();
+}
+
+const CheckItem *findCheckItem(gconstpointer data)
+{
+    for (const CheckItem &item: g_checkItems)
+        if (&item == data)
+            return &item;
+    return nullptr;
+}
 
 #ifndef NoPidgin
 #include <gtkconv.h>
@@ -45,7 +67,12 @@ FRONT_END_FUNCTION(gtk_menu_item_new_with_label);
 FRONT_END_FUNCTION(gtk_check_menu_item_new_with_label);
 FRONT_END_FUNCTION(gtk_check_menu_item_set_active);
 FRONT_END_FUNCTION(gtk_menu_item_set_submenu);
+FRONT_END_FUNCTION(gtk_menu_item_get_type);
+FRONT_END_FUNCTION(gtk_menu_item_get_label);
+FRONT_END_FUNCTION(gtk_menu_item_activate);
+FRONT_END_FUNCTION(gtk_menu_shell_insert);
 FRONT_END_FUNCTION(gtk_menu_shell_append);
+FRONT_END_FUNCTION(gtk_container_remove);
 FRONT_END_FUNCTION(gtk_menu_attach);
 FRONT_END_FUNCTION(gtk_widget_set_sensitive);
 FRONT_END_FUNCTION(gtk_widget_set_tooltip_text);
@@ -787,6 +814,8 @@ static void findTabWindowFunctions();
 static void findInfoWindowFunctions();
 static void closeInfoWindows();
 static void connectTabMenu();
+static void connectCheckItems();
+static void disconnectCheckItems();
 static void disconnectTabMenu();
 
 static void replyPaneSwitched(PurpleConversation *conv);
@@ -830,6 +859,7 @@ static gboolean connectSignals(gpointer plugin)
     connectPopup();
     connectScroll();
     connectTabMenu();
+    connectCheckItems();
     connectShown(plugin);
     return FALSE;
 }
@@ -932,6 +962,7 @@ void pidginUiUnload()
     disconnectPopup();
     disconnectScroll();
     disconnectTabMenu();
+    disconnectCheckItems();
     closeInfoWindows();
     if (g_connectSource) {
         g_source_remove(g_connectSource);
@@ -4398,6 +4429,65 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
     return TRUE;
 }
 
+// Pidgin makes plain items of plugins' menu actions, with their data on them. One marked as a check
+// item gives its place to such an item as it is shown, with the rest of its menu, before that opens;
+// kept with the new one, it still does what it did.
+static const char   PLAIN_ITEM_KEY[] = "tdlib-purple-plain-item";
+static EmissionHook g_itemShowHook;
+
+// An item and its label keep each other until it is destroyed
+static void deletePlainItem(gpointer item)
+{
+    p_gtk_widget_destroy(static_cast<GtkWidget *>(item));
+    p_g_object_unref(item);
+}
+
+static gboolean itemShown(GSignalInvocationHint *, guint paramCount, const GValue *params, gpointer)
+{
+    GtkWidget *item = paramCount ? static_cast<GtkWidget *>(p_g_value_get_object(&params[0])) : nullptr;
+    if (!item || !p_g_type_check_instance_is_a(reinterpret_cast<GTypeInstance *>(item), p_gtk_menu_item_get_type()))
+        return TRUE;
+    const CheckItem *state = findCheckItem(p_g_object_get_data(G_OBJECT(item), "purplecallbackdata"));
+    GtkWidget       *menu  = state ? p_gtk_widget_get_parent(item) : nullptr;
+    if (!menu)
+        return TRUE;
+    auto      *shell = reinterpret_cast<GtkMenuShell *>(menu);
+    gint       place = g_list_index(shell->children, item);
+    GtkWidget *check = p_gtk_check_menu_item_new_with_label(p_gtk_menu_item_get_label(reinterpret_cast<GtkMenuItem *>(item)));
+    p_gtk_check_menu_item_set_active(reinterpret_cast<GtkCheckMenuItem *>(check), state->checked);
+    p_gtk_widget_set_tooltip_text(check, state->tooltip.c_str());
+    p_g_object_set_data_full(G_OBJECT(check), PLAIN_ITEM_KEY, p_g_object_ref(item), deletePlainItem);
+    p_g_signal_connect_data(check, "activate", G_CALLBACK(p_gtk_menu_item_activate), item, nullptr, G_CONNECT_SWAPPED);
+    p_gtk_container_remove(reinterpret_cast<GtkContainer *>(menu), item);
+    p_gtk_menu_shell_insert(shell, check, place);
+    p_gtk_widget_show(check);
+    return TRUE;
+}
+
+static void connectCheckItems()
+{
+    if (lookUpHookFunctions() && LOOK_UP(g_value_get_object) && LOOK_UP(g_object_ref) && LOOK_UP(g_object_unref) &&
+        LOOK_UP(g_object_get_data) && LOOK_UP(g_object_set_data_full) && LOOK_UP(g_signal_connect_data) &&
+        LOOK_UP(g_type_check_instance_is_a) && LOOK_UP(gtk_widget_get_type) && LOOK_UP(gtk_widget_get_parent) &&
+        LOOK_UP(gtk_widget_show) && LOOK_UP(gtk_widget_destroy) && LOOK_UP(gtk_container_remove) && LOOK_UP(gtk_menu_shell_insert) &&
+        LOOK_UP(gtk_menu_item_get_type) && LOOK_UP(gtk_menu_item_get_label) && LOOK_UP(gtk_menu_item_activate) &&
+        LOOK_UP(gtk_widget_set_tooltip_text) &&
+        LOOK_UP(gtk_check_menu_item_new_with_label) && LOOK_UP(gtk_check_menu_item_set_active))
+        g_itemShowHook.install("show", p_gtk_widget_get_type(), itemShown);
+    if (!g_itemShowHook)
+        purple_debug_warning(config::pluginId, "Cannot have check items in Pidgin's menus: some of GTK is not found\n");
+}
+
+static void disconnectCheckItems()
+{
+    g_itemShowHook.remove();
+}
+
+bool showsCheckItems()
+{
+    return bool(g_itemShowHook);
+}
+
 static void connectTabMenu()
 {
     if (!LOOK_UP(pidgin_conv_windows_get_list) || !LOOK_UP(pidgin_conv_get_tab_at_xy) ||
@@ -6025,6 +6115,11 @@ void setViewedHandler(ViewedHandler)
 
 void checkViewedLater(PurpleConversation *)
 {
+}
+
+bool showsCheckItems()
+{
+    return false;
 }
 
 #endif

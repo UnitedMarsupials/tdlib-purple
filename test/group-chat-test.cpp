@@ -200,7 +200,7 @@ TEST_F(GroupChatTest, TabMenuHasGroupMenu)
     g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
 
     auto mediaItem = std::find_if(tabMenu.begin(), tabMenu.end(), [](const MenuItem &item) {
-        return item.label == "Stop downloading media automatically";
+        return item.label == "[x] Download media automatically";
     });
     ASSERT_NE(tabMenu.end(), mediaItem);
     mediaItem->action();

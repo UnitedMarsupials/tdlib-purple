@@ -343,11 +343,16 @@ When a stranger writes first, as spammers do, right-click their message, and the
   with several tabs in the window, and on a tab other than the one shown.
 * Every tab's menu, of a contact, a group or a channel not joined, also has all the items its
   buddy list entry's menu has, once each: "Download media automatically" picked there ticks the
-  same setting as in the entry's menu (it reads "Stop downloading media automatically" there
-  afterwards), and pictures on screen are fetched at once. They come right after the list of
+  same setting as in the entry's menu, and pictures on screen are fetched at once. They come right after the list of
   tabs, ahead of Pidgin's "Close other tabs" and the rest, on the first right-click as on later
   ones. A window of one group alone has no tabs, but a bar with its name: right-clicked, it has
   them too (a contact's bar has the contact's own menu).
+* What is turned on and off there has a check box, ticked while it is on, under the same name either
+  way: in the buddy list's menu, in Conversation > More and in the tab's, in the same place in all
+  three. Picked, it is the other way in each, More opened a second time included. A group has
+  "Sounds" among them.
+* The pointer resting on such an item, a tooltip says what picking it would do as it is now: "Uncheck
+  to…" on a ticked one, "Check to…" on another.
 * With that menu closed, click another conversation's tab, and press Shift+F10: the menu has the
   items of the tab in front now, not those of the one right-clicked before; on the tab of another
   protocol's conversation, none of ours.
@@ -475,24 +480,28 @@ versions from.
 
 ### M11. Deleted messages wiped from the log
 
-With the chat logged in HTML, and set to keep deleted messages, from its menu, and "Wipe my deleted
-messages from the log" on, as it is unless changed, send a message, edit it, and delete it from its
-menu.
+With the chat logged in HTML, untick "Remove deleted messages" in its menu, send a message, and delete
+it from the phone.
+
+* It is struck out, its text still there, in the tab and in the log. The chat's menu has nothing of
+  wiping while that is unticked.
+
+Tick it again, and see that "Wipe my deleted messages from the log" is ticked under it, as it is
+unless changed. Send another message, edit it, and delete it from its menu.
 
 * The dialog asking to delete it has "Wipe it from the log too" ticked, and Cancel is its default:
   Enter deletes nothing.
 
 Delete it. Then have the other account delete one of its own, with "Wipe others' deleted
-messages from the log" on for the chat, from its menu, and another with it off.
+messages from the log" ticked for the chat, in its menu, and another with it unticked.
 
-* Ours, and the other account's first, say "(deleted)" in place of their text, where deleted
-  messages are kept; the log has blanks where their text and their edits' new versions were, the
+* All three are gone from the tab. For ours, and the other account's first, the log has blanks where their text and their edits' new versions were, the
   header and the time still there, and the pictures they had are gone from the log's folder.
-* The other account's second is struck out as before, and still in the log.
+* The other account's second is still in the log.
 
 Send another, and delete it with "Wipe it from the log too" unticked.
 
-* It is struck out, and still in the log.
+* It is still in the log.
 
 Share a live location for a few minutes, stop it, and delete its message.
 
@@ -501,16 +510,15 @@ Share a live location for a few minutes, stop it, and delete its message.
 
 With "Wipe mine also when deleted on another device" on, as it is unless changed, send two more,
 restart Pidgin, and, with the chat's tab closed, delete the first from the phone; then
-pick "Keep mine in the log if deleted on another device" in the chat's menu, and delete the second so.
+untick "Wipe mine also when deleted on another device" in the chat's menu, and delete the second so.
 
-* The first is blank in the log, the second still there; in a group as in a private chat. The menu has "Wipe mine also when deleted on
-  another device" instead now.
+* The first is blank in the log, the second still there; in a group as in a private chat.
 
-Pick "Keep my deleted messages in the log" there, and open the menu again.
+Untick "Wipe my deleted messages from the log" there, and open the menu again.
 
-* It has neither of the two. Pick "Wipe my deleted messages from the log" to have them back.
+* It no longer has "Wipe mine also when deleted on another device". Tick the first to have it back.
 
-Close the tab and open it again.
+Untick "Remove deleted messages". Close the tab and open it again.
 
 * The wiped messages say "(deleted)", with no "edited" after them; the other is struck out. The
   notice of the wiped message's edit ends at the link to it, with no colon introducing nothing.
@@ -608,13 +616,13 @@ then with the tab closed first.
 * The messages left are written, and no line says any longer that they are
   being shown; the tab closed does not open again.
 
-Close it, and pick "Fill the tab at once, with fewer messages" in the chat's
+Close it, and untick "Fill the tab a few messages at a time" in the chat's
 menu in the buddy list. Open it again.
 
 * It holds at most 60 messages, from those before the first unread on, all of
   them there at once, after a pause of some seconds if they have pictures; the
   debug log says it is "short of the newest".
-* The menu now has "Fill the tab a few messages at a time". Pick it.
+* The menu has it unticked. Tick it again.
 * In another chat, not chosen for, the tab is filled as the account's "Fill a
   tab a few messages at a time, up to 200, not up to 60 at once" says.
 
@@ -831,9 +839,9 @@ Open a channel not joined, with photos not fetched before.
 
 * Its pictures stay as blurred stand-ins, each with its size links or a link to fetch it, and the
   debug log has no `Fetching picture` for them.
-* Its menu (the tab's title, or Conversation > More) says "Download media automatically"; picked,
+* Its menu (the tab's title, or Conversation > More) has "Download media automatically" unticked; ticked,
   the pictures on screen are fetched and written over their stand-ins, and the others as the tab
-  is scrolled to them. The menu then says "Stop downloading media automatically".
+  is scrolled to them.
 * With the account's "Download media automatically" unticked, a contact's photos stay as
   stand-ins too, until the contact's menu turns it on.
 
@@ -1065,7 +1073,7 @@ switch in Pidgin, and unmute and mute it on the phone again.
 
 * Once unmuted, its sounds are on, and the tray blinks for it.
 * Turned off in Pidgin, they stay off whatever the phone says; the menu of its tab and of its
-  buddy list entry has "Sounds on" and "Sounds as on the phone", which follows the phone again.
+  buddy list entry has "Sounds" unticked, and "Sounds as on the phone", which follows the phone again.
 
 Mute the test group on the phone, with its notifications of mentions left on, as they are by
 default, and check that Enable Sounds is off in its tab. From the phone app of another member,
@@ -1151,14 +1159,13 @@ front.
 ### L1. Pictures left out of the log
 
 With "Keep pictures in the log" off in the account's settings, as it is unless changed, and the
-group's menu saying "Keep pictures in the log" (else pick "Leave pictures out of the log" there, as
-an earlier run or F8 left it keeping them), receive a photo in the test group; then pick "Keep
+group's menu having it unticked (else untick it there, as an earlier run or F8 left it), receive a photo in the test group; then tick "Keep
 pictures in the log" in the group's menu, and receive another.
 
 * Both show in the tab as ever.
 * The log's folder has no picture file of the first, and the log has `<!--tdlib-img N file:///…-->`
   where it was, naming the file in TDLib's cache; the second has its file beside the log, as before.
-* The group's menu now says "Leave pictures out of the log".
+* The group's menu now has it ticked.
 * A picture pasted into the group's tab while it leaves pictures out has its file beside the log
   all the same: the file it was pasted from may be changed or deleted later.
 
