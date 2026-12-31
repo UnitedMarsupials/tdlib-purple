@@ -1146,8 +1146,6 @@ void removeGroupChat(PurpleAccount *purpleAccount, const td::td_api::chat &chat)
         return;
     }
     purple_blist_remove_chat(purpleChat);
-    // TODO: the chat's lastMessageSetting is kept: at login, updateNewChat with no chat list, then
-    // updateChatChatList, would remove it, though the chat stays. So for a private chat's.
 }
 
 void saveChatLastMessage(TdAccountData &account, ChatId chatId, MessageId messageId)

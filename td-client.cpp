@@ -330,7 +330,7 @@ void PurpleTdClient::processUpdate(td::td_api::Object &update)
                           chatPositionUpdate.chat_id_);
         if (chatPositionUpdate.position_)
             m_data.updateChatPosition(getChatId(chatPositionUpdate), std::move(chatPositionUpdate.position_));
-        updateChat(m_data.getChat(getChatId(chatPositionUpdate)));
+        updateChat(m_data.getChat(getChatId(chatPositionUpdate)), true);
         break;
     }
 
@@ -5014,7 +5014,7 @@ void PurpleTdClient::updateSupergroup(td::td_api::object_ptr<td::td_api::supergr
         updateSupergroupChat(m_data, id);
 }
 
-void PurpleTdClient::updateChat(const td::td_api::chat *chat)
+void PurpleTdClient::updateChat(const td::td_api::chat *chat, bool listed)
 {
     if (!chat) return;
 
@@ -5045,8 +5045,9 @@ void PurpleTdClient::updateChat(const td::td_api::chat *chat)
 
     // A group we are not a member of stays out of the buddy list, but is still tracked above, so
     // that joining it brings it in rather than leaving it invisible for the rest of the session.
+    bool isMember        = m_data.isGroupChatWithMembership(*chat);
     bool showInBuddyList = isChatInContactList(m_data, *chat, privateChatUser);
-    if ((basicGroupId.valid() || supergroupId.valid()) && !m_data.isGroupChatWithMembership(*chat))
+    if ((basicGroupId.valid() || supergroupId.valid()) && !isMember)
         showInBuddyList = false;
 
     if (showInBuddyList) {
@@ -5059,10 +5060,10 @@ void PurpleTdClient::updateChat(const td::td_api::chat *chat)
             requestSupergroupFullInfo(supergroupId);
             updateSupergroupChat(m_data, supergroupId);
         }
-    } else {
-        if (basicGroupId.valid() || supergroupId.valid())
-            removeGroupChat(m_account, *chat);
-    }
+    } else if ((basicGroupId.valid() || supergroupId.valid()) && (listed || !isMember))
+        // At each login a group is told of before its place in the chat list: that is no reason to
+        // remove the entry of one we are a member of, which has the settings chosen for it
+        removeGroupChat(m_account, *chat);
 
     if (secretChatId.valid())
         updateKnownSecretChat(secretChatId, m_data);

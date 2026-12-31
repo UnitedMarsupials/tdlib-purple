@@ -570,14 +570,10 @@ TEST_F(LoginTest, IncomingGroupChatMessageAtLoginWhileChatListStillNull)
         },
         make_object<users>(), make_object<chats>(),
         {
-            // Removal is unnecessary but nothing too bad is happening
-            std::make_unique<RemoveChatEvent>(groupChatPurpleName, ""),
-            std::make_unique<AddChatEvent>(groupChatPurpleName, groupChatTitle, account, notJoinedGroup(), nullptr),
             std::make_unique<ServGotJoinedChatEvent>(connection, purpleChatId, groupChatPurpleName, groupChatTitle),
             std::make_unique<ConvSetTitleEvent>(groupChatPurpleName, groupChatTitle),
             std::make_unique<ServGotChatEvent>(connection, purpleChatId, purpleUserName(0),
-                             "text", PURPLE_MESSAGE_RECV, date),
-            std::make_unique<AddChatEvent>(groupChatPurpleName, groupChatTitle, account, nullptr, nullptr)
+                             "text", PURPLE_MESSAGE_RECV, date)
         },
         {
             make_object<viewMessages>(groupChatId, std::vector<int64_t>(1, messageId), nullptr, true),
