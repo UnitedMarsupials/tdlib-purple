@@ -1,11 +1,14 @@
 #include "client-utils.h"
 #include <dlfcn.h>
 #include "custom-emoji.h"
+#include "download-check.h"
+#include "pidgin-ui.h"
 #include "purple-info.h"
 #include "buildopt.h"
 #include "config.h"
 #include "format.h"
 #include "receiving.h"
+#include "pidgin-ui.h"
 #include "file-transfer.h"
 #include <gmodule.h>
 #include <string.h>
@@ -162,8 +165,16 @@ gchar *readPhoto(const std::string &path, const std::string &whose, gsize &size)
 {
     gchar  *data  = nullptr;
     GError *error = nullptr;
-    if (g_file_get_contents(path.c_str(), &data, &size, &error))
-        return data;
+    if (g_file_get_contents(path.c_str(), &data, &size, &error)) {
+        // As it is, if it is one: whatever it may be is not Pidgin's to find out, nor to keep
+        std::string content(data, size);
+        if (isWholePicture(content) && decodesPicture(content))
+            return data;
+        purple_debug_warning(config::pluginId, "Photo %s for %s is not a whole picture, not used\n", path.c_str(),
+                             whose.c_str());
+        g_free(data);
+        return nullptr;
+    }
     purple_debug_warning(config::pluginId, "Failed to load photo %s for %s: %s\n", path.c_str(), whose.c_str(),
                          error->message);
     g_error_free(error);
@@ -254,6 +265,13 @@ PurpleBlistNode *findChatBlistNode(const TdAccountData &account, const td::td_ap
     return purpleChat ? PURPLE_BLIST_NODE(purpleChat) : nullptr;
 }
 
+PurpleMenuAction *makeCheckAction(const char *label, bool checked, const char *tooltip, PurpleCallback callback)
+{
+    std::string marked = showsCheckItems() ? label : std::string(checked ? "[x] " : "[ ] ") + label;
+    return purple_menu_action_new(marked.c_str(), callback,
+                                  const_cast<CheckItem *>(getCheckItem(checked, tooltip)), nullptr);
+}
+
 static const char DELETED_MESSAGES_SETTING[] = "tdlib-deleted-messages";
 
 // What a buddy or chat chose for itself, if it did: whether its setting is the value saying yes
@@ -285,6 +303,9 @@ static const char WIPE_ELSEWHERE_SETTING[] = "tdlib-wipe-deleted-elsewhere";
 
 bool wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own)
 {
+    // Kept in the tab, struck out, they are kept in the log it is filled from as well
+    if (keepsDeletedMessages(account, node))
+        return false;
     bool wipe;
     if (getNodeChoice(node, own ? WIPE_OWN_SETTING : WIPE_OTHERS_SETTING, "wipe", wipe))
         return wipe;
@@ -332,6 +353,21 @@ bool logsMedia(PurpleAccount *account, PurpleBlistNode *node)
 void setLogsMedia(PurpleBlistNode *node, bool keep)
 {
     purple_blist_node_set_string(node, LOG_MEDIA_SETTING, keep ? "keep" : "leave");
+}
+
+static const char FILL_SETTING[] = "tdlib-fill-tab";
+
+bool fillsInPortions(PurpleAccount *account, PurpleBlistNode *node)
+{
+    bool portions;
+    if (getNodeChoice(node, FILL_SETTING, "portions", portions))
+        return portions;
+    return purple_account_get_bool(account, AccountOptions::FillInPortions, AccountOptions::FillInPortionsDefault);
+}
+
+void setFillsInPortions(PurpleBlistNode *node, bool portions)
+{
+    purple_blist_node_set_string(node, FILL_SETTING, portions ? "portions" : "at-once");
 }
 
 static const char IMG_ID[]          = "<img id=\"";

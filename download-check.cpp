@@ -175,6 +175,109 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
     return result;
 }
 
+// From marker to marker, over the length each part gives, or, of what is encoded, to the next marker in
+// it, up to the end's
+static bool isWholeJpeg(const std::string &content)
+{
+    enum { START = 0xD8, END = 0xD9, SCAN = 0xDA, TEMPORARY = 0x01, FIRST_RESTART = 0xD0, LAST_RESTART = 0xD7 };
+    auto   byteAt = [&content](size_t at) { return static_cast<unsigned char>(content[at]); };
+    size_t size   = content.size();
+    bool   scan   = false; // had one
+    if ((size < 3) || (byteAt(0) != 0xFF) || (byteAt(1) != START))
+        return false;
+    for (size_t at = 2; at + 1 < size;) {
+        if (byteAt(at) != 0xFF)
+            return false;
+        unsigned char marker = byteAt(at + 1);
+        // Any number of them may precede a marker
+        if (marker == 0xFF) {
+            at++;
+            continue;
+        }
+        if (marker == END)
+            return scan;
+        at += 2;
+        if ((marker == TEMPORARY) || ((marker >= FIRST_RESTART) && (marker <= LAST_RESTART)))
+            continue;
+        if (at + 2 > size)
+            return false;
+        size_t length = byteAt(at) * 256U + byteAt(at + 1);
+        if (length < 2)
+            return false;
+        at += length;
+        if (marker != SCAN)
+            continue;
+        scan = true;
+        // One that is data, not a marker, is followed by a zero, and one that only precedes a marker by
+        // another
+        while ((at + 1 < size) && ((byteAt(at) != 0xFF) || (byteAt(at + 1) == 0) || (byteAt(at + 1) == 0xFF) ||
+                                   ((byteAt(at + 1) >= FIRST_RESTART) && (byteAt(at + 1) <= LAST_RESTART))))
+            at++;
+    }
+    return false;
+}
+
+// Each part's name, of four letters, and length, least significant byte first, then as many bytes, and
+// one more if that is odd: "RIFF", having "WEBP" and the others, of which one has the picture
+static bool isWholeWebp(const std::string &content)
+{
+    enum { NAME = 4, HEADER = 8 };
+    auto getLength = [&content](size_t at) {
+        uint64_t length = 0;
+        for (size_t byte = at + HEADER; byte-- > at + NAME;)
+            length = length * 256 + static_cast<unsigned char>(content[byte]);
+        return length;
+    };
+    if ((content.size() < HEADER + NAME) || content.compare(0, NAME, "RIFF") ||
+        content.compare(HEADER, NAME, "WEBP"))
+        return false;
+    uint64_t end     = HEADER + getLength(0);
+    bool     picture = false;
+    if (end > content.size())
+        return false;
+    uint64_t at = HEADER + NAME;
+    while (at + HEADER <= end) {
+        std::string name   = content.substr(at, NAME);
+        uint64_t    length = getLength(at);
+        // Encoded with loss, without, or animated
+        if (length && ((name == "VP8 ") || (name == "VP8L") || (name == "ANMF")))
+            picture = true;
+        at += HEADER + length + length % 2;
+    }
+    return picture && (at == end);
+}
+
+// A signature, then parts, each with its length, most significant byte first, its name, of four
+// letters, as many bytes, and a checksum: the header first, the picture in one or more, the end last
+static bool isWholePng(const std::string &content)
+{
+    enum { NAME = 4, HEADER = 8, CHECKSUM = 4 };
+    static const char signature[] = "\x89PNG\r\n\x1A\n";
+    const size_t      start       = sizeof(signature) - 1;
+    if (content.compare(0, start, signature, start))
+        return false;
+    bool picture = false;
+    for (uint64_t at = start; at + HEADER + CHECKSUM <= content.size();) {
+        uint64_t length = 0;
+        for (size_t byte = at; byte < at + NAME; byte++)
+            length = length * 256 + static_cast<unsigned char>(content[byte]);
+        std::string name = content.substr(at + NAME, NAME);
+        if ((at == start) != (name == "IHDR"))
+            return false;
+        if (name == "IDAT")
+            picture = picture || length;
+        at += HEADER + length + CHECKSUM;
+        if (name == "IEND")
+            return picture && (at <= content.size());
+    }
+    return false;
+}
+
+bool isWholePicture(const std::string &content)
+{
+    return isWholeJpeg(content) || isWholeWebp(content) || isWholePng(content);
+}
+
 std::string checkFileName(const std::string &name, const std::string &statedType)
 {
     std::string stated    = getKnownType(statedType);

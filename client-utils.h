@@ -27,6 +27,8 @@ std::string         getDisplayedError(const td::td_api::object_ptr<td::td_api::O
 PurpleRequestField *addStringField(PurpleRequestFieldGroup *group, const char *id, const char *label,
                                    const char *value = nullptr, bool masked = false);
 // A photo's file, for libpurple to keep as a buddy's or chat's icon; null if it cannot be read, logged
+// The file of a contact's or a group's picture, as it is; null if it cannot be read, or is no picture, or
+// only a part of one
 gchar *readPhoto(const std::string &path, const std::string &whose, gsize &size);
 // Why a name is not of one user, as getUsersByPurpleName found: none, or several
 std::string getUserLookupError(const std::vector<const td::td_api::user *> &users, const std::string &name);
@@ -46,6 +48,10 @@ bool                keepsDeletedMessages(PurpleAccount *account, PurpleBlistNode
 // to TDLib's cache: as the conversation's entry says, or else as the account does
 bool                logsMedia(PurpleAccount *account, PurpleBlistNode *node);
 void                setLogsMedia(PurpleBlistNode *node, bool keep);
+// Whether the conversation's tab is filled a few messages at a time, or with fewer all at once:
+// chosen the same way
+bool                fillsInPortions(PurpleAccount *account, PurpleBlistNode *node);
+void                setFillsInPortions(PurpleBlistNode *node, bool portions);
 // A message's pictures as comments that name them, by their ids in the image store and the files
 // in TDLib's cache they were read from, which Pidgin's log saves no copies of; and back, for the
 // tab, which it is written into after it is logged
@@ -65,9 +71,15 @@ void                forgetImageFiles();
 // and its file, if the comment names one
 bool                findHiddenImage(const std::string &html, size_t from, size_t &start, size_t &end,
                                     std::string &path);
+// A menu item turning something on and off, under one name: a check item in Pidgin's menus, elsewhere
+// with "[x]" or "[ ]" before its name. The tooltip, Pidgin's only, says what picking it would do, as it
+// is now. What the callback is given beside the entry says nothing to it.
+PurpleMenuAction   *makeCheckAction(const char *label, bool checked, const char *tooltip,
+                                    PurpleCallback callback);
 void                setKeepsDeletedMessages(PurpleBlistNode *node, bool keep);
 // Whether our own, or others', messages are wiped from Pidgin's log once deleted: as chosen for the
-// chat's entry in the contact list, if it was, otherwise as the account has it
+// chat's entry in the contact list, if it was, otherwise as the account has it; never where deleted
+// messages are kept, struck out
 bool                wipesDeletedMessages(PurpleAccount *account, PurpleBlistNode *node, bool own);
 void                setWipesDeletedMessages(PurpleBlistNode *node, bool own, bool wipe);
 // Whether ours are so if deleted elsewhere than from here too, as on the phone: chosen the same way

@@ -271,6 +271,84 @@ TEST_F(MessageEditTest, DeletedWipedFromLog)
     g_free(path);
 }
 
+// Where deleted messages are kept, struck out, they are kept in the log too, and the menu has nothing
+// to choose of it; removed, they are wiped from it or not as chosen, for the chat or its account
+TEST_F(MessageEditTest, KeptDeletedNotWiped)
+{
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    PurpleBlistNode *node = PURPLE_BLIST_NODE(buddy);
+
+    auto pick = [this, node](const std::string &label) {
+        GList *actions = pluginInfo().blist_node_menu(node);
+        bool   found   = false;
+        for (GList *entry = actions; entry; entry = entry->next) {
+            auto *action = static_cast<PurpleMenuAction *>(entry->data);
+            if (action && (label == action->label)) {
+                found = true;
+                reinterpret_cast<void (*)(PurpleBlistNode *, gpointer)>(action->callback)(node, action->data);
+            }
+        }
+        g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+        return found;
+    };
+    auto hasWipeItems = [this, node]() {
+        GList *actions = pluginInfo().blist_node_menu(node);
+        bool   found   = false;
+        for (GList *entry = actions; entry; entry = entry->next) {
+            auto *action = static_cast<PurpleMenuAction *>(entry->data);
+            found = found || (action && strstr(action->label, "Wipe "));
+        }
+        g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+        return found;
+    };
+
+    EXPECT_TRUE(wipesDeletedMessages(account, node, true));
+    EXPECT_FALSE(wipesDeletedMessages(account, node, false));
+    EXPECT_TRUE(pick("[ ] Wipe others' deleted messages from the log"));
+    EXPECT_TRUE(wipesDeletedMessages(account, node, false));
+
+    // Kept: whatever is chosen of the log waits
+    EXPECT_TRUE(pick("[x] Remove deleted messages"));
+    EXPECT_STREQ("keep", purple_blist_node_get_string(node, "tdlib-deleted-messages"));
+    EXPECT_FALSE(hasWipeItems());
+    EXPECT_FALSE(wipesDeletedMessages(account, node, true));
+    EXPECT_FALSE(wipesDeletedMessages(account, node, false));
+    EXPECT_FALSE(wipesDeletedMessage(account, node, true, true));
+
+    EXPECT_TRUE(pick("[ ] Remove deleted messages"));
+    EXPECT_TRUE(wipesDeletedMessages(account, node, true));
+    EXPECT_TRUE(wipesDeletedMessages(account, node, false));
+
+    // What picking an item would do goes by whether it is checked
+    GList *actions = pluginInfo().blist_node_menu(node);
+    for (GList *entry = actions; entry; entry = entry->next) {
+        auto            *action = static_cast<PurpleMenuAction *>(entry->data);
+        const CheckItem *item   = action ? findCheckItem(action->data) : nullptr;
+        if (!action || (action->label[0] != '['))
+            EXPECT_EQ(nullptr, item);
+        else {
+            ASSERT_NE(nullptr, item) << action->label;
+            EXPECT_EQ(action->label[1] == 'x', item->checked) << action->label;
+            EXPECT_EQ(0u, item->tooltip.find(item->checked ? "Uncheck to " : "Check to ")) << item->tooltip;
+        }
+    }
+    g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+
+    // Our own not wiped, where else they are deleted does not matter
+    EXPECT_TRUE(pick("[x] Wipe mine also when deleted on another device"));
+    EXPECT_TRUE(pick("[x] Wipe my deleted messages from the log"));
+    EXPECT_FALSE(wipesDeletedMessages(account, node, true));
+    EXPECT_FALSE(pick("[ ] Wipe mine also when deleted on another device"));
+
+    // So for the account
+    purple_account_set_bool(account, "strike-out-deleted", TRUE);
+    EXPECT_FALSE(wipesDeletedMessages(account, nullptr, true));
+    purple_account_set_bool(account, "strike-out-deleted", FALSE);
+    EXPECT_TRUE(wipesDeletedMessages(account, nullptr, true));
+}
+
 // Older ones deleted, not shown in this session, are wiped as whose they were in the log says; not where
 // messages go by themselves in time, nor as a whole history is cleared
 TEST_F(MessageEditTest, OlderDeletedWipedFromLog)
@@ -940,6 +1018,133 @@ TEST_F(MessageEditTest, NoticesLinkToMessage)
         PURPLE_MESSAGE_SYSTEM, 0
     ));
     setJumpLinksEnabled(false);
+}
+
+// A tab filled anew is written a few messages at a time, those come meanwhile after them; closed
+// before all are, only those are left
+TEST_F(MessageEditTest, QueueTakenInPortions)
+{
+    PendingMessageQueue queue;
+    const ChatId        chatId = ChatId::fromString("100");
+    queue.setChatNotReady(chatId);
+    auto add = [&](int64_t id, bool redrawn) {
+        IncomingMessage queued;
+        queued.message             = make_object<message>();
+        queued.message->id_        = id;
+        queued.message->chat_id_   = chatId.value();
+        queued.messageInfo.redrawn = redrawn;
+        queue.addReadyMessage(std::move(queued), PendingMessageQueue::Append);
+    };
+    for (int64_t id: {1, 2, 3, 4, 5})
+        add(id, true);
+
+    std::vector<IncomingMessage> taken;
+    queue.takeReadyMessages(chatId, 2, taken);
+    ASSERT_EQ(2u, taken.size());
+    EXPECT_EQ(1, taken[0].message->id_);
+    EXPECT_EQ(2, taken[1].message->id_);
+    EXPECT_FALSE(queue.isChatReady(chatId));
+
+    add(6, false);
+    queue.takeReadyMessages(chatId, 2, taken);
+    ASSERT_EQ(2u, taken.size());
+    EXPECT_EQ(3, taken[0].message->id_);
+    EXPECT_EQ(1u, queue.countRedrawnMessages(chatId));
+
+    queue.takeRedrawnMessages(chatId, taken);
+    ASSERT_EQ(1u, taken.size());
+    EXPECT_EQ(5, taken[0].message->id_);
+    EXPECT_EQ(0u, queue.countRedrawnMessages(chatId));
+    queue.setChatReady(chatId, taken);
+    ASSERT_EQ(1u, taken.size());
+    EXPECT_EQ(6, taken[0].message->id_);
+    EXPECT_TRUE(queue.isChatReady(chatId));
+}
+
+// One that waits, as for the message it replies to, holds those after it, and the tab is not taken
+// for filled till it comes
+TEST_F(MessageEditTest, QueueWaitsForMessage)
+{
+    PendingMessageQueue queue;
+    const ChatId        chatId = ChatId::fromString("100");
+    queue.setChatNotReady(chatId);
+    for (int64_t id: {1, 2, 3}) {
+        IncomingMessage queued;
+        queued.message             = make_object<message>();
+        queued.message->id_        = id;
+        queued.message->chat_id_   = chatId.value();
+        queued.messageInfo.redrawn = true;
+        if (id == 2)
+            queue.addPendingMessage(std::move(queued), PendingMessageQueue::Append);
+        else
+            queue.addReadyMessage(std::move(queued), PendingMessageQueue::Append);
+    }
+
+    std::vector<IncomingMessage> taken;
+    queue.takeReadyMessages(chatId, 5, taken);
+    ASSERT_EQ(1u, taken.size());
+    EXPECT_EQ(2u, queue.countRedrawnMessages(chatId));
+    queue.takeReadyMessages(chatId, 5, taken);
+    EXPECT_TRUE(taken.empty());
+
+    queue.setMessageReady(chatId, messageIdOf(2), taken);
+    EXPECT_TRUE(taken.empty());
+    queue.takeReadyMessages(chatId, 5, taken);
+    ASSERT_EQ(2u, taken.size());
+    EXPECT_EQ(2, taken[0].message->id_);
+    EXPECT_EQ(0u, queue.countRedrawnMessages(chatId));
+}
+
+// Disconnected, what was still to fill a tab is dropped if it is closed, not to open it again
+TEST_F(MessageEditTest, ClosedTabNotFilledAtDisconnect)
+{
+    TestTransceiver              backend;
+    TdTransceiver                transceiver(nullptr, nullptr, &backend);
+    TdAccountData                data(account, transceiver);
+    std::vector<IncomingMessage> left(2);
+    for (IncomingMessage &queued: left) {
+        queued.message           = makeMessage(messageId, userIds[0], chatIds[0], true, date, makeTextMessage("text"));
+        queued.message->chat_id_ = chatIds[0];
+    }
+    left[0].messageInfo.redrawn = true;
+    endFilling(left, data);
+    EXPECT_FALSE(left[0].message);
+    EXPECT_TRUE(left[1].message);
+}
+
+// As the account has it, a few at a time unless changed, but for a conversation that chose otherwise
+TEST_F(MessageEditTest, FillingChosenPerConversation)
+{
+    loginWithOneContact();
+    PurpleBuddy *buddy = purple_find_buddy(account, purpleUserName(0).c_str());
+    ASSERT_NE(nullptr, buddy);
+    PurpleBlistNode *node = PURPLE_BLIST_NODE(buddy);
+
+    EXPECT_TRUE(fillsInPortions(account, node));
+    purple_account_set_bool(account, "fill-in-portions", FALSE);
+    EXPECT_FALSE(fillsInPortions(account, node));
+    EXPECT_FALSE(fillsInPortions(account, nullptr));
+
+    auto pick = [this, node](const char *label) {
+        GList *actions = pluginInfo().blist_node_menu(node);
+        bool   found   = false;
+        for (GList *entry = actions; entry; entry = entry->next) {
+            auto *action = static_cast<PurpleMenuAction *>(entry->data);
+            if (action && !g_strcmp0(action->label, label)) {
+                found = true;
+                reinterpret_cast<void (*)(PurpleBlistNode *, gpointer)>(action->callback)(node, action->data);
+            }
+        }
+        g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+        return found;
+    };
+    EXPECT_TRUE(pick("[ ] Fill the tab a few messages at a time"));
+    EXPECT_STREQ("portions", purple_blist_node_get_string(node, "tdlib-fill-tab"));
+    EXPECT_TRUE(fillsInPortions(account, node));
+    purple_account_set_bool(account, "fill-in-portions", TRUE);
+    EXPECT_TRUE(pick("[x] Fill the tab a few messages at a time"));
+    EXPECT_FALSE(fillsInPortions(account, node));
+    EXPECT_TRUE(fillsInPortions(account, nullptr));
 }
 
 // A line's pictures are read only once it is known to be shown

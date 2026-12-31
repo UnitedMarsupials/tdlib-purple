@@ -95,6 +95,7 @@ PurpleTdClient::~PurpleTdClient()
 
     std::vector<IncomingMessage> messages;
     m_data.pendingMessages.flush(messages);
+    endFilling(messages, m_data);
 
     // This avoids re-sending download request when displaying message. Doing this for messages
     // that don't involve inline downloads is fine.

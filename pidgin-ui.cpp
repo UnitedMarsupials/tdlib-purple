@@ -10,9 +10,31 @@
 #include "purple-info.h"
 #include "translate.h"
 #include <algorithm>
+#include <list>
 #include <map>
 #include <set>
 #include <string>
+
+// Each kept from its first use on, a menu's item having but its address; there are two for every such
+// item of a menu, as it is and as it is not
+static std::list<CheckItem> g_checkItems;
+
+const CheckItem *getCheckItem(bool checked, const char *tooltip)
+{
+    for (const CheckItem &item: g_checkItems)
+        if ((item.checked == checked) && (item.tooltip == tooltip))
+            return &item;
+    g_checkItems.push_back({checked, tooltip});
+    return &g_checkItems.back();
+}
+
+const CheckItem *findCheckItem(gconstpointer data)
+{
+    for (const CheckItem &item: g_checkItems)
+        if (&item == data)
+            return &item;
+    return nullptr;
+}
 
 #ifndef NoPidgin
 #include <gtkconv.h>
@@ -45,7 +67,12 @@ FRONT_END_FUNCTION(gtk_menu_item_new_with_label);
 FRONT_END_FUNCTION(gtk_check_menu_item_new_with_label);
 FRONT_END_FUNCTION(gtk_check_menu_item_set_active);
 FRONT_END_FUNCTION(gtk_menu_item_set_submenu);
+FRONT_END_FUNCTION(gtk_menu_item_get_type);
+FRONT_END_FUNCTION(gtk_menu_item_get_label);
+FRONT_END_FUNCTION(gtk_menu_item_activate);
+FRONT_END_FUNCTION(gtk_menu_shell_insert);
 FRONT_END_FUNCTION(gtk_menu_shell_append);
+FRONT_END_FUNCTION(gtk_container_remove);
 FRONT_END_FUNCTION(gtk_menu_attach);
 FRONT_END_FUNCTION(gtk_widget_set_sensitive);
 FRONT_END_FUNCTION(gtk_widget_set_tooltip_text);
@@ -787,6 +814,8 @@ static void findTabWindowFunctions();
 static void findInfoWindowFunctions();
 static void closeInfoWindows();
 static void connectTabMenu();
+static void connectCheckItems();
+static void disconnectCheckItems();
 static void disconnectTabMenu();
 
 static void replyPaneSwitched(PurpleConversation *conv);
@@ -830,6 +859,7 @@ static gboolean connectSignals(gpointer plugin)
     connectPopup();
     connectScroll();
     connectTabMenu();
+    connectCheckItems();
     connectShown(plugin);
     return FALSE;
 }
@@ -932,6 +962,7 @@ void pidginUiUnload()
     disconnectPopup();
     disconnectScroll();
     disconnectTabMenu();
+    disconnectCheckItems();
     closeInfoWindows();
     if (g_connectSource) {
         g_source_remove(g_connectSource);
@@ -1615,6 +1646,30 @@ static int getThumbnailSize(GtkWidget *entry)
 {
     int height = getLineHeight(entry);
     return (height > 0) ? height * THUMBNAIL_LINES : THUMBNAIL_SIZE;
+}
+
+bool decodesPicture(const std::string &content)
+{
+    static bool found = LOOK_UP(gdk_pixbuf_loader_new) && LOOK_UP(gdk_pixbuf_loader_write) &&
+                        LOOK_UP(gdk_pixbuf_loader_close) && LOOK_UP(gdk_pixbuf_loader_get_pixbuf) &&
+                        LOOK_UP(g_object_unref);
+    if (!g_pidginUi)
+        return true;
+    if (!found) {
+        static bool told = false;
+        if (!told)
+            purple_debug_warning(config::pluginId, "GdkPixbuf's loader is missing, pictures are not decoded to check them\n");
+        told = true;
+        return true;
+    }
+    GdkPixbufLoader *loader  = p_gdk_pixbuf_loader_new();
+    bool             written = p_gdk_pixbuf_loader_write(loader, reinterpret_cast<const guchar *>(content.data()),
+                                                         content.size(), nullptr);
+    // Closed in any case, or GdkPixbuf complains
+    bool             closed  = p_gdk_pixbuf_loader_close(loader, nullptr);
+    bool             decoded = written && closed && p_gdk_pixbuf_loader_get_pixbuf(loader);
+    p_g_object_unref(loader);
+    return decoded;
 }
 
 int makeStandInPicture(const std::string &lowGrade, int width, int height, bool clear)
@@ -4164,9 +4219,13 @@ namespace {
 struct ScrollToMessage {
     PurpleConversation *conv;
     MessageId           messageId;
+    bool                cutShort; // what scrolling there is
     unsigned            checks = 0;
 };
 }
+
+// Set while the tab is still to be scrolled to a message
+static const char SCROLLING_KEY[] = "tdlib-purple-scrolling";
 
 // GtkIMHtml scrolls to the end when idle, smoothly for up to 0.4 s after the latest message written
 // while it was there, and so for as long as messages keep coming: only once it is done is the
@@ -4181,8 +4240,19 @@ static gboolean scrollToMessageTop(gpointer data)
 {
     ScrollToMessage *scroll = static_cast<ScrollToMessage *>(data);
     GtkIMHtml       *imhtml = g_list_find(purple_get_conversations(), scroll->conv) ? getIMHtml(scroll->conv) : nullptr;
-    if (imhtml && imhtml->scroll_src && (++scroll->checks < SCROLLED_CHECKS))
+    if (imhtml && imhtml->scroll_src && !scroll->cutShort && (++scroll->checks < SCROLLED_CHECKS))
         return G_SOURCE_CONTINUE;
+    if (imhtml)
+        purple_conversation_set_data(scroll->conv, SCROLLING_KEY, nullptr);
+    if (imhtml && scroll->cutShort) {
+        // Both, or it would go on with the next message written
+        if (imhtml->scroll_src)
+            g_source_remove(imhtml->scroll_src);
+        if (imhtml->scroll_time)
+            g_timer_destroy(imhtml->scroll_time);
+        imhtml->scroll_src  = 0;
+        imhtml->scroll_time = nullptr;
+    }
     GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
     GtkTextMark   *start  = buffer ? getMessageMark(buffer, scroll->messageId, MarkKind::Start)
                                    : nullptr;
@@ -4201,11 +4271,20 @@ static gboolean scrollToMessageTop(gpointer data)
     return G_SOURCE_REMOVE;
 }
 
-void scrollToMessageLater(PurpleConversation *conv, MessageId messageId)
+void scrollToMessageLater(PurpleConversation *conv, MessageId messageId, bool cutShort)
 {
-    if (getIMHtml(conv))
-        g_timeout_add_full(G_PRIORITY_LOW, SCROLLED_CHECK_MS, scrollToMessageTop,
-                           new ScrollToMessage{conv, messageId}, nullptr);
+    if (!getIMHtml(conv))
+        return;
+    purple_conversation_set_data(conv, SCROLLING_KEY, conv);
+    g_timeout_add_full(G_PRIORITY_LOW, SCROLLED_CHECK_MS, scrollToMessageTop,
+                       new ScrollToMessage{conv, messageId, cutShort}, nullptr);
+}
+
+bool followsEnd(PurpleConversation *conv)
+{
+    GtkIMHtml *imhtml = getIMHtml(conv);
+    return imhtml && !purple_conversation_get_data(conv, SCROLLING_KEY) &&
+           (imhtml->scroll_src || isAtBottom(imhtml));
 }
 
 namespace {
@@ -4348,6 +4427,65 @@ static gboolean tabsPressed(GSignalInvocationHint *, guint paramCount, const GVa
         break;
     }
     return TRUE;
+}
+
+// Pidgin makes plain items of plugins' menu actions, with their data on them. One marked as a check
+// item gives its place to such an item as it is shown, with the rest of its menu, before that opens;
+// kept with the new one, it still does what it did.
+static const char   PLAIN_ITEM_KEY[] = "tdlib-purple-plain-item";
+static EmissionHook g_itemShowHook;
+
+// An item and its label keep each other until it is destroyed
+static void deletePlainItem(gpointer item)
+{
+    p_gtk_widget_destroy(static_cast<GtkWidget *>(item));
+    p_g_object_unref(item);
+}
+
+static gboolean itemShown(GSignalInvocationHint *, guint paramCount, const GValue *params, gpointer)
+{
+    GtkWidget *item = paramCount ? static_cast<GtkWidget *>(p_g_value_get_object(&params[0])) : nullptr;
+    if (!item || !p_g_type_check_instance_is_a(reinterpret_cast<GTypeInstance *>(item), p_gtk_menu_item_get_type()))
+        return TRUE;
+    const CheckItem *state = findCheckItem(p_g_object_get_data(G_OBJECT(item), "purplecallbackdata"));
+    GtkWidget       *menu  = state ? p_gtk_widget_get_parent(item) : nullptr;
+    if (!menu)
+        return TRUE;
+    auto      *shell = reinterpret_cast<GtkMenuShell *>(menu);
+    gint       place = g_list_index(shell->children, item);
+    GtkWidget *check = p_gtk_check_menu_item_new_with_label(p_gtk_menu_item_get_label(reinterpret_cast<GtkMenuItem *>(item)));
+    p_gtk_check_menu_item_set_active(reinterpret_cast<GtkCheckMenuItem *>(check), state->checked);
+    p_gtk_widget_set_tooltip_text(check, state->tooltip.c_str());
+    p_g_object_set_data_full(G_OBJECT(check), PLAIN_ITEM_KEY, p_g_object_ref(item), deletePlainItem);
+    p_g_signal_connect_data(check, "activate", G_CALLBACK(p_gtk_menu_item_activate), item, nullptr, G_CONNECT_SWAPPED);
+    p_gtk_container_remove(reinterpret_cast<GtkContainer *>(menu), item);
+    p_gtk_menu_shell_insert(shell, check, place);
+    p_gtk_widget_show(check);
+    return TRUE;
+}
+
+static void connectCheckItems()
+{
+    if (lookUpHookFunctions() && LOOK_UP(g_value_get_object) && LOOK_UP(g_object_ref) && LOOK_UP(g_object_unref) &&
+        LOOK_UP(g_object_get_data) && LOOK_UP(g_object_set_data_full) && LOOK_UP(g_signal_connect_data) &&
+        LOOK_UP(g_type_check_instance_is_a) && LOOK_UP(gtk_widget_get_type) && LOOK_UP(gtk_widget_get_parent) &&
+        LOOK_UP(gtk_widget_show) && LOOK_UP(gtk_widget_destroy) && LOOK_UP(gtk_container_remove) && LOOK_UP(gtk_menu_shell_insert) &&
+        LOOK_UP(gtk_menu_item_get_type) && LOOK_UP(gtk_menu_item_get_label) && LOOK_UP(gtk_menu_item_activate) &&
+        LOOK_UP(gtk_widget_set_tooltip_text) &&
+        LOOK_UP(gtk_check_menu_item_new_with_label) && LOOK_UP(gtk_check_menu_item_set_active))
+        g_itemShowHook.install("show", p_gtk_widget_get_type(), itemShown);
+    if (!g_itemShowHook)
+        purple_debug_warning(config::pluginId, "Cannot have check items in Pidgin's menus: some of GTK is not found\n");
+}
+
+static void disconnectCheckItems()
+{
+    g_itemShowHook.remove();
+}
+
+bool showsCheckItems()
+{
+    return bool(g_itemShowHook);
 }
 
 static void connectTabMenu()
@@ -5636,6 +5774,11 @@ bool canMakeJpegThumbnail()
     return false;
 }
 
+bool decodesPicture(const std::string &)
+{
+    return true;
+}
+
 bool makeJpegThumbnail(const std::string &, unsigned, const std::string &, int &, int &)
 {
     return false;
@@ -5843,8 +5986,13 @@ MessageId findFirstMessage(PurpleConversation *)
     return MessageId();
 }
 
-void scrollToMessageLater(PurpleConversation *, MessageId)
+void scrollToMessageLater(PurpleConversation *, MessageId, bool)
 {
+}
+
+bool followsEnd(PurpleConversation *)
+{
+    return false;
 }
 
 void setTopReachedHandler(TopReachedHandler)
@@ -5967,6 +6115,11 @@ void setViewedHandler(ViewedHandler)
 
 void checkViewedLater(PurpleConversation *)
 {
+}
+
+bool showsCheckItems()
+{
+    return false;
 }
 
 #endif

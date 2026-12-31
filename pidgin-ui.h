@@ -52,6 +52,9 @@ int makeShrunkPicture(const std::string &data, int size);
 // A JPEG of the picture, for a file sent, at most the size either way and as small as Telegram
 // takes, into the file named; false, and nothing made, without Pidgin's GdkPixbuf
 bool canMakeJpegThumbnail();
+// Whether GdkPixbuf, which shows pictures in Pidgin, decodes this one with no error; true where it is not
+// there to ask
+bool decodesPicture(const std::string &content);
 bool makeJpegThumbnail(const std::string &picture, unsigned size, const std::string &jpeg, int &width, int &height);
 // The map in the file with a pin at its middle, put into the image store and written nowhere, as
 // nothing would delete it with TDLib's; its id there, or 0 without Pidgin, or if it cannot be read
@@ -223,8 +226,11 @@ bool scrollToMessage(PidginIMHtml *imhtml, MessageId messageId);
 MessageId findFirstMessage(PurpleConversation *conv);
 // Once Pidgin is done scrolling to the end as the tab is written, scrolls it back so that the
 // message is at the top, if it is there; if the tab, shown, still has no more than fits, it is
-// to be filled with earlier messages
-void scrollToMessageLater(PurpleConversation *conv, MessageId messageId);
+// to be filled with earlier messages. Cut short, Pidgin's scrolling is not waited for, as where
+// messages keep being written.
+void scrollToMessageLater(PurpleConversation *conv, MessageId messageId, bool cutShort = false);
+// Whether what is written at the tab's end scrolls it there, nothing being to scroll it elsewhere
+bool followsEnd(PurpleConversation *conv);
 
 // Told when a tab's text is scrolled to its top, for earlier messages to be shown, or when it is
 // to be filled with them, having no more than fits: then, how many times its text's height the
@@ -293,6 +299,16 @@ struct MenuItem {
     std::vector<MenuItem>  submenu;
     bool                   copiesFile = false; // the message's, which a link to it has on top already
 };
+
+// Whether Pidgin's own menus show plugins' items given such data as check items, with a tooltip; they
+// have no such items by themselves
+struct CheckItem {
+    bool        checked;
+    std::string tooltip;
+};
+bool             showsCheckItems();
+const CheckItem *getCheckItem(bool checked, const char *tooltip);
+const CheckItem *findCheckItem(gconstpointer data);
 
 // Asked for the items of ours in the menu of a window's tabs, as it opens on the conversation's tab
 using TabMenuHandler = std::vector<MenuItem> (*)(PurpleConversation *conv);

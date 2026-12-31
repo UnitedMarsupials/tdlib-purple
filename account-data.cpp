@@ -322,6 +322,49 @@ void PendingMessageQueue::setChatReady(ChatId chatId, std::vector<IncomingMessag
     extractReadyMessages(pQueue, readyMessages);
 }
 
+void PendingMessageQueue::takeReadyMessages(ChatId chatId, size_t limit, std::vector<IncomingMessage> &readyMessages)
+{
+    readyMessages.clear();
+    auto pQueue = getChatQueue(chatId);
+    if (pQueue == m_queues.end()) return;
+
+    std::list<Message> &messages = pQueue->messages;
+    while ((readyMessages.size() < limit) && !messages.empty() && messages.front().ready) {
+        readyMessages.push_back(std::move(messages.front().message));
+        messages.pop_front();
+    }
+    if (messages.empty() && pQueue->ready)
+        m_queues.erase(pQueue);
+}
+
+bool isRedrawn(const IncomingMessage &message)
+{
+    return message.messageInfo.redrawn || !message.loggedHtml.empty();
+}
+
+void PendingMessageQueue::takeRedrawnMessages(ChatId chatId, std::vector<IncomingMessage> &redrawn)
+{
+    redrawn.clear();
+    auto pQueue = getChatQueue(chatId);
+    if (pQueue == m_queues.end()) return;
+
+    for (auto it = pQueue->messages.begin(); it != pQueue->messages.end();)
+        if (isRedrawn(it->message)) {
+            redrawn.push_back(std::move(it->message));
+            it = pQueue->messages.erase(it);
+        } else
+            ++it;
+}
+
+size_t PendingMessageQueue::countRedrawnMessages(ChatId chatId)
+{
+    auto pQueue = getChatQueue(chatId);
+    if (pQueue == m_queues.end()) return 0;
+    return std::count_if(pQueue->messages.begin(), pQueue->messages.end(), [](const Message &queued) {
+        return isRedrawn(queued.message);
+    });
+}
+
 bool PendingMessageQueue::hasWaitingMessages(ChatId chatId)
 {
     auto pQueue = getChatQueue(chatId);

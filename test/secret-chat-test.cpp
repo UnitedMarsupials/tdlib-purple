@@ -54,6 +54,19 @@ TEST_F(SecretChatTest, ReceiveMessage)
     ));
 }
 
+// Its tab is filled as any other, and so can be set to be in its own way
+TEST_F(SecretChatTest, FillingChosen)
+{
+    loginWithSecretChat();
+    PurpleBuddy *buddy = purple_find_buddy(account, secretChatBuddyName.c_str());
+    ASSERT_NE(nullptr, buddy);
+    GList *actions = pluginInfo().blist_node_menu(&buddy->node);
+    ASSERT_NE(nullptr, actions);
+    nodeMenuAction(&buddy->node, actions, "[x] Fill the tab a few messages at a time");
+    g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+    EXPECT_STREQ("at-once", purple_blist_node_get_string(&buddy->node, "tdlib-fill-tab"));
+}
+
 TEST_F(SecretChatTest, CreateSecretChat_Lifecycle)
 {
     loginWithOneContact();

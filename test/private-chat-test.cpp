@@ -800,12 +800,12 @@ TEST_F(PrivateChatTest, PhotoNotDownloaded)
     // The conversation's own setting, from its tab's menu, which has all of its buddy's: fetched
     // as it is seen, then shown again with it
     std::vector<MenuItem> tabMenu = getTabMenuItems(conv);
-    for (const char *label: {"Start secret chat", "Keep deleted messages, struck out", "Download media automatically"})
+    for (const char *label: {"Start secret chat", "[x] Remove deleted messages", "[ ] Download media automatically"})
         EXPECT_TRUE(std::any_of(tabMenu.begin(), tabMenu.end(), [label](const MenuItem &item) {
             return item.label == label;
         })) << label;
     auto mediaItem = std::find_if(tabMenu.begin(), tabMenu.end(), [](const MenuItem &item) {
-        return item.label == "Download media automatically";
+        return item.label == "[ ] Download media automatically";
     });
     ASSERT_NE(tabMenu.end(), mediaItem);
     mediaItem->action();
@@ -814,7 +814,7 @@ TEST_F(PrivateChatTest, PhotoNotDownloaded)
     EXPECT_STREQ("yes", purple_blist_node_get_string(PURPLE_BLIST_NODE(buddy), "tdlib-download-media"));
     tabMenu = getTabMenuItems(conv);
     EXPECT_TRUE(std::any_of(tabMenu.begin(), tabMenu.end(), [](const MenuItem &item) {
-        return item.label == "Stop downloading media automatically";
+        return item.label == "[x] Download media automatically";
     }));
     client->messagesViewed(conv, {MessageId::fromString("1")});
     uint64_t download = tgl.verifyRequest(downloadFile(fileId, 1, 0, 0, true));
