@@ -247,9 +247,35 @@ static bool isWholeWebp(const std::string &content)
     return picture && (at == end);
 }
 
+// A signature, then parts, each with its length, most significant byte first, its name, of four
+// letters, as many bytes, and a checksum: the header first, the picture in one or more, the end last
+static bool isWholePng(const std::string &content)
+{
+    enum { NAME = 4, HEADER = 8, CHECKSUM = 4 };
+    static const char signature[] = "\x89PNG\r\n\x1A\n";
+    const size_t      start       = sizeof(signature) - 1;
+    if (content.compare(0, start, signature, start))
+        return false;
+    bool picture = false;
+    for (uint64_t at = start; at + HEADER + CHECKSUM <= content.size();) {
+        uint64_t length = 0;
+        for (size_t byte = at; byte < at + NAME; byte++)
+            length = length * 256 + static_cast<unsigned char>(content[byte]);
+        std::string name = content.substr(at + NAME, NAME);
+        if ((at == start) != (name == "IHDR"))
+            return false;
+        if (name == "IDAT")
+            picture = picture || length;
+        at += HEADER + length + CHECKSUM;
+        if (name == "IEND")
+            return picture && (at <= content.size());
+    }
+    return false;
+}
+
 bool isWholePicture(const std::string &content)
 {
-    return isWholeJpeg(content) || isWholeWebp(content);
+    return isWholeJpeg(content) || isWholeWebp(content) || isWholePng(content);
 }
 
 std::string checkFileName(const std::string &name, const std::string &statedType)

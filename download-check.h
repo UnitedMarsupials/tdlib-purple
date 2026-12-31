@@ -23,8 +23,8 @@ FileFinding inspectDownload(const std::string &path, const std::string &statedTy
 // is downloaded; empty if it fits, or either tells nothing
 std::string checkFileName(const std::string &name, const std::string &statedType);
 
-// Whether it is a picture of a kind contacts' pictures come as, JPEG or WebP, by its content, and all of
-// it is there, to its end: what decodes pictures may take a part of one for the whole
+// Whether it is a picture of a kind contacts' pictures may come as, JPEG, WebP or PNG, by its content,
+// and all of it is there, to its end: what decodes pictures may take a part of one for the whole
 bool isWholePicture(const std::string &content);
 
 // The file marked as come from elsewhere, as the system has such marks: freedesktop.org's attributes

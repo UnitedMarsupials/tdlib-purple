@@ -2332,6 +2332,21 @@ TEST_F(MessageLinkTest, PictureWhole)
     EXPECT_FALSE(isWholePicture(std::string("RIFF\xE\0\0\0WEBPVP8 \4\0\0\0ab", 22)));
     EXPECT_TRUE(isWholePicture(std::string("RIFF\xE\0\0\0WEBPVP8 \2\0\0\0ab", 22)));
     EXPECT_FALSE(isWholePicture("<html><body>Not found</body></html>"));
+
+    // A header, a picture in two parts, and the end, each with a checksum
+    const std::string signature("\x89PNG\r\n\x1A\n");
+    const std::string header("\0\0\0\2IHDRabCRC1", 14);
+    const std::string picture("\0\0\0\1IDATaCRC2\0\0\0\1IDATbCRC3", 26);
+    const std::string end("\0\0\0\0IENDCRC4", 12);
+    const std::string png = signature + header + picture + end;
+    EXPECT_TRUE(isWholePicture(png));
+    EXPECT_TRUE(isWholePicture(png + "more"));
+    for (size_t length = 0; length < png.size(); length++)
+        EXPECT_FALSE(isWholePicture(png.substr(0, length))) << length;
+    // With no picture, with no header, and with a part longer than the whole
+    EXPECT_FALSE(isWholePicture(signature + header + end));
+    EXPECT_FALSE(isWholePicture(signature + picture + end));
+    EXPECT_FALSE(isWholePicture(signature + header + std::string("\xFF\xFF\xFF\xFFIDATa", 9) + end));
 }
 
 // A contact's picture that is none is not given to Pidgin, and one that comes later is
