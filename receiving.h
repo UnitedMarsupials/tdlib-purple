@@ -162,6 +162,9 @@ std::string getQuotedAuthor(const td::td_api::message *message, TdAccountData &a
 std::string getQuotedText(const td::td_api::message *message);
 PurpleConversation *findMessageConversation(TdAccountData &account, const td::td_api::chat &chat);
 PurpleConversation *findMessageConversation(TdAccountData &account, ChatId chatId);
+// The messages left as the account is disconnected, taken from the queue, without those that were
+// to fill tabs closed since; those still being filled say so no longer
+void                endFilling(std::vector<IncomingMessage> &messages, TdAccountData &account);
 // Names a message by when it was sent, as the conversation window shows it
 std::string formatMessageTime(time_t timestamp);
 // Of a picture shown in the conversation, the size that does for it, of those within the limit on

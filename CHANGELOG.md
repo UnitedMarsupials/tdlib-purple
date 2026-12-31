@@ -19,6 +19,8 @@
 
 - **In Pidgin, a link to a file says, right after it, what becomes of it once clicked: "Downloading…", "Launching the viewer…", then, for a few seconds, "Handed to the viewer".** The same after the links to a contact's pictures, and in the windows of information. Only a download was told of, on a line at the end of the conversation, and in its log, which neither has any more; what the viewer took to come up, nobody was told. Whether it does is not said: the desktop's opener leaves the file to it and is done. A failure is told as before.
 
+- **In Pidgin, a tab is filled a few messages at a time as it is opened, and Pidgin answers meanwhile; "Fill a tab a few messages at a time, up to 200, not up to 60 at once", turned off for the account, or a chat's or contact's menu for it alone, has fewer messages written at once instead.** Up to 200 messages were written at once, which with many pictures took Pidgin some 8 seconds, answering nothing. Now the tab is scrolled to the first unread message, or to the one a link leads to, as soon as that is there, the later ones being added below; all of them take somewhat longer to come than before. At once, the tab is ready sooner, but Pidgin stands still for it, some 3 seconds with many pictures. Either way, what is left out is shown as the tab is scrolled down to its end.
+
 ### Fixes
 
 - **A tab opened again with nothing unread in it is no longer marked as having something new.** Where a message replied to an older one that had to be fetched, those after it were shown a moment later than the rest, after the tab's mark had been cleared, and Pidgin took them for new.

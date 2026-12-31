@@ -334,6 +334,21 @@ void setLogsMedia(PurpleBlistNode *node, bool keep)
     purple_blist_node_set_string(node, LOG_MEDIA_SETTING, keep ? "keep" : "leave");
 }
 
+static const char FILL_SETTING[] = "tdlib-fill-tab";
+
+bool fillsInPortions(PurpleAccount *account, PurpleBlistNode *node)
+{
+    bool portions;
+    if (getNodeChoice(node, FILL_SETTING, "portions", portions))
+        return portions;
+    return purple_account_get_bool(account, AccountOptions::FillInPortions, AccountOptions::FillInPortionsDefault);
+}
+
+void setFillsInPortions(PurpleBlistNode *node, bool portions)
+{
+    purple_blist_node_set_string(node, FILL_SETTING, portions ? "portions" : "at-once");
+}
+
 static const char IMG_ID[]          = "<img id=\"";
 static const char HIDDEN_IMG[]      = "<!--tdlib-img ";
 static const char HIDDEN_IMG_END[]  = "-->";

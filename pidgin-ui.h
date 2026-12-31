@@ -223,8 +223,11 @@ bool scrollToMessage(PidginIMHtml *imhtml, MessageId messageId);
 MessageId findFirstMessage(PurpleConversation *conv);
 // Once Pidgin is done scrolling to the end as the tab is written, scrolls it back so that the
 // message is at the top, if it is there; if the tab, shown, still has no more than fits, it is
-// to be filled with earlier messages
-void scrollToMessageLater(PurpleConversation *conv, MessageId messageId);
+// to be filled with earlier messages. Cut short, Pidgin's scrolling is not waited for, as where
+// messages keep being written.
+void scrollToMessageLater(PurpleConversation *conv, MessageId messageId, bool cutShort = false);
+// Whether what is written at the tab's end scrolls it there, nothing being to scroll it elsewhere
+bool followsEnd(PurpleConversation *conv);
 
 // Told when a tab's text is scrolled to its top, for earlier messages to be shown, or when it is
 // to be filled with them, having no more than fits: then, how many times its text's height the

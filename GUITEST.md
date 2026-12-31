@@ -591,7 +591,32 @@ Open a chat, a channel best, with more than 200 messages unread and at least
   shown, and stays until they are.
 * The tab is scrolled to the first unread, with read ones before it, and holds
   at most 200 messages; the debug log says it is "short of the newest".
-* It took seconds, not minutes.
+* It took seconds, not minutes, and Pidgin answered meanwhile: another tab can
+  be gone to, and typed in, while messages are still being added below the
+  first unread, which stays where it was scrolled to. The line at the end
+  counts down those left, and is gone with the last.
+
+Close the tab, open it again, and close it at once, while it is being filled;
+then open it once more.
+
+* Pidgin goes on running, and the tab is filled as at first, no message in it
+  twice.
+
+Do it once more, but disable the account while the tab is being filled, and
+then with the tab closed first.
+
+* The messages left are written, and no line says any longer that they are
+  being shown; the tab closed does not open again.
+
+Close it, and pick "Fill the tab at once, with fewer messages" in the chat's
+menu in the buddy list. Open it again.
+
+* It holds at most 60 messages, from those before the first unread on, all of
+  them there at once, after a pause of some seconds if they have pictures; the
+  debug log says it is "short of the newest".
+* The menu now has "Fill the tab a few messages at a time". Pick it.
+* In another chat, not chosen for, the tab is filled as the account's "Fill a
+  tab a few messages at a time, up to 200, not up to 60 at once" says.
 
 Scroll up to its top, as in H2.
 
@@ -617,7 +642,7 @@ PurplePrefsSetInt string:/pidgin/conversations/scrollback_lines int32:0`.
 * Nothing earlier is fetched, and the tab keeps what it had, rather than
   being filled anew with the 200 messages from the first; the debug log has no
   "Showing messages before".
-* With "scrollback_lines" at 0 the first 200 are still written at once and
+* With "scrollback_lines" at 0 no more than the first 200 are written and
   the later ones fifty at a time, and nothing is taken from the top.
 
 With "scrollback_lines" as it was, scroll down until batches take the first

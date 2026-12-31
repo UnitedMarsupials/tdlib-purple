@@ -4164,9 +4164,13 @@ namespace {
 struct ScrollToMessage {
     PurpleConversation *conv;
     MessageId           messageId;
+    bool                cutShort; // what scrolling there is
     unsigned            checks = 0;
 };
 }
+
+// Set while the tab is still to be scrolled to a message
+static const char SCROLLING_KEY[] = "tdlib-purple-scrolling";
 
 // GtkIMHtml scrolls to the end when idle, smoothly for up to 0.4 s after the latest message written
 // while it was there, and so for as long as messages keep coming: only once it is done is the
@@ -4181,8 +4185,19 @@ static gboolean scrollToMessageTop(gpointer data)
 {
     ScrollToMessage *scroll = static_cast<ScrollToMessage *>(data);
     GtkIMHtml       *imhtml = g_list_find(purple_get_conversations(), scroll->conv) ? getIMHtml(scroll->conv) : nullptr;
-    if (imhtml && imhtml->scroll_src && (++scroll->checks < SCROLLED_CHECKS))
+    if (imhtml && imhtml->scroll_src && !scroll->cutShort && (++scroll->checks < SCROLLED_CHECKS))
         return G_SOURCE_CONTINUE;
+    if (imhtml)
+        purple_conversation_set_data(scroll->conv, SCROLLING_KEY, nullptr);
+    if (imhtml && scroll->cutShort) {
+        // Both, or it would go on with the next message written
+        if (imhtml->scroll_src)
+            g_source_remove(imhtml->scroll_src);
+        if (imhtml->scroll_time)
+            g_timer_destroy(imhtml->scroll_time);
+        imhtml->scroll_src  = 0;
+        imhtml->scroll_time = nullptr;
+    }
     GtkTextBuffer *buffer = imhtml ? imhtml->text_buffer : nullptr;
     GtkTextMark   *start  = buffer ? getMessageMark(buffer, scroll->messageId, MarkKind::Start)
                                    : nullptr;
@@ -4201,11 +4216,20 @@ static gboolean scrollToMessageTop(gpointer data)
     return G_SOURCE_REMOVE;
 }
 
-void scrollToMessageLater(PurpleConversation *conv, MessageId messageId)
+void scrollToMessageLater(PurpleConversation *conv, MessageId messageId, bool cutShort)
 {
-    if (getIMHtml(conv))
-        g_timeout_add_full(G_PRIORITY_LOW, SCROLLED_CHECK_MS, scrollToMessageTop,
-                           new ScrollToMessage{conv, messageId}, nullptr);
+    if (!getIMHtml(conv))
+        return;
+    purple_conversation_set_data(conv, SCROLLING_KEY, conv);
+    g_timeout_add_full(G_PRIORITY_LOW, SCROLLED_CHECK_MS, scrollToMessageTop,
+                       new ScrollToMessage{conv, messageId, cutShort}, nullptr);
+}
+
+bool followsEnd(PurpleConversation *conv)
+{
+    GtkIMHtml *imhtml = getIMHtml(conv);
+    return imhtml && !purple_conversation_get_data(conv, SCROLLING_KEY) &&
+           (imhtml->scroll_src || isAtBottom(imhtml));
 }
 
 namespace {
@@ -5843,8 +5867,13 @@ MessageId findFirstMessage(PurpleConversation *)
     return MessageId();
 }
 
-void scrollToMessageLater(PurpleConversation *, MessageId)
+void scrollToMessageLater(PurpleConversation *, MessageId, bool)
 {
+}
+
+bool followsEnd(PurpleConversation *)
+{
+    return false;
 }
 
 void setTopReachedHandler(TopReachedHandler)
