@@ -1726,6 +1726,26 @@ TEST_F(FileTransferTest, PhotoSizeWithinLimit)
     ASSERT_EQ(2, selected->id_);
 }
 
+// The smallest size that does, unless the original is hardly bigger
+TEST_F(FileTransferTest, PhotoSizeNearOriginal)
+{
+    auto choose = [](int32_t originalWidth, int32_t originalKb, unsigned limitKb) {
+        std::vector<object_ptr<photoSize>> sizes;
+        sizes.push_back(makePhotoSize(makeFile(1, 20 * 1024), 320, 240));
+        sizes.push_back(makePhotoSize(makeFile(2, 100 * 1024), 800, 600));
+        sizes.push_back(makePhotoSize(makeFile(3, originalKb * 1024), originalWidth, originalWidth * 3 / 4));
+        object_ptr<photo> picture = makePhotoWithSizes(std::move(sizes));
+        const file *chosen = chooseShownPhotoSize(picture.get(), 500, limitKb);
+        return chosen ? chosen->id_ : 0;
+    };
+    EXPECT_EQ(3, choose(898, 120, 0));  // 800 is 89.09% of it
+    EXPECT_EQ(2, choose(899, 120, 0));  // and 88.99% of this
+    EXPECT_EQ(2, choose(1280, 200, 0));
+    // Not past the limit on what is fetched unasked
+    EXPECT_EQ(3, choose(850, 120, 150));
+    EXPECT_EQ(2, choose(850, 200, 150));
+}
+
 // What /paste reads with xclip outside Pidgin, attached to the message written after
 class PasteTest: public CommTest {
 protected:

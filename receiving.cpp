@@ -3595,30 +3595,42 @@ const td::td_api::file *selectPhotoSize(PurpleAccount *account, const td::td_api
 // Of a picture shown in the conversation, the size that does: in Pidgin, the smallest at least so
 // many lines of the conversation's text tall, or else the tallest; elsewhere the smallest at least
 // so wide, or else the widest. Only those within the limit on what is fetched unasked, if any is.
-enum { PICTURE_LINES = 23 };
+// One almost as big as the original gives way to that: made smaller by so little, it is only blurred.
+enum { PICTURE_LINES = 23, NEAR_ORIGINAL_PERCENT = 100 - 11 };
 const td::td_api::file *chooseShownPhotoSize(const td::td_api::photo *photo, int32_t fallbackWidth,
                                              unsigned sizeLimitKb)
 {
     unsigned lineHeight = getTextLineHeight();
     bool     byHeight   = (lineHeight > 0);
     int32_t  wanted     = byHeight ? int32_t(lineHeight * PICTURE_LINES) : fallbackWidth;
-    const td::td_api::photoSize *chosen = nullptr;
+    auto     getMeasure = [byHeight](const td::td_api::photoSize &size) {
+        return byHeight ? size.height_ : size.width_;
+    };
+    const td::td_api::photoSize *chosen   = nullptr;
+    const td::td_api::photoSize *original = nullptr; // the biggest there is
     for (bool limited: {true, false}) {
         if (photo)
             for (const auto &size: photo->sizes_) {
-                if (!size || !size->photo_ ||
-                    (limited && !isSizeWithinLimit(getFileSizeKb(*size->photo_), sizeLimitKb)))
+                if (!size || !size->photo_)
                     continue;
-                int32_t measure       = byHeight ? size->height_ : size->width_;
-                int32_t chosenMeasure = chosen ? (byHeight ? chosen->height_ : chosen->width_) : 0;
+                int32_t measure = getMeasure(*size);
+                if (!original || (measure > getMeasure(*original)))
+                    original = size.get();
+                if (limited && !isSizeWithinLimit(getFileSizeKb(*size->photo_), sizeLimitKb))
+                    continue;
+                int32_t chosenMeasure = chosen ? getMeasure(*chosen) : 0;
                 bool    bigEnough     = (measure >= wanted);
                 if (!chosen ||
                     (bigEnough && ((chosenMeasure < wanted) || (measure < chosenMeasure))) ||
                     (!bigEnough && (chosenMeasure < wanted) && (measure > chosenMeasure)))
                     chosen = size.get();
             }
-        if (chosen)
+        if (chosen) {
+            if ((int64_t(getMeasure(*chosen)) * 100 >= int64_t(getMeasure(*original)) * NEAR_ORIGINAL_PERCENT) &&
+                (!limited || isSizeWithinLimit(getFileSizeKb(*original->photo_), sizeLimitKb)))
+                chosen = original;
             break;
+        }
     }
     return chosen ? chosen->photo_.get() : nullptr;
 }
