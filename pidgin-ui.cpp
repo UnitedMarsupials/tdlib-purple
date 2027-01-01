@@ -916,8 +916,10 @@ void pidginUiLoad(PurplePlugin *plugin)
 
     if (!LOOK_UP(gtk_menu_reposition) || !LOOK_UP(gtk_widget_size_request) || !LOOK_UP(gtk_widget_get_screen) ||
         !LOOK_UP(gdk_window_get_origin) || !LOOK_UP(gdk_screen_get_monitor_at_point) ||
-        !LOOK_UP(gdk_screen_get_monitor_geometry))
+        !LOOK_UP(gdk_screen_get_monitor_geometry)) {
         p_gtk_menu_reposition = nullptr;
+        purple_debug_warning(config::pluginId, "Messages' menus may be cut off at the edge of the screen: some of GTK is not found\n");
+    }
 
     g_chooser = LOOK_UP(gtk_dialog_new_with_buttons) && LOOK_UP(gtk_dialog_get_content_area) && LOOK_UP(gtk_dialog_response) &&
                 LOOK_UP(gtk_dialog_set_default_response) && LOOK_UP(gtk_window_set_default_size) &&
