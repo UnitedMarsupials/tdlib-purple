@@ -127,6 +127,14 @@ conversations of it, as over D-Bus with `PurpleConversationNew`, then delete the
 
 Since: libpurple closed a deleted account's tabs, and a tab kept with no account crashed Pidgin.
 
+### S7. A group's settings after reconnecting
+
+In the test group's menu, change what becomes of its deleted messages, and move its entry to another
+group of the buddy list. Disable the account and enable it again; then restart Pidgin.
+
+* After each, the menu has the choice as it was left, and the entry is where it was moved to.
+* A group left on the phone goes from the buddy list.
+
 ## Reading and the tabs shown
 
 ### T1. Read as seen
