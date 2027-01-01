@@ -21,6 +21,7 @@
 
 - **In Pidgin, what a contact's or chat's menu turns on and off, in the buddy list, in Conversation > More and on its tab, has a check box, and a tooltip saying what checking or unchecking it does.** An item said what picking it would do, changing its name, which left what was set to be guessed. Other front-ends have "[x]" or "[ ]" before the name.
 - **In Pidgin, a tab is filled a few messages at a time as it is opened, and Pidgin answers meanwhile; "Fill a tab a few messages at a time, up to 200, not up to 60 at once", turned off for the account, or a chat's or contact's menu for it alone, has fewer messages written at once instead.** Up to 200 messages were written at once, which with many pictures took Pidgin some 8 seconds, answering nothing. Now the tab is scrolled to the first unread message, or to the one a link leads to, as soon as that is there, the later ones being added below; all of them take somewhat longer to come than before. At once, the tab is ready sooner, but Pidgin stands still for it, some 3 seconds with many pictures. Either way, what is left out is shown as the tab is scrolled down to its end.
+- **A picture is shown in its original size, rather than in the next smaller one Telegram has, where that is at least 89% as big.** Of the sizes a photo, a video's cover or a rich message's picture comes in, the smallest tall enough for the conversation is taken; made smaller by so little, it was only blurred. An original past the limit on what is fetched unasked is still left alone.
 
 ### Fixes
 
