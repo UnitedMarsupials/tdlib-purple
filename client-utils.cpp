@@ -272,6 +272,12 @@ PurpleMenuAction *makeCheckAction(const char *label, bool checked, const char *t
                                   const_cast<CheckItem *>(getCheckItem(checked, tooltip)), nullptr);
 }
 
+bool isToBeChecked(gconstpointer data)
+{
+    const CheckItem *shown = findCheckItem(data);
+    return !shown || !shown->checked;
+}
+
 static const char DELETED_MESSAGES_SETTING[] = "tdlib-deleted-messages";
 
 // What a buddy or chat chose for itself, if it did: whether its setting is the value saying yes
