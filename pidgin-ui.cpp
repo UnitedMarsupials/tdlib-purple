@@ -148,6 +148,13 @@ FRONT_END_FUNCTION(gtk_event_box_new);
 FRONT_END_FUNCTION(gtk_event_box_set_visible_window);
 FRONT_END_FUNCTION(gtk_container_add);
 FRONT_END_FUNCTION(gtk_menu_popup);
+// For an open menu that has outgrown its place
+FRONT_END_FUNCTION(gtk_menu_reposition);
+FRONT_END_FUNCTION(gtk_widget_size_request);
+FRONT_END_FUNCTION(gtk_widget_get_screen);
+FRONT_END_FUNCTION(gdk_window_get_origin);
+FRONT_END_FUNCTION(gdk_screen_get_monitor_at_point);
+FRONT_END_FUNCTION(gdk_screen_get_monitor_geometry);
 FRONT_END_FUNCTION(g_object_set_data);
 // For drops
 FRONT_END_FUNCTION(g_value_get_uint);
@@ -906,6 +913,13 @@ void pidginUiLoad(PurplePlugin *plugin)
         !LOOK_UP(pango_context_get_metrics) || !LOOK_UP(pango_font_metrics_get_ascent) ||
         !LOOK_UP(pango_font_metrics_get_descent) || !LOOK_UP(pango_font_metrics_unref))
         p_gtk_widget_get_default_style = nullptr;
+
+    if (!LOOK_UP(gtk_menu_reposition) || !LOOK_UP(gtk_widget_size_request) || !LOOK_UP(gtk_widget_get_screen) ||
+        !LOOK_UP(gdk_window_get_origin) || !LOOK_UP(gdk_screen_get_monitor_at_point) ||
+        !LOOK_UP(gdk_screen_get_monitor_geometry)) {
+        p_gtk_menu_reposition = nullptr;
+        purple_debug_warning(config::pluginId, "Messages' menus may be cut off at the edge of the screen: some of GTK is not found\n");
+    }
 
     g_chooser = LOOK_UP(gtk_dialog_new_with_buttons) && LOOK_UP(gtk_dialog_get_content_area) && LOOK_UP(gtk_dialog_response) &&
                 LOOK_UP(gtk_dialog_set_default_response) && LOOK_UP(gtk_window_set_default_size) &&
@@ -3040,6 +3054,26 @@ static void deleteOpenMenuRef(gpointer data, GClosure *)
     delete static_cast<std::weak_ptr<OpenMenu> *>(data);
 }
 
+// GTK finds an open menu its place by the size it had as it opened, and cuts it off at the screen's edge
+// if it has grown past it: placed anew then, which may be above the pointer. Not otherwise, as it would
+// follow a pointer moved since.
+static void makeRoomForMenu(GtkWidget *widget)
+{
+    GtkMenu   *menu   = reinterpret_cast<GtkMenu *>(widget);
+    GdkWindow *window = menu->toplevel ? menu->toplevel->window : nullptr;
+    if (!p_gtk_menu_reposition || !window)
+        return;
+    GtkRequisition needed;
+    GdkRectangle   monitor;
+    gint           x, y;
+    GdkScreen     *screen = p_gtk_widget_get_screen(widget);
+    p_gtk_widget_size_request(widget, &needed);
+    p_gdk_window_get_origin(window, &x, &y);
+    p_gdk_screen_get_monitor_geometry(screen, p_gdk_screen_get_monitor_at_point(screen, x, y), &monitor);
+    if (y + needed.height > monitor.y + monitor.height)
+        p_gtk_menu_reposition(menu);
+}
+
 void fillOpenMenu(const OpenMenuRef &menu, const std::vector<MenuItem> &items)
 {
     if (!menu || !menu->menu || !menu->placeholder)
@@ -3064,6 +3098,7 @@ void fillOpenMenu(const OpenMenuRef &menu, const std::vector<MenuItem> &items)
         p_gtk_widget_show_all(menu->menu);
     }
     menu->separator = nullptr;
+    makeRoomForMenu(menu->menu);
 }
 
 void addLinkMenuItems(GtkWidget *menu, const std::vector<MenuItem> &items)

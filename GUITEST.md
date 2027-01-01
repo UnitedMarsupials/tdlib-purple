@@ -242,6 +242,12 @@ Edit a word of a reply of ours twice.
 * Each time only that word is marked as changed: the address of the link to the message replied to
   is not shown, as removed, over the text.
 
+Put the window at the bottom of the screen, and right-click the last message of the tab, then the time
+in the notice of an edit.
+
+* Each menu has all of its items in sight, without the arrows that scroll it, going up from the pointer
+  if there is no room below it.
+
 Then delete it.
 
 * The deletion takes it out, and the notice names us, as having deleted our own message: in
