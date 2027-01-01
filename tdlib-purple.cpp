@@ -229,19 +229,17 @@ static PurpleAccount *getBlistNodeAccount(PurpleBlistNode *node)
                                            : purple_buddy_get_account(PURPLE_BUDDY(node));
 }
 
-static void toggleDeletedMessages(PurpleBlistNode *node, gpointer)
+static void toggleDeletedMessages(PurpleBlistNode *node, gpointer data)
 {
-    PurpleAccount *account = getBlistNodeAccount(node);
-    setKeepsDeletedMessages(node, !keepsDeletedMessages(account, node));
+    setKeepsDeletedMessages(node, !isToBeChecked(data));
 }
 
 // Shown in Pidgin's conversation window's Conversation > More menu as well
-static void toggleDownloadMedia(PurpleBlistNode *node, gpointer)
+static void toggleDownloadMedia(PurpleBlistNode *node, gpointer data)
 {
-    PurpleAccount  *account  = getBlistNodeAccount(node);
-    bool            download = !downloadsMedia(account, node);
+    bool            download = isToBeChecked(data);
     setDownloadsMedia(node, download);
-    PurpleTdClient *tdClient = getTdClient(account);
+    PurpleTdClient *tdClient = getTdClient(getBlistNodeAccount(node));
     if (tdClient && download)
         tdClient->mediaDownloadsAllowed(node);
 }
@@ -258,10 +256,9 @@ static PurpleMenuAction *makeDownloadMediaAction(PurpleBlistNode *node, PurpleAc
         PURPLE_CALLBACK(toggleDownloadMedia));
 }
 
-static void toggleLogMedia(PurpleBlistNode *node, gpointer)
+static void toggleLogMedia(PurpleBlistNode *node, gpointer data)
 {
-    PurpleAccount *account = getBlistNodeAccount(node);
-    setLogsMedia(node, !logsMedia(account, node));
+    setLogsMedia(node, isToBeChecked(data));
 }
 
 static PurpleMenuAction *makeLogMediaAction(PurpleBlistNode *node, PurpleAccount *account)
@@ -276,10 +273,9 @@ static PurpleMenuAction *makeLogMediaAction(PurpleBlistNode *node, PurpleAccount
         PURPLE_CALLBACK(toggleLogMedia));
 }
 
-static void toggleFillInPortions(PurpleBlistNode *node, gpointer)
+static void toggleFillInPortions(PurpleBlistNode *node, gpointer data)
 {
-    PurpleAccount *account = getBlistNodeAccount(node);
-    setFillsInPortions(node, !fillsInPortions(account, node));
+    setFillsInPortions(node, isToBeChecked(data));
 }
 
 static PurpleMenuAction *makeFillAction(PurpleBlistNode *node, PurpleAccount *account)
@@ -294,19 +290,19 @@ static PurpleMenuAction *makeFillAction(PurpleBlistNode *node, PurpleAccount *ac
         PURPLE_CALLBACK(toggleFillInPortions));
 }
 
-static void toggleWipeOwn(PurpleBlistNode *node, gpointer)
+static void toggleWipeOwn(PurpleBlistNode *node, gpointer data)
 {
-    setWipesDeletedMessages(node, true, !wipesDeletedMessages(getBlistNodeAccount(node), node, true));
+    setWipesDeletedMessages(node, true, isToBeChecked(data));
 }
 
-static void toggleWipeElsewhere(PurpleBlistNode *node, gpointer)
+static void toggleWipeElsewhere(PurpleBlistNode *node, gpointer data)
 {
-    setWipesDeletedElsewhere(node, !wipesDeletedElsewhere(getBlistNodeAccount(node), node));
+    setWipesDeletedElsewhere(node, isToBeChecked(data));
 }
 
-static void toggleWipeOthers(PurpleBlistNode *node, gpointer)
+static void toggleWipeOthers(PurpleBlistNode *node, gpointer data)
 {
-    setWipesDeletedMessages(node, false, !wipesDeletedMessages(getBlistNodeAccount(node), node, false));
+    setWipesDeletedMessages(node, false, isToBeChecked(data));
 }
 
 // What becomes of messages deleted: where they are removed, whether from the log as well, and, for our
@@ -1680,9 +1676,10 @@ static GList *getNodeMenu(PurpleBlistNode *node)
 }
 
 // An item of the entry's menu picked from the tab's: the entry and its menu found anew, as either
-// may be gone or changed by then, and the item by its labels
+// may be gone or changed by then, and the item by its labels; one with a check box does what it said as
+// it was shown, its state then being given
 static void pickNodeMenuItem(const std::string &accountName, PurpleConversationType type, const std::string &name,
-                             const std::vector<std::string> &labels)
+                             const std::vector<std::string> &labels, const CheckItem *shown)
 {
     PurpleAccount   *account = purple_accounts_find(accountName.c_str(), config::pluginId);
     PurpleBlistNode *node    = account ? findConversationNode(account, type, name.c_str()) : nullptr;
@@ -1703,7 +1700,8 @@ static void pickNodeMenuItem(const std::string &accountName, PurpleConversationT
         level = found->children;
     }
     if (found && found->callback)
-        reinterpret_cast<void (*)(PurpleBlistNode *, gpointer)>(found->callback)(node, found->data);
+        reinterpret_cast<void (*)(PurpleBlistNode *, gpointer)>(found->callback)(
+            node, (shown && findCheckItem(found->data)) ? const_cast<CheckItem *>(shown) : found->data);
     g_list_free_full(menu, reinterpret_cast<GDestroyNotify>(purple_menu_action_free));
 }
 
@@ -1720,7 +1718,8 @@ static void addNodeMenuItems(std::vector<MenuItem> &items, GList *menu, PurpleCo
         MenuItem                 item;
         std::vector<std::string> path = labels;
         item.label = action->label;
-        if (const CheckItem *state = showsCheckItems() ? findCheckItem(action->data) : nullptr) {
+        const CheckItem *state = showsCheckItems() ? findCheckItem(action->data) : nullptr;
+        if (state) {
             item.checkable = true;
             item.checked   = state->checked;
             item.tooltip   = state->tooltip;
@@ -1731,8 +1730,8 @@ static void addNodeMenuItems(std::vector<MenuItem> &items, GList *menu, PurpleCo
         else
             item.action = [accountName = std::string(purple_account_get_username(purple_conversation_get_account(conv))),
                            type = purple_conversation_get_type(conv), name = std::string(purple_conversation_get_name(conv)),
-                           path]() {
-                pickNodeMenuItem(accountName, type, name, path);
+                           path, state]() {
+                pickNodeMenuItem(accountName, type, name, path, state);
             };
         items.push_back(std::move(item));
     }

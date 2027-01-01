@@ -342,6 +342,20 @@ TEST_F(MessageEditTest, KeptDeletedNotWiped)
     EXPECT_FALSE(wipesDeletedMessages(account, node, true));
     EXPECT_FALSE(pick("[ ] Wipe mine also when deleted on another device"));
 
+    // What was shown is what counts, should the setting change while the menu is open
+    actions = pluginInfo().blist_node_menu(node);
+    for (const char *setting: {"keep", "remove"}) {
+        purple_blist_node_set_string(node, "tdlib-deleted-messages", setting);
+        for (GList *entry = actions; entry; entry = entry->next) {
+            auto *action = static_cast<PurpleMenuAction *>(entry->data);
+            if (action && !strcmp(action->label, "[x] Remove deleted messages"))
+                reinterpret_cast<void (*)(PurpleBlistNode *, gpointer)>(action->callback)(node, action->data);
+        }
+        EXPECT_STREQ("keep", purple_blist_node_get_string(node, "tdlib-deleted-messages")) << setting;
+    }
+    g_list_free_full(actions, (GDestroyNotify)purple_menu_action_free);
+    purple_blist_node_set_string(node, "tdlib-deleted-messages", "remove");
+
     // So for the account
     purple_account_set_bool(account, "strike-out-deleted", TRUE);
     EXPECT_FALSE(wipesDeletedMessages(account, nullptr, true));

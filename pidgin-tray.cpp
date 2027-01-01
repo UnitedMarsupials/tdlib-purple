@@ -206,9 +206,9 @@ static void soundsPicked(PurpleBlistNode *node, gpointer data)
     }
 }
 
-static void soundsToggled(PurpleBlistNode *node, gpointer)
+static void soundsToggled(PurpleBlistNode *node, gpointer data)
 {
-    soundsPicked(node, GINT_TO_POINTER(purple_blist_node_get_bool(node, "gtk-mute-sound") ? SOUNDS_ON : SOUNDS_OFF));
+    soundsPicked(node, GINT_TO_POINTER(isToBeChecked(data) ? SOUNDS_ON : SOUNDS_OFF));
 }
 
 // In a group's menu: its sounds turned off or on, as Pidgin's own switch does, and once so, handed
