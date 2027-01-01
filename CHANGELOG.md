@@ -25,6 +25,7 @@
 
 ### Fixes
 
+- **What is chosen for a group or channel in its menu, such as whether to keep its deleted messages, or to download its media, stays chosen, as does the group of the buddy list its entry was moved to.** Each time the account connected, the entry was removed from the buddy list and added anew, bare: Telegram's library tells of a chat first, and only then of its place in the chat list, and a chat with no place was taken for one left. Contacts were not affected.
 - **A contact's or a group's picture is checked before it is given to Pidgin: that it is a picture, JPEG as Telegram's are, WebP or PNG, that all of it is there, and, in Pidgin, that it can be decoded.** Whatever the file held was passed on, and kept in Pidgin's own folder of icons. One that fails the check is not used, the picture shown before staying, and the debug log says so; the others are passed on as they came, not converted.
 - **A tab opened again with nothing unread in it is no longer marked as having something new.** Where a message replied to an older one that had to be fetched, those after it were shown a moment later than the rest, after the tab's mark had been cleared, and Pidgin took them for new.
 - **In Pidgin, the menu of the tabs opened from the keyboard, by Shift+F10 or the Menu key, has the items of the conversation in front.** It had those of the tab last right-clicked, and picking one, leaving a group included, acted on that conversation.

@@ -1774,7 +1774,9 @@ TEST_F(GroupChatTest, RejoinAtStartupBeforeUpdateNewChat_ChatListNullFirst)
 
     GHashTable *components = g_hash_table_new_full (g_str_hash, g_str_equal, nullptr, g_free);
     g_hash_table_insert(components, (char *)"id", g_strdup((groupChatPurpleName).c_str()));
-    purple_blist_add_chat(purple_chat_new(account, groupChatTitle.c_str(), components), nullptr, nullptr);
+    PurpleChat *entry = purple_chat_new(account, groupChatTitle.c_str(), components);
+    purple_blist_add_chat(entry, nullptr, nullptr);
+    purple_blist_node_set_string(PURPLE_BLIST_NODE(entry), "tdlib-deleted-messages", "keep");
 
     // Fabricate an open, "left" conversation for the group chat. We would get one if logging out
     // with pidgin or finch while having chat conversation open.
@@ -1810,21 +1812,24 @@ TEST_F(GroupChatTest, RejoinAtStartupBeforeUpdateNewChat_ChatListNullFirst)
     // The chat belongs to no list yet: before TDLib 1.8 that was a null chat_list_, and it is an
     // empty positions_ now, which makeChat already leaves behind.
     tgl.update(make_object<updateNewChat>(std::move(groupChat)));
-    // chat list is empty at first (which is how it actually happens) so chat is temporarily
-    // removed from buddy list.
-    // Also for that reason, still not joining, otherwise conversation title will be changed to
-    // chat-XXXXXXXXXX.
-    prpl.verifyEvents(RemoveChatEvent(groupChatPurpleName, ""));
+    // chat list is empty at first (which is how it actually happens), so still not joining; but
+    // the chat stays in the buddy list, with what was chosen for it
+    prpl.verifyNoEvents();
     // The conversation kept is shown
     tgl.verifyRequest(openChat(groupChatId));
 
     tgl.update(makeUpdateChatList(groupChatId, make_object<chatListMain>()));
-    // Chat is re-added to buddy list, and now joining
+    // Now joining
     prpl.verifyEvents(
-        AddChatEvent(groupChatPurpleName, groupChatTitle, account, nullptr, nullptr),
         ServGotJoinedChatEvent(connection, purpleChatId, groupChatPurpleName, groupChatTitle)
     );
     tgl.verifyRequest(getBasicGroupFullInfo(groupId));
+    ASSERT_EQ(entry, purple_blist_find_chat(account, groupChatPurpleName.c_str()));
+    EXPECT_STREQ("keep", purple_blist_node_get_string(PURPLE_BLIST_NODE(entry), "tdlib-deleted-messages"));
+
+    // Out of the chat list, it goes
+    tgl.update(makeUpdateRemoveFromChatList(groupChatId, make_object<chatListMain>()));
+    prpl.verifyEvents(RemoveChatEvent(groupChatPurpleName, ""));
 }
 
 // TODO: test non-user member

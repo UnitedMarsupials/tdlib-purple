@@ -340,7 +340,8 @@ private:
     void       avatarDownloadResponse(uint64_t requestId, td::td_api::object_ptr<td::td_api::Object> object);
     void       updateGroup(td::td_api::object_ptr<td::td_api::basicGroup> group);
     void       updateSupergroup(td::td_api::object_ptr<td::td_api::supergroup> group);
-    void       updateChat(const td::td_api::chat *chat);
+    // listed: told of its place in the chat list, or of having none any longer
+    void       updateChat(const td::td_api::chat *chat, bool listed = false);
     void       updateUserInfo(const td::td_api::user &user, const td::td_api::chat *privateChat);
     void       downloadChatPhoto(const td::td_api::chat &chat);
     void       requestBasicGroupFullInfo(BasicGroupId groupId);
