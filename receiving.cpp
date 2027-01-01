@@ -3627,7 +3627,7 @@ const td::td_api::file *chooseShownPhotoSize(const td::td_api::photo *photo, int
             }
         if (chosen) {
             if ((int64_t(getMeasure(*chosen)) * 100 >= int64_t(getMeasure(*original)) * NEAR_ORIGINAL_PERCENT) &&
-                (!limited || isSizeWithinLimit(getFileSizeKb(*original->photo_), sizeLimitKb)))
+                isSizeWithinLimit(getFileSizeKb(*original->photo_), sizeLimitKb))
                 chosen = original;
             break;
         }

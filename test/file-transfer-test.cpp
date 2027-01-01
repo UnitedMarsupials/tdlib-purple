@@ -1744,6 +1744,7 @@ TEST_F(FileTransferTest, PhotoSizeNearOriginal)
     // Not past the limit on what is fetched unasked
     EXPECT_EQ(3, choose(850, 120, 150));
     EXPECT_EQ(2, choose(850, 200, 150));
+    EXPECT_EQ(2, choose(850, 120, 10)); // as all of them are
 }
 
 // What /paste reads with xclip outside Pidgin, attached to the message written after
